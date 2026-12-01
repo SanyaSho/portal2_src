@@ -3,6 +3,7 @@
 	#include "c_asw_player.h"
 	#include "c_asw_marine.h"
 	#include "c_asw_weapon.h"
+	#include "prediction.h"
 	#define CASW_Player C_ASW_Player
 	#define CASW_Marine C_ASW_Marine
 	#define CASW_Weapon C_ASW_Weapon
@@ -13,6 +14,7 @@
 	#include "asw_alien.h"
 	#include "takedamageinfo.h"
 	#include "ndebugoverlay.h"
+	#include "world.h"
 #endif
 #include "asw_util_shared.h"
 #include "asw_marine_profile.h"
@@ -29,7 +31,13 @@
 #include "asw_movedata.h"
 #include "asw_marine_skills.h"
 #include "asw_gamerules.h"
-
+#include "particle_parse.h"
+#include "asw_movedata.h"
+#ifdef GAME_DLL
+#include "te_effect_dispatch.h"
+#else
+#include "c_te_effect_dispatch.h"
+#endif
 
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -105,11 +113,121 @@ extern void DrawDispCollPlane( CBaseTrace *pTrace );
 //-----------------------------------------------------------------------------
 inline void CASW_MarineGameMovement::TraceMarineBBox( const Vector& start, const Vector& end, unsigned int fMask, int collisionGroup, trace_t& pm )
 {
+	++m_nTraceCount;
 	VPROF( "CASW_MarineGameMovement::TraceMarineBBox" );
 
 	Ray_t ray;
 	ray.Init( start, end, GetPlayerMins(), GetPlayerMaxs() );
-	UTIL_TraceRay( ray, fMask, marine, collisionGroup, &pm );
+	ITraceFilter *pFilter = LockTraceFilter( collisionGroup );
+	if ( m_pTraceListData && m_pTraceListData->CanTraceRay(ray) )
+	{
+		enginetrace->TraceRayAgainstLeafAndEntityList( ray, m_pTraceListData, fMask, pFilter, &pm );
+	}
+	else
+	{
+		enginetrace->TraceRay( ray, fMask, pFilter, &pm );
+	}
+	UnlockTraceFilter( pFilter );
+}
+
+static inline void DoMarineTrace( ITraceListData *pTraceListData, const Ray_t &ray, uint32 fMask, ITraceFilter *filter, trace_t *ptr, int *counter )
+{
+	++*counter;
+
+	if ( pTraceListData && pTraceListData->CanTraceRay(ray) )
+	{
+		enginetrace->TraceRayAgainstLeafAndEntityList( ray, pTraceListData, fMask, filter, ptr );
+	}
+	else
+	{
+		enginetrace->TraceRay( ray, fMask, filter, ptr );
+	}
+}
+
+//-----------------------------------------------------------------------------
+// Traces the player's collision bounds in quadrants, looking for a plane that
+// can be stood upon (normal's z >= flStandableZ).  Regardless of success or failure,
+// replace the fraction and endpos with the original ones, so we don't try to
+// move the player down to the new floor and get stuck on a leaning wall that
+// the original trace hit first.
+//-----------------------------------------------------------------------------
+void TraceMarineBBoxForGround( ITraceListData *pTraceListData, const Vector& start, const Vector& end, const Vector& minsSrc,
+							  const Vector& maxsSrc, unsigned int fMask,
+							  ITraceFilter *filter, trace_t& pm, float minGroundNormalZ, bool overwriteEndpos, int *pCounter )
+{
+	VPROF( "TraceMarineBBoxForGround" );
+
+	Ray_t ray;
+	Vector mins, maxs;
+
+	float fraction = pm.fraction;
+	Vector endpos = pm.endpos;
+
+	// Check the -x, -y quadrant
+	mins = minsSrc;
+	maxs.Init( MIN( 0, maxsSrc.x ), MIN( 0, maxsSrc.y ), maxsSrc.z );
+	ray.Init( start, end, mins, maxs );
+	DoMarineTrace( pTraceListData, ray, fMask, filter, &pm, pCounter );
+	if ( pm.m_pEnt && pm.plane.normal[2] >= minGroundNormalZ)
+	{
+		if ( overwriteEndpos )
+		{
+			pm.fraction = fraction;
+			pm.endpos = endpos;
+		}
+		return;
+	}
+
+	// Check the +x, +y quadrant
+	mins.Init( MAX( 0, minsSrc.x ), MAX( 0, minsSrc.y ), minsSrc.z );
+	maxs = maxsSrc;
+	ray.Init( start, end, mins, maxs );
+	DoMarineTrace( pTraceListData, ray, fMask, filter, &pm, pCounter );
+	if ( pm.m_pEnt && pm.plane.normal[2] >= minGroundNormalZ)
+	{
+		if ( overwriteEndpos )
+		{
+			pm.fraction = fraction;
+			pm.endpos = endpos;
+		}
+		return;
+	}
+
+	// Check the -x, +y quadrant
+	mins.Init( minsSrc.x, MAX( 0, minsSrc.y ), minsSrc.z );
+	maxs.Init( MIN( 0, maxsSrc.x ), maxsSrc.y, maxsSrc.z );
+	ray.Init( start, end, mins, maxs );
+	DoMarineTrace( pTraceListData, ray, fMask, filter, &pm, pCounter );
+	if ( pm.m_pEnt && pm.plane.normal[2] >= 0.7)
+	{
+		if ( overwriteEndpos )
+		{
+			pm.fraction = fraction;
+			pm.endpos = endpos;
+		}
+		return;
+	}
+
+	// Check the +x, -y quadrant
+	mins.Init( MAX( 0, minsSrc.x ), minsSrc.y, minsSrc.z );
+	maxs.Init( maxsSrc.x, MIN( 0, maxsSrc.y ), maxsSrc.z );
+	ray.Init( start, end, mins, maxs );
+	DoMarineTrace( pTraceListData, ray, fMask, filter, &pm, pCounter );
+	if ( pm.m_pEnt && pm.plane.normal[2] >= minGroundNormalZ)
+	{
+		if ( overwriteEndpos )
+		{
+			pm.fraction = fraction;
+			pm.endpos = endpos;
+		}
+		return;
+	}
+
+	if ( overwriteEndpos )
+	{
+		pm.fraction = fraction;
+		pm.endpos = endpos;
+	}
 }
 
 //-----------------------------------------------------------------------------
@@ -123,6 +241,7 @@ CASW_MarineGameMovement::CASW_MarineGameMovement( void )
 	mv					= NULL;
 
 	g_pASWGameMovement = this;
+	m_pTraceListData = NULL;
 	
 	memset( m_flStuckCheckTime, 0, sizeof(m_flStuckCheckTime) );
 }
@@ -133,6 +252,41 @@ CASW_MarineGameMovement::CASW_MarineGameMovement( void )
 CASW_MarineGameMovement::~CASW_MarineGameMovement( void )
 {
 	g_pASWGameMovement = NULL;
+	if ( enginetrace )
+	{
+		enginetrace->FreeTraceListData(m_pTraceListData);
+	}
+}
+
+//--------------------------------------------------------------------------------------------------------
+enum
+{
+	MAX_NESTING = 8
+};
+
+static CTraceFilterSkipTwoEntities s_TraceFilter[MAX_NESTING];
+static int s_nTraceFilterCount = 0;
+
+ITraceFilter *CASW_MarineGameMovement::LockTraceFilter( int collisionGroup )
+{
+	// If this assertion triggers, you forgot to call UnlockTraceFilter
+	Assert( s_nTraceFilterCount < MAX_NESTING );
+	if ( s_nTraceFilterCount >= MAX_NESTING )
+		return NULL;
+
+	CTraceFilterSkipTwoEntities *pFilter = &s_TraceFilter[s_nTraceFilterCount++];
+	pFilter->SetPassEntity( marine );
+	pFilter->SetCollisionGroup( collisionGroup );
+
+	return pFilter;
+}
+
+void CASW_MarineGameMovement::UnlockTraceFilter( ITraceFilter *&pFilter )
+{
+	Assert( s_nTraceFilterCount > 0 );
+	--s_nTraceFilterCount;
+	Assert( &s_TraceFilter[s_nTraceFilterCount] == pFilter );
+	pFilter = NULL;
 }
 
 //-----------------------------------------------------------------------------
@@ -272,8 +426,21 @@ inline CBaseHandle CASW_MarineGameMovement::TestPlayerPosition( const Vector& po
 	Ray_t ray;
 	ray.Init( pos, pos, GetPlayerMins(), GetPlayerMaxs() );
 	UTIL_TraceRay( ray, MASK_PLAYERSOLID, marine, collisionGroup, &pm );
-	if ( (pm.contents & MASK_PLAYERSOLID) && pm.m_pEnt )
+#ifdef GAME_DLL
+
+	if ( asw_debug_steps.GetInt() == 2 )
 	{
+		NDebugOverlay::Box( pos, GetPlayerMins(), GetPlayerMaxs(), 100, 255, 100, 255, 0.1f );
+		engine->Con_NPrintf( 10, "%s TestPlayerPosition hit %i/%s", 
+			IsServerDll() ? "server" : "client",
+			pm.m_pEnt ? pm.m_pEnt->entindex() : 0, pm.m_pEnt ? pm.m_pEnt->GetDebugName() : "NULL" );
+		engine->Con_NPrintf( 11, "testpos %f %f %f", 
+			VectorExpand( pos ) );
+	}
+
+#endif
+	if ( (pm.contents & MASK_PLAYERSOLID) && pm.m_pEnt )
+	{				
 		return pm.m_pEnt->GetRefEHandle();
 	}
 	else
@@ -397,8 +564,25 @@ void CBasePlayer::UpdateWetness()
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
-void CASW_MarineGameMovement::CategorizeGroundSurface( void )
+void CASW_MarineGameMovement::CategorizeGroundSurface( trace_t &pm )
 {
+	IPhysicsSurfaceProps *physprops = MoveHelper()->GetSurfaceProps();
+	marine->m_surfaceProps = pm.surface.surfaceProps;
+	marine->m_pSurfaceData = physprops->GetSurfaceData( marine->m_surfaceProps );
+	physprops->GetPhysicsProperties( marine->m_surfaceProps, NULL, NULL, &marine->m_surfaceFriction, NULL );
+
+	// HACKHACK: Scale this to fudge the relationship between vphysics friction values and player friction values.
+	// A value of 0.8f feels pretty normal for vphysics, whereas 1.0f is normal for players.
+	// This scaling trivially makes them equivalent.  REVISIT if this affects low friction surfaces too much.
+	marine->m_surfaceFriction *= 1.25f;
+	if ( marine->m_surfaceFriction > 1.0f )
+		marine->m_surfaceFriction = 1.0f;
+
+	if ( marine->m_pSurfaceData )
+	{
+		marine->m_chTextureType = marine->m_pSurfaceData->game.material;
+	}
+/*
 	//
 	// Find the name of the material that lies beneath the player.
 	//
@@ -425,6 +609,7 @@ void CASW_MarineGameMovement::CategorizeGroundSurface( void )
 		marine->m_surfaceFriction = 1.0f;
 
 	marine->m_chTextureType = marine->m_pSurfaceData->game.material;
+	*/
 }
 
 bool CASW_MarineGameMovement::IsDead( void ) const
@@ -560,6 +745,8 @@ void CASW_MarineGameMovement::CheckParameters( void )
 		}
 	}
 
+	marine->m_bWalking = ( mv->m_nButtons & IN_WALK ) != 0;
+
 	if ( marine->GetFlags() & FL_FROZEN ||
 		 marine->GetFlags() & FL_ONTRAIN || 
 		 IsDead() )
@@ -642,6 +829,41 @@ void CASW_MarineGameMovement::ReduceTimers( void )
 	{
 		player->SetSwimSoundTime(MAX(player->GetSwimSoundTime() - frame_msec, 0));
 	}
+}
+
+// get a conservative bounds for this player's movement traces
+// This allows gamemovement to optimize those traces
+void CASW_MarineGameMovement::SetupMovementBounds( CMoveData *move )
+{
+	if ( m_pTraceListData )
+	{
+		m_pTraceListData->Reset();
+	}
+	else
+	{
+		m_pTraceListData = enginetrace->AllocTraceListData();
+	}
+	if ( !marine || !player )
+	{
+		return;
+	}
+
+	Vector moveMins, moveMaxs;
+	ClearBounds( moveMins, moveMaxs );
+	Vector start = move->GetAbsOrigin();
+	float radius = ((move->m_vecVelocity.Length() + move->m_flMaxSpeed) * gpGlobals->frametime) + 1.0f;
+	// NOTE: assumes the unducked bbox encloses the ducked bbox
+	Vector boxMins = GetPlayerMins(false);
+	Vector boxMaxs = GetPlayerMaxs(false);
+
+	// bloat by traveling the max velocity in all directions, plus the stepsize up/down
+	Vector bloat;
+	bloat.Init(radius, radius, radius);
+	bloat.z += player->m_Local.m_flStepSize;
+	AddPointToBounds( start + boxMaxs + bloat, moveMins, moveMaxs );
+	AddPointToBounds( start + boxMins - bloat, moveMins, moveMaxs );
+	// now build an optimized trace within these bounds
+	enginetrace->SetupLeafAndEntityListBox( moveMins, moveMaxs, m_pTraceListData );
 }
 
 //-----------------------------------------------------------------------------
@@ -1605,9 +1827,237 @@ void CASW_MarineGameMovement::WalkMove( void )
 	VectorSubtract( mv->m_vecVelocity, marine->GetBaseVelocity(), mv->m_vecVelocity );
 }
 
+ConVar asw_jump_jet_height( "asw_jump_jet_height", "160", FCVAR_REPLICATED );
+ConVar asw_jump_jet_pounce_height( "asw_jump_jet_pounce_height", "60", FCVAR_REPLICATED );
+ConVar asw_blink_height( "asw_blink_height", "50", FCVAR_REPLICATED );
+ConVar asw_charge_height( "asw_charge_height", "5", FCVAR_REPLICATED );
+ConVar asw_blink_visible_time( "asw_blink_visible_time", "0.15", FCVAR_REPLICATED );
+
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
+void CASW_MarineGameMovement::FullJumpJetMove()
+{
+	CASW_MoveData *pASWMove = static_cast<CASW_MoveData*>( mv );
+	if ( marine->m_iJumpJetting == JJ_JUMP_JETS )
+	{
+		// update jump jet end over time with location sent up from the client
+		if ( pASWMove->m_vecSkillDest != vec3_origin )
+		{
+			marine->m_vecJumpJetEnd = pASWMove->m_vecSkillDest;
+		}
+	}
+
+	float flJumpJetTime = marine->m_flJumpJetEndTime - marine->m_flJumpJetStartTime;
+	float flJumpJetProgress = ( gpGlobals->curtime - marine->m_flJumpJetStartTime ) / flJumpJetTime;
+	flJumpJetProgress = clamp( flJumpJetProgress, 0.0f, 1.0f );
+
+	// x/y linearly between start and end
+	float xy_progress = flJumpJetProgress; //0.5f + 0.5f * sin( -0.5f * M_PI + flJumpJetProgress * M_PI );
+
+	Vector vecJump = marine->m_vecJumpJetEnd - marine->m_vecJumpJetStart;
+	Vector vecDest = marine->m_vecJumpJetStart + vecJump * xy_progress;
+
+	if ( marine->m_iJumpJetting == JJ_JUMP_JETS )
+	{
+		// on the Z, blend between start and end dests, with a jump curve applied
+		float flJumpHeight = asw_jump_jet_height.GetFloat();
+		vecDest.z = marine->m_vecJumpJetStart.z + vecJump.z * flJumpJetProgress + sin( flJumpJetProgress * M_PI ) * flJumpHeight;
+	}
+	else if ( marine->m_iJumpJetting == JJ_CHARGE )
+	{
+		// slide to the destination Z
+		float flJumpHeight = asw_charge_height.GetFloat();
+		vecDest.z = marine->m_vecJumpJetStart.z + vecJump.z * flJumpJetProgress + sin( flJumpJetProgress * M_PI ) * flJumpHeight;
+	}
+
+	// check for hiding marine while he blinks
+	if ( marine->m_iJumpJetting == JJ_BLINK )
+	{
+		bool bHide = ( flJumpJetProgress > asw_blink_visible_time.GetFloat() && flJumpJetProgress < ( 1.0f - asw_blink_visible_time.GetFloat() ) );
+		if ( marine->IsEffectActive( EF_NODRAW ) != bHide )
+		{
+			if ( bHide )
+			{
+#ifdef CLIENT_DLL
+				if ( prediction->InPrediction() && prediction->IsFirstTimePredicted() )
+				{
+#endif
+					marine->EmitSound( "ASW_Blink.Blink" );
+					DispatchParticleEffect( "Blink", marine->GetAbsOrigin(), vec3_angle );
+					DispatchParticleEffect( "electrified_armor_burst", marine->GetAbsOrigin(), vec3_angle );
+#ifdef CLIENT_DLL
+				}
+#else
+				CASW_Weapon *pWeapon = marine->GetASWWeapon( ASW_INVENTORY_SLOT_EXTRA );
+				ASWGameRules()->ShockNearbyAliens( marine, pWeapon );
+#endif
+				marine->AddEffects( EF_NODRAW );
+			}
+			else
+			{
+#ifdef CLIENT_DLL
+				if ( prediction->InPrediction() && prediction->IsFirstTimePredicted() )
+				{
+#endif
+					marine->EmitSound( "ASW_Blink.Teleport" );
+					DispatchParticleEffect( "Blink", marine->GetAbsOrigin(), vec3_angle );
+					DispatchParticleEffect( "electrified_armor_burst", marine->GetAbsOrigin(), vec3_angle );
+#ifdef CLIENT_DLL
+				}
+#else
+					CASW_Weapon *pWeapon = marine->GetASWWeapon( ASW_INVENTORY_SLOT_EXTRA );
+					ASWGameRules()->ShockNearbyAliens( marine, pWeapon );
+#endif
+				marine->RemoveEffects( EF_NODRAW );
+			}
+		}
+
+		float flJumpHeight = asw_blink_height.GetFloat();
+		if ( flJumpJetProgress < asw_blink_visible_time.GetFloat() )		// jump straight up
+		{
+			float flUpProgress = flJumpJetProgress / asw_blink_visible_time.GetFloat();
+			vecDest = marine->m_vecJumpJetStart;
+			vecDest.z = marine->m_vecJumpJetStart.z + sin( flUpProgress * M_PI * 0.5f ) * flJumpHeight;
+		}
+		else if ( flJumpJetProgress < ( 1.0f - asw_blink_visible_time.GetFloat() ) )		// slide quickly to end X/Y
+		{
+			// lerp between start and end
+			Vector vecStartTop = marine->m_vecJumpJetStart + Vector( 0, 0, flJumpHeight );
+			Vector vecEndTop = marine->m_vecJumpJetEnd + Vector( 0, 0, flJumpHeight );
+
+			float flSlideProgress = ( flJumpJetProgress - asw_blink_visible_time.GetFloat() ) / ( 1.0f - asw_blink_visible_time.GetFloat() * 2 );
+			flSlideProgress = sin( flSlideProgress * M_PI * 0.5f );
+			vecDest = vecStartTop + ( vecEndTop - vecStartTop ) * flSlideProgress;
+		}
+		else		// fall to ground
+		{
+			float flDownProgress = 1.0f - ( ( 1.0f - flJumpJetProgress ) / asw_blink_visible_time.GetFloat() );
+
+			vecDest = marine->m_vecJumpJetEnd;
+			vecDest.z = marine->m_vecJumpJetEnd.z + sin( flDownProgress * M_PI * 0.5f ) * flJumpHeight;
+		}
+	}
+
+	mv->SetAbsOrigin( vecDest );
+
+	if ( flJumpJetProgress >= 1.0f )
+	{
+		// TODO: Set these based on BLINK/HOVER	
+		float flRadius = 200.0f;
+#ifdef GAME_DLL
+		int iBaseDamage = 150;
+#endif
+		CASW_Marine_Profile *pProfile = marine->GetMarineProfile();
+		if ( pProfile )
+		{
+			if ( marine->m_iJumpJetting == JJ_BLINK )
+			{
+				// TODO: Stun aliens at the point of exit?
+				/*
+#ifdef GAME_DLL
+				// any effects on blink landing
+				CASW_Weapon_EffectVolume *pEffect = (CASW_Weapon_EffectVolume*) CreateEntityByName("asw_weapon_effect_volume");
+				if ( pEffect )
+				{
+					pEffect->SetAbsOrigin( marine->GetAbsOrigin() );
+					pEffect->SetOwnerEntity( marine );
+					pEffect->SetOwnerWeapon( NULL );
+					pEffect->SetEffectFlag( ASW_WEV_ELECTRIC_BIG );
+					pEffect->SetDuration( pSkill->GetValue( CASW_Skill_Details::Duration, pProfile->GetMarineSkill( pSkill->m_iSkillIndex ) ) );
+					pEffect->Spawn();
+				}
+#endif
+				*/
+			}
+		}
+
+		if ( marine->m_iJumpJetting == JJ_CHARGE || marine->m_iJumpJetting == JJ_JUMP_JETS )  // charge/jump jets
+		{
+			CEffectData	data;
+
+			data.m_nHitBox = GetParticleSystemIndex( "jj_ground_pound" );
+			data.m_vOrigin = marine->GetAbsOrigin();
+			data.m_vStart = Vector( flRadius, 0, 0 );
+			data.m_vAngles = marine->GetAbsAngles();
+#ifdef CLIENT_DLL
+			data.m_hEntity = NULL;
+#else
+			data.m_nEntIndex = 0;
+#endif
+
+#ifdef CLIENT_DLL
+			if ( prediction->InPrediction() && prediction->IsFirstTimePredicted() )
+			{
+#endif
+				CBroadcastRecipientFilter filter;
+				DispatchEffect( filter, 0.0f, "ParticleEffect", data );
+				marine->EmitSound( filter, marine->entindex(), "ASW_JumpJet.Impact" );
+#ifdef CLIENT_DLL
+				//ASW_TransmitShakeEvent( player, 25.0f, 1.0f, 0.4f, SHAKE_START, Vector( 0, 0, 1 ) );
+				ScreenShake_t shake;
+				shake.direction = Vector( 0, 0, 1 );
+				shake.amplitude = 40.0f;
+				shake.duration = 0.3f;
+				shake.frequency = 1.0f;
+				shake.command = SHAKE_START;
+				ASW_TransmitShakeEvent( player, shake );
+			}
+#endif
+
+#ifdef GAME_DLL
+
+			if ( gpGlobals->maxClients == 1 )		// client isn't running prediction, so need to send down the screen shake
+			{
+				ScreenShake_t shake;
+				shake.direction = Vector( 0, 0, 1 );
+				shake.amplitude = 40.0f;
+				shake.duration = 0.3f;
+				shake.frequency = 1.0f;
+				shake.command = SHAKE_START;
+				ASW_TransmitShakeEvent( player, shake );
+			}
+			/*
+			// scorch the ground
+			trace_t		tr;
+			UTIL_TraceLine ( marine->GetAbsOrigin(), marine->GetAbsOrigin() + Vector( 0, 0, -80 ), MASK_SHOT, 
+				marine, COLLISION_GROUP_NONE, &tr);
+			if ((tr.m_pEnt != GetWorldEntity()) || (tr.hitbox != 0))
+			{
+				// non-world needs smaller decals
+				if( tr.m_pEnt && !tr.m_pEnt->IsNPC() )
+				{
+					UTIL_DecalTrace( &tr, "Rollermine.Crater" );
+				}
+			}
+			else
+			{
+				UTIL_DecalTrace( &tr, "Rollermine.Crater" );
+			}
+			*/
+
+			CASW_Weapon *pWeapon = marine->GetASWWeapon( ASW_INVENTORY_SLOT_EXTRA );
+			CBaseEntity *pInflictor = pWeapon;
+			if ( !pInflictor )
+			{
+				pInflictor = marine;
+			}
+			CTakeDamageInfo dmgInfo( pInflictor, marine, iBaseDamage, DMG_CLUB );
+			dmgInfo.SetWeapon( pInflictor );
+			ASWGameRules()->RadiusDamage( dmgInfo, marine->GetAbsOrigin(), flRadius * 0.5f, CLASS_NONE, NULL );
+			ASWGameRules()->StumbleAliensInRadius( marine, marine->GetAbsOrigin(), flRadius );
+
+			if ( pWeapon )
+			{
+				pWeapon->DestroyIfEmpty( true, false );
+			}
+#endif
+		}
+
+		marine->m_iJumpJetting = JJ_NONE;
+	}
+}
+
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
@@ -2133,6 +2583,63 @@ void CASW_MarineGameMovement::PlaySwimSound()
 	MoveHelper()->StartSound( mv->GetAbsOrigin(), "Player.Swim" );
 }
 
+ConVar jump_jet_height( "jump_jet_height", "150", FCVAR_CHEAT | FCVAR_REPLICATED );
+ConVar jump_jet_forward( "jump_jet_forward", "320", FCVAR_CHEAT | FCVAR_REPLICATED );
+
+void CASW_MarineGameMovement::DoJumpJet()
+{
+	// In the air now.
+	SetGroundEntity( NULL );
+
+	// fixme: should play from the marine, not the player
+	Vector vecSrc = mv->GetAbsOrigin();
+	player->PlayStepSound( vecSrc, marine->m_pSurfaceData, 1.0, true );
+
+	// fixme: set the animation on the marine
+	//MoveHelper()->PlayerSetAnimation( PLAYER_JUMP );
+	CASW_Player* pASWPlayer = dynamic_cast<CASW_Player*>(player);
+	if (pASWPlayer && pASWPlayer->GetMarine())
+	{
+		pASWPlayer->GetMarine()->DoAnimationEvent( PLAYERANIMEVENT_JUMP );
+	}
+
+	float flMul = sqrt(2 * asw_marine_gravity.GetFloat() * jump_jet_height.GetFloat() );
+
+	// Acclerate upward
+	// If we are ducking...
+	float startz = mv->m_vecVelocity[2];
+
+	// d = 0.5 * g * t^2		- distance traveled with linear accel
+	// t = sqrt(2.0 * 45 / g)	- how long to fall 45 units
+	// v = g * t				- velocity at the end (just invert it to jump up that high)
+	// v = g * sqrt(2.0 * 45 / g )
+	// v^2 = g * g * 2.0 * 45 / g
+	// v = sqrt( g * 2.0 * 45 )
+	mv->m_vecVelocity[2] = flMul;  // 2 * gravity * height
+
+	Vector vecForward;
+	AngleVectors( mv->m_vecViewAngles, &vecForward );
+
+	vecForward.z = 0;
+	VectorNormalize( vecForward );
+	for ( int iAxis = 0; iAxis < 2 ; ++iAxis )
+	{
+		mv->m_vecVelocity[ iAxis ] = vecForward[ iAxis ] * jump_jet_forward.GetFloat();
+	}
+
+	FinishGravity();
+
+	mv->m_outJumpVel.z += mv->m_vecVelocity[2] - startz;
+	mv->m_outStepHeight += 0.15f;
+
+	CASW_Melee_Attack *pAttack = ASWMeleeSystem()->GetMeleeAttackByName( "JumpJetImpact" );
+	if ( pAttack )
+	{
+		marine->m_iOnLandMeleeAttackID = pAttack->m_nAttackID;
+	}
+}
+
+extern ConVar asw_marine_rolls;
 
 //-----------------------------------------------------------------------------
 // Checks to see if we should actually jump 
@@ -2161,11 +2668,14 @@ bool CASW_MarineGameMovement::CheckJumpButton( void )
 	if ( marine->IsHacking() )
 		return false;
 
+	if ( asw_marine_rolls.GetBool() )
+		return false;
+
 	// If we are in the water most of the way...
 	if ( marine->GetWaterLevel() >= 2 )
 	{	
 		// swimming, not jumping
-		SetGroundEntity( (CBaseEntity *)NULL );
+		SetGroundEntity( NULL );
 
 		if(marine->GetWaterType() == CONTENTS_WATER)    // We move up a certain amount
 			mv->m_vecVelocity[2] = 100;
@@ -2213,7 +2723,7 @@ bool CASW_MarineGameMovement::CheckJumpButton( void )
 
 
 	// In the air now.
-    SetGroundEntity( (CBaseEntity *)NULL );
+    SetGroundEntity( NULL );
 	
 	// fixme: should play from the marine, not the player
 	Vector vecSrc = mv->GetAbsOrigin();
@@ -3138,12 +3648,33 @@ int CASW_MarineGameMovement::CheckStuck( void )
 		{
 			marine->m_flFirstStuckTime = gpGlobals->curtime;
 		}
-		if ( gpGlobals->curtime- marine->m_flFirstStuckTime > 1.0f )
+		if ( gpGlobals->curtime - marine->m_flFirstStuckTime > 1.0f )
 		{
-			marine->TeleportStuckMarine();
-			marine->m_flFirstStuckTime = 0.0f;
-			mv->SetAbsOrigin( marine->GetAbsOrigin() );
-			return 0;
+			bool bTeleportMarine = true;
+			edict_t* pEdict = gEntList.GetEdict( hitent );
+			if ( pEdict )
+			{
+				CBaseEntity *pEntity = CBaseEntity::Instance( pEdict );
+				if ( pEntity && pEntity->m_takedamage == DAMAGE_YES && pEntity->Classify() == CLASS_ASW_PHYSICS_PROP )
+				{
+					const char *szModelName = STRING( pEntity->GetModelName() );
+					if ( szModelName && !CanMarineGetStuckOnProp( szModelName ) )
+					{
+						bTeleportMarine = false;		// marine is stuck in a breakable crate, don't teleport him
+					}
+				}
+			}
+			if ( bTeleportMarine )
+			{
+				marine->TeleportStuckMarine();
+				marine->m_flFirstStuckTime = 0.0f;
+				mv->SetAbsOrigin( marine->GetAbsOrigin() );
+				return 0;
+			}
+			else
+			{
+				marine->m_flFirstStuckTime = gpGlobals->curtime;
+			}
 		}
 	}
 #endif
@@ -3324,13 +3855,40 @@ bool CASW_MarineGameMovement::CheckWater( void )
 			if ( cont & MASK_WATER )
 				marine->SetWaterLevel( WL_Eyes );  // In over our eyes
 		}
+
+		//// Adjust velocity based on water current, if any.
+		//if ( cont & MASK_CURRENT )
+		//{
+		//	Vector v;
+		//	VectorClear(v);
+		//	if ( cont & CONTENTS_CURRENT_0 )
+		//		v[0] += 1;
+		//	if ( cont & CONTENTS_CURRENT_90 )
+		//		v[1] += 1;
+		//	if ( cont & CONTENTS_CURRENT_180 )
+		//		v[0] -= 1;
+		//	if ( cont & CONTENTS_CURRENT_270 )
+		//		v[1] -= 1;
+		//	if ( cont & CONTENTS_CURRENT_UP )
+		//		v[2] += 1;
+		//	if ( cont & CONTENTS_CURRENT_DOWN )
+		//		v[2] -= 1;
+		//
+		//	// BUGBUG -- this depends on the value of an unspecified enumerated type
+		//	// The deeper we are, the stronger the current.
+		//	Vector temp;
+		//	VectorMA( marine->GetBaseVelocity(), 50.0*marine->GetWaterLevel(), v, temp );
+		//	marine->SetBaseVelocity( temp );
+		//}
 	}
 
 	return ( marine->GetWaterLevel() > WL_Feet );
 }
 
-void CASW_MarineGameMovement::SetGroundEntity( CBaseEntity *newGround )
+void CASW_MarineGameMovement::SetGroundEntity( trace_t *pm )
 {
+	CBaseEntity *newGround = pm ? pm->m_pEnt : NULL;
+
 	CBaseEntity *oldGround = marine->GetGroundEntity();
 	Vector vecBaseVelocity = marine->GetBaseVelocity();
 
@@ -3339,7 +3897,6 @@ void CASW_MarineGameMovement::SetGroundEntity( CBaseEntity *newGround )
 		// Subtract ground velocity at instant we hit ground jumping
 		vecBaseVelocity -= newGround->GetAbsVelocity(); 
 		vecBaseVelocity.z = newGround->GetAbsVelocity().z;
-
 		// paranoid to get rid of a crazy sliding physics bug: clear base velocity if we just left the world
 		if (newGround->entindex() == 0)
 			vecBaseVelocity = vec3_origin;
@@ -3347,23 +3904,34 @@ void CASW_MarineGameMovement::SetGroundEntity( CBaseEntity *newGround )
 	else if ( oldGround && !newGround )
 	{
 		// Add in ground velocity at instant we started jumping
- 		vecBaseVelocity += oldGround->GetAbsVelocity();		
+		vecBaseVelocity += oldGround->GetAbsVelocity();
 		vecBaseVelocity.z = oldGround->GetAbsVelocity().z;
-
 		// paranoid to get rid of a crazy sliding physics bug: clear base velocity if we just left the world
 		if (oldGround->entindex() == 0)
 			vecBaseVelocity = vec3_origin;
 	}
-	
-
-	// TODO
-	//else if ( oldGround && newGround && oldGround != newGround )
-	//{
-	//   subtract old and add new ground velocity?  When might his occur, who knows?  ywb 9/24/03
-	//}
 
 	marine->SetBaseVelocity( vecBaseVelocity );
 	marine->SetGroundEntity( newGround );
+
+	// If we are on something...
+
+	if ( newGround )
+	{
+		CategorizeGroundSurface( *pm );
+
+		// Then we are not in water jump sequence
+		player->m_flWaterJumpTime = 0;
+
+		// Standing on an entity other than the world, so signal that we are touching something.
+		if ( !pm->DidHitWorld() )
+		{
+			MoveHelper()->AddToTouched( *pm, mv->m_vecVelocity );
+		}
+
+		if( marine->GetMoveType() != MOVETYPE_NOCLIP )
+			mv->m_vecVelocity.z = 0.0f;
+	}
 }
 
 //-----------------------------------------------------------------------------
@@ -3374,6 +3942,9 @@ void CASW_MarineGameMovement::CategorizePosition( void )
 {
 	Vector point;
 	trace_t pm;
+
+	// Reset this each time we-recategorize, otherwise we have bogus friction when we jump into water and plunge downward really quickly
+	player->m_surfaceFriction = 1.0f;
 	
 	// if the player hull point one unit down is solid, the player
 	// is on ground
@@ -3394,61 +3965,85 @@ void CASW_MarineGameMovement::CategorizePosition( void )
 
 	Vector bumpOrigin;
 	bumpOrigin = mv->GetAbsOrigin();
-	bumpOrigin.z += 2;
+	//bumpOrigin.z += 2;
 
 	// Shooting up really fast.  Definitely not on ground.
 	// On ladder moving up, so not on ground either
 	// NOTE: 145 is a jump.
-	if ( mv->m_vecVelocity[2] > 140 || 
-		( mv->m_vecVelocity[2] > 0.0f && marine->GetMoveType() == MOVETYPE_LADDER ) )   
+#define NON_JUMP_VELOCITY 140.0f
+
+	float zvel = mv->m_vecVelocity[2];
+	bool bMovingUp = zvel > 0.0f;
+	bool bMovingUpRapidly = zvel > NON_JUMP_VELOCITY;
+	float flGroundEntityVelZ = 0.0f;
+	if ( bMovingUpRapidly )
 	{
-		SetGroundEntity( (CBaseEntity *)NULL );
+		// Tracker 73219, 75878:  ywb 8/2/07
+		// After save/restore (and maybe at other times), we can get a case where we were saved on a lift and 
+		//  after restore we'll have a high local velocity due to the lift making our abs velocity appear high.  
+		// We need to account for standing on a moving ground object in that case in order to determine if we really 
+		//  are moving away from the object we are standing on at too rapid a speed.  Note that CheckJump already sets
+		//  ground entity to NULL, so this wouldn't have any effect unless we are moving up rapidly not from the jump button.
+		CBaseEntity *ground = marine->GetGroundEntity();
+		if ( ground )
+		{
+			flGroundEntityVelZ = ground->GetAbsVelocity().z;
+			bMovingUpRapidly = ( zvel - flGroundEntityVelZ ) > NON_JUMP_VELOCITY;
+		}
+	}
+
+	// NOTE YWB 7/5/07:  Since we're already doing a traceline here, we'll subsume the StayOnGround (stair debouncing) check into the main traceline we do here to see what we're standing on
+	bool bUnderwater = ( player->GetWaterLevel() >= WL_Eyes );
+	bool bMoveToEndPos = false;
+	if ( marine->GetMoveType() == MOVETYPE_WALK && 
+		marine->GetGroundEntity() != NULL && !bUnderwater )
+	{
+		// if walking and still think we're on ground, we'll extend trace down by stepsize so we don't bounce down slopes
+		bMoveToEndPos = true;
+		point.z -= player->m_Local.m_flStepSize;
+	}
+
+	// Was on ground, but now suddenly am not
+	if ( bMovingUpRapidly || 
+		( bMovingUp && marine->GetMoveType() == MOVETYPE_LADDER ) )   
+	{
+		SetGroundEntity( NULL );
+		bMoveToEndPos = false;
 	}
 	else
 	{
 		// Try and move down.
 		TraceMarineBBox( bumpOrigin, point, MASK_PLAYERSOLID, COLLISION_GROUP_PLAYER_MOVEMENT, pm );
-		
-		// Moving up two units got us stuck in something, start tracing down exactly at our
-		//  current origin (since CheckStuck allowed us to get here, that pos is valid)
-		if ( pm.startsolid )
-		{
-			bumpOrigin = mv->GetAbsOrigin();
-			TraceMarineBBox( bumpOrigin, point, MASK_PLAYERSOLID, COLLISION_GROUP_PLAYER_MOVEMENT, pm );
-		}
 
-		// If we hit a steep plane, we are not on ground
-		if ( pm.plane.normal[2] < 0.7)
+		// Was on ground, but now suddenly am not.  If we hit a steep plane, we are not on ground
+		float flStandableZ = 0.7;
+
+		if ( !pm.m_pEnt || ( pm.plane.normal[2] < flStandableZ ) )
 		{
-			SetGroundEntity( (CBaseEntity *)NULL );	// too steep
-			// probably want to add a check for a +z velocity too!
-			if ( ( mv->m_vecVelocity.z > 0.0f ) && ( marine->GetMoveType() != MOVETYPE_NOCLIP ) )
+			// Test four sub-boxes, to see if any of them would have found shallower slope we could actually stand on
+			ITraceFilter *pFilter = LockTraceFilter( COLLISION_GROUP_PLAYER_MOVEMENT );
+			TraceMarineBBoxForGround( m_pTraceListData, bumpOrigin, point, GetPlayerMins(), 
+				GetPlayerMaxs(), MASK_PLAYERSOLID, pFilter, pm, flStandableZ, true, &m_nTraceCount );
+			UnlockTraceFilter( pFilter );
+			if ( !pm.m_pEnt || ( pm.plane.normal[2] < flStandableZ ) )
 			{
-				marine->m_surfaceFriction = 0.25f;
+				SetGroundEntity( NULL );
+				// probably want to add a check for a +z velocity too!
+				if ( ( mv->m_vecVelocity.z > 0.0f ) && 
+					( player->GetMoveType() != MOVETYPE_NOCLIP ) )
+				{
+					player->m_surfaceFriction = 0.25f;
+				}
+				bMoveToEndPos = false;
+			}
+			else
+			{
+				SetGroundEntity( &pm );
 			}
 		}
 		else
 		{
-			SetGroundEntity( pm.m_pEnt );  // Otherwise, point to index of ent under us.
-		}
-
-		// If we are on something...
-		if (marine->GetGroundEntity() != NULL)
-		{
-			// Then we are not in water jump sequence
-			player->SetWaterJumpTime(0);
-			
-			// If we could make the move, drop us down that 1 pixel
-			if ( marine->GetWaterLevel() < WL_Waist && !pm.startsolid && !pm.allsolid )
-			{
-				// check distance we would like to move -- this is supposed to just keep up
-				// "on the ground" surface not stap us back to earth (i.e. on move origin to
-				// end position when the ground is within .5 units away) (2 units)
-				if( pm.fraction )
-				{
-					mv->SetAbsOrigin( pm.endpos );
-				}
-			}
+			SetGroundEntity( &pm );  // Otherwise, point to index of ent under us.
 		}
 
 #ifndef CLIENT_DLL
@@ -3474,12 +4069,15 @@ void CASW_MarineGameMovement::CategorizePosition( void )
 			marine->m_chPreviousTextureType = cCurrGameMaterial;
 		}
 #endif
+	}
 
-		// Standing on an entity other than the world
-		if ( pm.m_pEnt && !pm.DidHitWorld() )   // So signal that we are touching something.
-		{
-			MoveHelper( )->AddToTouched( pm, mv->m_vecVelocity );
-		}
+	// YWB:  This logic block essentially lifted from StayOnGround implementation
+	if ( bMoveToEndPos &&
+		!pm.startsolid &&				// not sure we need this check as fraction would == 0.0f?
+		pm.fraction > 0.0f &&			// must go somewhere
+		pm.fraction < 1.0f ) 			// must hit something
+	{
+		mv->SetAbsOrigin( pm.endpos );
 	}
 }
 
@@ -4095,6 +4693,12 @@ void CASW_MarineGameMovement::PlayerMove( void )
 	MoveHelper( )->ResetTouchList();                    // Assume we don't touch anything
 
 	ReduceTimers();
+
+	if ( marine->m_iJumpJetting != JJ_NONE )
+	{
+		FullJumpJetMove();
+		return;
+	}
 	
 	// use fixed axis?
 	if ( asw_controls.GetInt() == 1 )
@@ -4134,10 +4738,10 @@ void CASW_MarineGameMovement::PlayerMove( void )
 
 	m_nOnLadder = 0;
 
-	if ( CheckInterval( GROUND ) )
-	{
-		CategorizeGroundSurface();
-	}
+// 	if ( CheckInterval( GROUND ) )
+// 	{
+// 		CategorizeGroundSurface();
+// 	}
 
 	//marine->UpdateStepSound( marine->m_pSurfaceData, mv->m_vecAbsOrigin, mv->m_vecVelocity );
 
@@ -4259,7 +4863,7 @@ void CASW_MarineGameMovement::PerformFlyCollisionResolution( trace_t &pm, Vector
 		if (mv->m_vecVelocity[2] < asw_marine_gravity.GetFloat() * gpGlobals->frametime)
 		{
 			// we're rolling on the ground, add static friction.
-			SetGroundEntity( pm.m_pEnt ); 
+			SetGroundEntity( &pm ); 
 			mv->m_vecVelocity[2] = 0;
 		}
 
@@ -4269,7 +4873,7 @@ void CASW_MarineGameMovement::PerformFlyCollisionResolution( trace_t &pm, Vector
 
 		if (vel < (30 * 30) || (marine->GetMoveCollide() != MOVECOLLIDE_FLY_BOUNCE))
 		{
-			SetGroundEntity( pm.m_pEnt ); 
+			SetGroundEntity( &pm ); 
 			mv->m_vecVelocity.Init();
 		}
 		else
@@ -4336,7 +4940,7 @@ void CASW_MarineGameMovement::FullTossMove( void )
 
 	if ( mv->m_vecVelocity[2] > 0 )
 	{
-		SetGroundEntity( (CBaseEntity *)NULL );
+		SetGroundEntity( NULL );
 	}
 
 	// If on ground and not moving, return.
@@ -4372,7 +4976,7 @@ void CASW_MarineGameMovement::FullTossMove( void )
 	if (pm.allsolid)
 	{	
 		// entity is trapped in another solid
-		SetGroundEntity( pm.m_pEnt );
+		SetGroundEntity( &pm );
 		mv->m_vecVelocity.Init();
 		return;
 	}

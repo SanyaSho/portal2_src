@@ -11,7 +11,9 @@
 class vgui::Label;
 class vgui::Panel;
 class vgui::Button;
+class CNB_Header_Footer;
 // == MANAGED_CLASS_DECLARATIONS_END ==
+class CNB_Button;
 
 #define ASW_NUM_GAME_STYLES 4
 
@@ -28,13 +30,7 @@ public:
 	virtual void OnCommand( char const* command );
 	
 	// == MANAGED_MEMBER_POINTERS_START: Do not edit by hand ==
-	vgui::Label	*m_pTitle;
-	vgui::Panel	*m_pBackground;
-	vgui::Panel	*m_pTopBar;
-	vgui::Panel	*m_pTopBarLine;
-	vgui::Panel	*m_pBottomBar;
-	vgui::Panel	*m_pBottomBarLine;
-	vgui::Button	*m_pBackButton;
+	CNB_Header_Footer *m_pHeaderFooter;
 	vgui::Button* m_pDifficultyUpButton;
 	vgui::Button* m_pDifficultyDownButton;
 	vgui::Label* m_pDifficultyTitle;
@@ -43,6 +39,7 @@ public:
 	vgui::Label* m_pStyleTitle;
 	vgui::Label* m_pStyleLabel;
 	// == MANAGED_MEMBER_POINTERS_END ==
+	CNB_Button	*m_pBackButton;
 	vgui::Button* m_pGameStyle[ASW_NUM_GAME_STYLES];
 
 	int m_iLastSkillLevel;

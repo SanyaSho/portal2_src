@@ -53,6 +53,9 @@ public:
 		PrimaryAttack();
 	}
 
+	virtual const float GetAutoAimAmount() { return 0.26f; }
+	virtual bool ShouldFlareAutoaim() { return true; }
+
 	void	WeaponIdle( void );
 	bool	Holster( CBaseCombatWeapon *pSwitchingTo = NULL );
 	void Drop( const Vector &vecVelocity );

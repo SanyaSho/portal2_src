@@ -8,7 +8,7 @@
 
 CASW_Logo_Panel::CASW_Logo_Panel(vgui::Panel *parent, const char *name) : vgui::ImagePanel(parent, name)
 {
-	SetImage("swarm/InfestedLogo");
+	SetImage( "../console/startup_loading" );
 	SetShouldScaleImage(true);
 }
 

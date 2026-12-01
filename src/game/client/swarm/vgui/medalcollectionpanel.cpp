@@ -264,7 +264,7 @@ void MedalCollectionPanel::PerformLayout()
 	LayoutMedal(m_pMedals[MEDAL_BLOOD_HEART], mx, my, iSpacing);
 	LayoutMedal(m_pMedals[MEDAL_FIREFIGHTER], mx, my, iSpacing);
 	LayoutMedal(m_pMedals[MEDAL_LIFESAVER], mx, my, iSpacing);
-	LayoutMedal(m_pMedals[MEDAL_STATIC_DEFENSE], mx, my, iSpacing);
+	LayoutMedal(m_pMedals[MEDAL_ALL_SURVIVE_A_MISSION], mx, my, iSpacing);
 	LayoutMedal(m_pMedals[MEDAL_RECKLESS_EXPLOSIVES_MERIT], mx, my, iSpacing);
 	LayoutMedal(m_pMedals[MEDAL_PEST_CONTROL], mx, my, iSpacing);
 	LayoutMedal(m_pMedals[MEDAL_BUGSTOMPER], mx, my, iSpacing);
@@ -303,7 +303,7 @@ void MedalCollectionPanel::PerformLayout()
 	LayoutMedal(m_pMedals[MEDAL_SPEED_RUN_OUTSIDE], mx, my, iSpacing);
 	LayoutMedal(m_pMedals[MEDAL_SPEED_RUN_PLANT], mx, my, iSpacing);
 	LayoutMedal(m_pMedals[MEDAL_SPEED_RUN_OFFICE], mx, my, iSpacing);
-	LayoutMedal(m_pMedals[MEDAL_SPEED_RUN_LABS], mx, my, iSpacing);
+	LayoutMedal(m_pMedals[MEDAL_SPEED_RUN_DESCENT], mx, my, iSpacing);
 	LayoutMedal(m_pMedals[MEDAL_SPEED_RUN_SEWERS], mx, my, iSpacing);
 	LayoutMedal(m_pMedals[MEDAL_SPEED_RUN_MINE], mx, my, iSpacing);
 	LayoutMedal(m_pMedals[MEDAL_SPEED_RUN_QUEEN_LAIR], mx, my, iSpacing);

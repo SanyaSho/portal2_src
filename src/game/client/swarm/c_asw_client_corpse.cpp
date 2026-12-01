@@ -41,16 +41,17 @@ C_ClientRagdoll *C_ASW_Client_Corpse::CreateClientRagdoll( bool bRestoring )
 
 C_BaseAnimating* C_ASW_Client_Corpse::BecomeRagdollOnClient( void )
 {
-	if (AlreadyCreatedRagdollFor(entindex()))
+	if ( AlreadyCreatedRagdollFor( entindex() ) )
 	{
 		//m_builtRagdoll = true;
 		return NULL;
 	}
-	C_BaseAnimating* pAnim = BaseClass::BecomeRagdollOnClient();
+	C_BaseAnimating *pAnim = BaseClass::BecomeRagdollOnClient();
 
 	C_ASW_ClientRagdoll *pClientRagdoll = dynamic_cast<C_ASW_ClientRagdoll*>(pAnim);
 	if (pClientRagdoll)
 	{
+		pClientRagdoll->m_iSourceEntityIndex = entindex();
 		g_ClientRagdolls.AddToTail(pClientRagdoll);
 	}
 	else

@@ -22,7 +22,7 @@ TechMarineFailPanel::TechMarineFailPanel(vgui::Panel *parent, const char *name) 
 	m_pReasonMessage = new vgui::Label(this, "ReasonMessage", "#asw_no_live_tech");
 	m_pIcon = new vgui::ImagePanel(this, "Icon");
 	m_pIcon->SetShouldScaleImage(true);
-	m_pIcon->SetImage("swarm/Briefing/stathack");
+	m_pIcon->SetImage("swarm/EquipIcons/Locked");
 	m_bLeader = false;
 	m_hFont = vgui::INVALID_FONT;
 
@@ -44,7 +44,7 @@ void TechMarineFailPanel::ShowTechFailPanel()
 	if (s_iTechPanels <= 0)
 	{
 		vgui::Panel *pPanel = new TechMarineFailPanel(GetClientMode()->GetViewport(), "TechFail");
-		vgui::HScheme scheme = vgui::scheme()->LoadSchemeFromFile("resource/SwarmScheme.res", "SwarmScheme");
+		vgui::HScheme scheme = vgui::scheme()->LoadSchemeFromFile("resource/SwarmSchemeNew.res", "SwarmSchemeNew");
 		pPanel->SetScheme(scheme);
 	}
 }

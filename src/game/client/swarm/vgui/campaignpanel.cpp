@@ -25,6 +25,14 @@
 #include "soundenvelope.h"
 #include "c_playerresource.h"
 #include <vgui_controls/ProgressBar.h>
+#include "nb_header_footer.h"
+#include "nb_button.h"
+#include "nb_commander_list.h"
+#include "nb_campaign_mission_details.h"
+#include "asw_briefing.h"
+#include "gameui/swarm/uigamedata.h"
+#include "nb_vote_panel.h"
+#include <vgui/IVgui.h>
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include <tier0/memdbgon.h>
@@ -33,22 +41,21 @@ using namespace vgui;
 
 extern ConVar asw_client_build_maps;
 
-CampaignPanel::CampaignPanel(Panel *parent, const char *name) : vgui::Panel(parent, name)
+CampaignPanel::CampaignPanel(Panel *parent, const char *name) : vgui::EditablePanel(parent, name)
 {	
 	m_bCurrentAnimating = false;
 	m_bVoted = false;
 	m_iHighlightedMission = -1;
-	m_bShowGalaxy = true;
+	m_bShowGalaxy = false;
 	m_bSetAlpha = false;
 	m_iLocationOver = -1;
 	m_bAddedLines = false;
-	m_pCampaignAmbient = NULL;
+
+	m_pHeaderFooter = new CNB_Header_Footer( this, "HeaderFooter" );
+	m_pHeaderFooter->SetTitleStyle( NB_TITLE_BRIGHT );
 
 	m_pBackDrop = new vgui::ImagePanel(this, "CampaignBackdrop");
-	m_pScanLines = new ScanLinePanel(this, "ScanLines", false);
 	m_pMapBorder = new vgui::Panel(this, "CampaignMapBorder");
-	m_pLocationBorder = new vgui::Panel(this, "CampaignLocationBorder");
-	m_pPlayersWaiting = new PlayersWaitingPanel(this, "CampaignPlayersBorder");	
 	m_pGalacticMap = new vgui::ImagePanel(this, "CampaignGalacticMap");	
 	m_pGalaxyLines = new vgui::ImagePanel(m_pGalacticMap, "GalaxyLines");
 	m_pGalaxyEdges = new MapEdgesBox(this, "GalaxyEdges", Color(64,142,192,128));
@@ -64,15 +71,10 @@ CampaignPanel::CampaignPanel(Panel *parent, const char *name) : vgui::Panel(pare
 	m_pSurfaceMapLayer[2]->SetMouseInputEnabled(false);	
 	m_pBracket = new ObjectiveMapMarkPanel(this, "CampaignBracket");
 	m_pBracket->SetMouseInputEnabled(false);
-	m_pScanLines->SetMouseInputEnabled(false);
 
-	int i = random->RandomInt(0, 1);
-	switch (i)
-	{
-		case 0:	m_pBackDrop->SetImage("swarm/BriefingPlant"); break;
-		default:
-		case 1:	m_pBackDrop->SetImage("swarm/BriefingReactor"); break;
-	}
+	// now just setting to a small temp material because this isn't shown
+	m_pBackDrop->SetImage("swarm/Briefing/ShadedButton");
+
 	m_pGalacticMap->SetImage("swarm/Campaign/Jacob_GalacticMap");		
 	m_pGalaxyLines->SetImage("swarm/Campaign/GalaxyLines");
 	m_pSurfaceMap->SetImage("swarm/Campaign/JacobCampaignMap");
@@ -90,7 +92,6 @@ CampaignPanel::CampaignPanel(Panel *parent, const char *name) : vgui::Panel(pare
 
 	m_pBackDrop->SetDrawColor(Color(66, 73, 99, 255));
 	m_pBackDrop->SetAlpha(0);
-	m_pScanLines->SetAlpha(0);
 	m_pGalacticMap->SetAlpha(0);
 	m_pGalaxyLines->SetAlpha(0);
 	m_pSurfaceMap->SetAlpha(0);
@@ -98,16 +99,7 @@ CampaignPanel::CampaignPanel(Panel *parent, const char *name) : vgui::Panel(pare
 	m_pSurfaceMapLayer[1]->SetAlpha(0);
 	m_pSurfaceMapLayer[2]->SetAlpha(0);
 	m_pBracket->SetAlpha(0);
-
-	m_pTitleBlur = new vgui::Label(this, "CampaignTitle", "");
-	m_pTitle = new vgui::Label(this, "CampaignTitle", "");
 	m_bSetTitle = false;	
-	m_pCurrentLocationTitle = new vgui::Label(this, "CurrentLocationTitle", "#asw_current_location");
-	m_pCurrentLocationLabel = new vgui::Label(this, "CurrentLocationLabel", " ");
-	m_pStatus = new vgui::Label(m_pSurfaceMap, "CampaignStatus", "#asw_select_mission");
-	m_pStatus->SetVisible(false);
-	
-	m_pStatus->SetMouseInputEnabled(false);
 
 	m_pMapLabels[0] = new vgui::Label(m_pGalacticMap, "GalacticMapLabel", "#asw_galactic_map_core_systems" );
 	m_pMapLabels[1] = new vgui::Label(m_pGalacticMap, "GalacticMapLabel", "#asw_galactic_map_syntek_megacorporation" );
@@ -132,27 +124,12 @@ CampaignPanel::CampaignPanel(Panel *parent, const char *name) : vgui::Panel(pare
 	m_pLights = new CampaignMapSearchLights(m_pSurfaceMap, "SearchLights");
 	m_pLights->SetMouseInputEnabled(false);
 
-	m_pLocationLabel = new vgui::Label(m_pLocationBorder, "CampaignLocationLabel", " ");
-	m_pLocationLabel->SetContentAlignment(vgui::Label::a_northwest);
-	m_pLocationLabel->SetMouseInputEnabled(false);
-	m_pLocationLabel->SetAlpha(0);
-
-	m_pDetailsLabel = new vgui::WrappedLabel(m_pLocationBorder, "CampaignDetailsLabel", " ");
-	m_pDetailsLabel->SetContentAlignment(vgui::Label::a_northwest);
-	m_pDetailsLabel->SetMouseInputEnabled(false);	
-	m_pDetailsLabel->SetAlpha(0);
-
 	m_pCurrentLocationImage = new vgui::ImagePanel(m_pSurfaceMap, "CampaignCurrentLoc");
 	m_pCurrentLocationImage->SetShouldScaleImage(true);
 	m_pCurrentLocationImage->SetImage("swarm/Campaign/RedArrows");	
 	m_pCurrentLocationImage->SetAlpha(0);	
-
-	m_pCurrentLocationTitleIcon = new vgui::ImagePanel(this, "CurrentLocationTitleIcon");
-	m_pCurrentLocationTitleIcon->SetImage("swarm/Campaign/RedArrows");	
+	m_pCurrentLocationImage->SetZPos( 32 );
 	
-	m_pLaunchMoveButton = new vgui::Button(this, "CampaignLaunchButton", "#asw_force_launch", this, "ForceLaunch");
-	m_pLaunchMoveButton->SetMouseInputEnabled(false);
-	m_pLaunchMoveButton->SetVisible(false);
 
 	m_pTimeLeftLabel = new vgui::Label(this, "TimeLeft", "");
 	m_pTimeLeftLabel->SetAlpha(0);
@@ -165,6 +142,12 @@ CampaignPanel::CampaignPanel(Panel *parent, const char *name) : vgui::Panel(pare
 	m_pMouseOverGlowLabel->SetContentAlignment(vgui::Label::a_north);
 	m_pMouseOverLabel->SetMouseInputEnabled(false);
 	m_pMouseOverGlowLabel->SetMouseInputEnabled(false);
+
+	m_pLeaderLabel = new vgui::Label( this, "LeaderLabel", "" );
+	m_pLaunchButton = new CNB_Button( this, "LaunchButton", "", this, "LaunchButton" );
+	m_pFriendsButton = new CNB_Button( this, "FriendsButton", "", this, "FriendsButton" );
+	m_pCommanderList = new CNB_Commander_List( this, "CommanderList" );
+	m_pMissionDetails = new CNB_Campaign_Mission_Details( this, "Campaign_Mission_Details" );
 
 	char buffer[32];
 	for (int i=0;i<ASW_MAX_MISSIONS_PER_CAMPAIGN;i++)
@@ -185,9 +168,6 @@ CampaignPanel::CampaignPanel(Panel *parent, const char *name) : vgui::Panel(pare
 
 	m_pSoftLine.Purge();
 
-	m_pStatusLabel = new vgui::Label(this, "StatusLabel", "#asw_campaign_initializing" );
-	m_pStatusLabel->SetContentAlignment(vgui::Label::a_northwest);
-
 	m_pProgressBar[0] = new vgui::ProgressBar(this, "ProgressBar");
 	m_pProgressBar[0]->SetProgress(0.0f);	
 	m_pProgressLabel[0] = new vgui::Label( this, "ProgressLabel", "Host" );
@@ -196,11 +176,14 @@ CampaignPanel::CampaignPanel(Panel *parent, const char *name) : vgui::Panel(pare
 		m_pProgressBar[i] = new vgui::ProgressBar(this, "ProgressBar");
 		m_pProgressLabel[i] = new vgui::Label(this, "ProgressLabel", "Player" );
 	}
+
+	m_pVotePanel = new CNB_Vote_Panel( this, "VotePanel" );
+	m_pVotePanel->m_VotePanelType = VPT_CAMPAIGN_MAP;
+	vgui::ivgui()->AddTickSignal( GetVPanel() );
 }
 
 CampaignPanel::~CampaignPanel()
 {
-	StopCampaignAmbient();
 }
 
 // sets the starting positions of the elements in this panel, based on the supplied screen res
@@ -208,46 +191,17 @@ void CampaignPanel::PerformLayout()
 {
 	int width = ScreenWidth();
 	int height = ScreenHeight();
-	Msg("CampaignPanel::PerformLayout w=%d\n", width);
+
 	SetPos(0,0);	
 	SetSize(width + 1, width + 1);
 
 	m_pBracket->SetBracketScale(width / 1024.0f);
 	
-	if (m_pTitle)
-	{
-		m_pTitle->SetPos(width * 0.024f,width * 0.01f);
-		m_pTitle->SetSize(width * 0.6f, height * 0.07f);
-	}
-	if (m_pTitleBlur)
-	{
-		m_pTitleBlur->SetPos(width * 0.024f,width * 0.01f);
-		m_pTitleBlur->SetSize(width * 0.6f, height * 0.07f);
-	}	
 	if (m_pTimeLeftLabel)
 	{		
 		m_pTimeLeftLabel->SetPos(width * 0.71f, height * 0.88f);
 		m_pTimeLeftLabel->SetSize(width * 0.3, height * 0.02f);
-	}
-	if (m_pLaunchMoveButton)
-	{
-		m_pLaunchMoveButton->SetPos(width * 0.71f, height * 0.88f);
-		m_pLaunchMoveButton->SetSize(width * 0.25f, height * 0.05f);
-	}
-	if (m_pLocationBorder)
-	{
-		m_pLocationBorder->SetBounds(width*0.71f, height * 0.05f, width*0.27f, height * 0.5f);
-		m_pLocationLabel->SetBounds(width*0.01f, height*0.01f, width*0.25f, height * 0.05f);
-		m_pDetailsLabel->SetBounds(width*0.01f, height*0.05f, width*0.25f, height * 0.45f);		
-	}
-	if (m_pPlayersWaiting)
-	{
-		m_pPlayersWaiting->SetBounds(width*0.68f, height * 0.56f, width*0.3f, height * 0.3f);
-	}
-	m_pCurrentLocationTitle->SetBounds(width * 0.1f,  height * 0.08f, width*0.4f, height * 0.05f);
-	m_pCurrentLocationLabel->SetBounds(width * 0.29f,  height * 0.10f, width*0.4f, height * 0.05f); 
-	m_pCurrentLocationTitleIcon->SetShouldScaleImage(true);
-	m_pCurrentLocationTitleIcon->SetBounds(width*0.26f, height* 0.11f, width*0.025f, width*0.025f);
+	}	
 
 	int x,y,w,t;
 	if (m_iStage < CMP_ZOOMING_SURFACE_MAP)	// position the map tiny if we haven't zoomed in yet
@@ -275,11 +229,6 @@ void CampaignPanel::PerformLayout()
 	{
 		m_pBackDrop->SetPos(0,0);	
 		m_pBackDrop->SetSize(width + 1, width + 1);
-	}
-	if (m_pScanLines)
-	{
-		m_pScanLines->SetPos(0,0);
-		m_pScanLines->SetSize(width + 1, width + 1);
 	}
 
 	// position the labels
@@ -311,16 +260,12 @@ void CampaignPanel::PerformLayout()
 // 		m_pChatEcho->InvalidateLayout(true);
 // 	}
 
-	m_pStatus->SetContentAlignment(vgui::Label::a_north);
-	m_pStatus->SetBounds(0, t * 0.06f, w, 0.06f * t);
-
 	PositionSoftLines();
 	PositionLocationDots();
 
 	int border = height * 0.0125;
 	int font_tall = height * 0.04f;
 	int progress_window_top = height * 0.4f;
-	m_pStatusLabel->SetTextInset( border, border );	
 	float cursor_y = font_tall + progress_window_top;
 	int progress_bar_height = height * 0.1f - ( (border * 2) + font_tall );
 	for (int i=0;i<ASW_MAX_READY_PLAYERS;i++)
@@ -337,14 +282,6 @@ void CampaignPanel::PerformLayout()
 		}
 
 		cursor_y += progress_bar_height + border;
-	}
-	if ( asw_client_build_maps.GetBool() )
-	{
-		m_pStatusLabel->SetBounds(width * 0.075f, progress_window_top, width * 0.5f, cursor_y - progress_window_top );
-	}
-	else
-	{
-		m_pStatusLabel->SetBounds(width * 0.075f, progress_window_top, width * 0.5f, font_tall + progress_bar_height + border );
 	}
 }
 
@@ -377,8 +314,31 @@ void CampaignPanel::SetLabelPos(int iLabelIndex, int x, int y)
 }
 
 // advance the campaign screen to the next stage in its animation when the time is hit
-void CampaignPanel::Think()
+void CampaignPanel::OnThink()
 {	
+	if ( !Briefing() )
+		return;	
+
+	m_pFriendsButton->SetVisible( ! ( ASWGameResource() && ASWGameResource()->IsOfflineGame() ) );
+	
+	const char *pszLeaderName = Briefing()->GetLeaderName();
+	if ( pszLeaderName )
+	{
+		m_pLeaderLabel->SetVisible( ! ( ASWGameResource() && ASWGameResource()->IsOfflineGame() ) );
+
+		wchar_t wszPlayerName[32];
+		g_pVGuiLocalize->ConvertANSIToUnicode( pszLeaderName, wszPlayerName, sizeof(wszPlayerName));
+
+		wchar_t wszBuffer[128];
+		g_pVGuiLocalize->ConstructString( wszBuffer, sizeof(wszBuffer), g_pVGuiLocalize->Find( "#nb_leader" ), 1, wszPlayerName );
+
+		m_pLeaderLabel->SetText( wszBuffer );
+	}
+	else
+	{
+		m_pLeaderLabel->SetVisible( false );
+	}
+
 	C_ASW_Game_Resource *pGameResource = ASWGameResource();
 	if (!pGameResource)
 		return;
@@ -405,10 +365,15 @@ void CampaignPanel::Think()
 			if (!m_bSetTitle)
 			{
 				m_bSetTitle = true;
-				char tbuffer[64];
-				Q_snprintf(tbuffer, sizeof(tbuffer), " %s", STRING(pCampaign->m_CampaignName));
-				m_pTitleBlur->SetText(tbuffer);
-				m_pTitle->SetText(tbuffer);
+
+				wchar_t campaignbuffer[128];
+				g_pVGuiLocalize->ConvertANSIToUnicode(STRING( pCampaign->m_CampaignName ), campaignbuffer, sizeof( campaignbuffer ));
+
+				wchar_t wbuffer[256];		
+				g_pVGuiLocalize->ConstructString( wbuffer, sizeof(wbuffer),
+					g_pVGuiLocalize->Find("#nb_campaign_title"), 1,
+					campaignbuffer );
+				m_pHeaderFooter->SetTitle( wbuffer );
 
 				m_pSurfaceMap->SetImage(STRING(pCampaign->m_CampaignTextureName));
 				m_pSurfaceMapLayer[0]->SetImage(STRING(pCampaign->m_CampaignTextureLayer1));
@@ -427,7 +392,6 @@ void CampaignPanel::Think()
 	// check for animating the current location
 	if (m_iStage >= CMP_FADE_LOCATIONS_IN)
 	{
-		UpdateLaunchButton();
 		int x, y;
 		m_pCurrentLocationImage->GetPos(x, y);		// location of red arrows
 		
@@ -460,8 +424,6 @@ void CampaignPanel::Think()
 			{
 				int iMapX, iMapY, iMapW, iMapT;
 				GetMapBounds(iMapX, iMapY, iMapW, iMapT);
-
-				m_pCurrentLocationLabel->SetText(STRING(pMission->m_LocationDescription));				
 				
 				float dot_w = iMapW * 0.1f;
 				float pos_x = (pMission->m_iLocationX / 1024.0f) * iMapW;
@@ -607,16 +569,23 @@ void CampaignPanel::Think()
 			m_iLocationOver = -1;
 		}
 	}
+
+	UpdateLocationLabels();
+
+	C_ASW_Player *pPlayer = C_ASW_Player::GetLocalASWPlayer();
+	m_pLaunchButton->SetVisible( pPlayer && ASWGameResource() && pPlayer == ASWGameResource()->GetLeader() );
 }
 
 void CampaignPanel::ApplySchemeSettings( vgui::IScheme *scheme )
 {
 	BaseClass::ApplySchemeSettings( scheme );
+
+	LoadControlSettings( "resource/ui/campaign_panel.res" );
+
 	if (!m_bSetAlpha)
 	{
 		SetAlpha(0);
 		m_pBackDrop->SetAlpha(0);
-		m_pScanLines->SetAlpha(0);
 		m_pGalacticMap->SetAlpha(0);
 		m_pGalaxyLines->SetAlpha(0);
 		m_pGalaxyEdges->SetAlpha(0);
@@ -627,9 +596,6 @@ void CampaignPanel::ApplySchemeSettings( vgui::IScheme *scheme )
 		m_pSurfaceMapLayer[2]->SetAlpha(0);
 		m_pBracket->SetAlpha(0);
 		m_pCurrentLocationImage->SetAlpha(0);	
-		m_pLocationLabel->SetAlpha(0);
-		m_pDetailsLabel->SetAlpha(0);
-		m_pStatus->SetAlpha(0);
 	}
 	SetBgColor(Color(0,0,0,0));	
 
@@ -645,15 +611,8 @@ void CampaignPanel::ApplySchemeSettings( vgui::IScheme *scheme )
 	}
 	m_pMapBorder->SetPaintBackgroundEnabled(true);
 	m_pMapBorder->SetBgColor(Color(0,0,0,128));
-	m_pLocationBorder->SetPaintBackgroundEnabled(true);
-	m_pLocationBorder->SetBgColor(Color(0,0,0,128));	
+
 	m_LargeFont = scheme->GetFont( "DefaultLarge", IsProportional() );
-	m_pStatus->SetFont( scheme->GetFont( "DefaultLarge", IsProportional() ) );
-	m_pStatus->SetFgColor(Color(66, 142, 192, 255));
-	m_pTitle->SetFont( scheme->GetFont( "CampaignTitle", IsProportional() ) );
-	m_pTitleBlur->SetFont( scheme->GetFont( "CampaignTitleBlur", IsProportional() ) );
-	m_pTitle->SetFgColor(scheme->GetColor("White", Color(255,255,255,255)));
-	m_pTitleBlur->SetFgColor(scheme->GetColor("LightBlue", Color(128,128,128,255)));
 	m_pTimeLeftLabel->SetFgColor(scheme->GetColor("LightBlue", Color(128,128,128,255)));
 	m_pMouseOverLabel->SetFont( scheme->GetFont( "Default", IsProportional() ) );
 	m_pMouseOverGlowLabel->SetFont( scheme->GetFont( "DefaultBlur", IsProportional() ) );
@@ -680,27 +639,7 @@ void CampaignPanel::ApplySchemeSettings( vgui::IScheme *scheme )
 		m_pLocationPanel[i]->SetMouseInputEnabled(true);
 		//m_pLocationPanel[i]->SetShouldScaleImage(true);
 	}
-	m_pButtonBorder = scheme->GetBorder("ASWBriefingButtonBorder");
-	/*
-	m_pLaunchMoveButton->SetDefaultColor(Color(68,140,203,255), Color(0,0,0,255));
-	m_pLaunchMoveButton->SetArmedColor(Color(255,255,255,255), Color(65,74,96,255));
-	m_pLaunchMoveButton->SetDepressedColor(Color(255,255,255,255), Color(65,74,96,255));
-	m_pLaunchMoveButton->SetDefaultBorder();
-	m_pLaunchMoveButton->SetDepressedBorder(scheme->GetBorder("ASWBriefingButtonBorder"));
-	m_pLaunchMoveButton->SetKeyFocusBorder(scheme->GetBorder("ASWBriefingButtonBorder"));
-	m_pLaunchMoveButton->SetContentAlignment(vgui::Label::a_center);
-	m_pLaunchMoveButton->SetMouseInputEnabled(false);
-	*/	
-	m_pLocationLabel->SetFgColor(Color(255,255,255,255));	
-	m_pDetailsLabel->SetFgColor(scheme->GetColor("LightBlue", Color(128,128,128,255)));	
-	m_pCurrentLocationTitle->SetFgColor(scheme->GetColor("LightBlue", Color(128,128,128,255)));
-	m_pCurrentLocationLabel->SetFgColor(Color(255,255,255,255));
-
-	m_pStatusLabel->SetFgColor(scheme->GetColor("LightBlue", Color(128,128,128,255)));
-	m_pStatusLabel->SetContentAlignment(vgui::Label::a_northwest);
-	m_pStatusLabel->SetBgColor(scheme->GetColor("GreyBlue", Color(128,128,128,255)));
-	m_pStatusLabel->SetPaintBackgroundEnabled(true);
-	m_pStatusLabel->SetPaintBackgroundType(2);
+	m_pButtonBorder = scheme->GetBorder("ASWBriefingButtonBorder");	
 
 	m_bSetAlpha = true;
 }
@@ -726,14 +665,10 @@ void CampaignPanel::SetStage(int i)
 		{
 			//Msg("CMP_FADING_IN\n");
 			vgui::GetAnimationController()->RunAnimationCommand(this, "alpha", 255, 0, fMediumFadeTime, vgui::AnimationController::INTERPOLATOR_LINEAR);			
-			vgui::GetAnimationController()->RunAnimationCommand(m_pScanLines, "alpha", 255, 0, fMediumFadeTime, vgui::AnimationController::INTERPOLATOR_LINEAR);			
 						
-			vgui::GetAnimationController()->RunAnimationCommand(m_pTitle, "alpha", 255, 0, fMediumFadeTime, vgui::AnimationController::INTERPOLATOR_LINEAR);
-			vgui::GetAnimationController()->RunAnimationCommand(m_pTitleBlur, "alpha", 255, 0, fMediumFadeTime, vgui::AnimationController::INTERPOLATOR_LINEAR);
 			vgui::GetAnimationController()->RunAnimationCommand(m_pTimeLeftLabel, "alpha", 255, 0, fMediumFadeTime, vgui::AnimationController::INTERPOLATOR_LINEAR);
 			vgui::GetAnimationController()->RunAnimationCommand(m_pMapBorder, "alpha", 255, 0, fMediumFadeTime, vgui::AnimationController::INTERPOLATOR_LINEAR);
-			vgui::GetAnimationController()->RunAnimationCommand(m_pLocationBorder, "alpha", 255, 0, fMediumFadeTime, vgui::AnimationController::INTERPOLATOR_LINEAR);
-			vgui::GetAnimationController()->RunAnimationCommand(m_pPlayersWaiting, "alpha", 255, 0, fMediumFadeTime, vgui::AnimationController::INTERPOLATOR_LINEAR);			
+			vgui::GetAnimationController()->RunAnimationCommand(m_pCommanderList, "alpha", 255, 0, fMediumFadeTime, vgui::AnimationController::INTERPOLATOR_LINEAR);			
 
 			if (m_bShowGalaxy)
 			{
@@ -752,18 +687,14 @@ void CampaignPanel::SetStage(int i)
 					m_pMapLabels[i]->SetSize(m_pMapLabels[i]->GetWide() + 6, m_pMapLabels[i]->GetTall() + 2);
 				}
 				// update right side messages
-				m_pLocationLabel->SetText("ALLIED SYSTEMS");	
-				m_pDetailsLabel->SetText("North-Eastern Quadrant focus of the Allied System 2252.  Comprising varied state and corporate owned regions, as per the Interstellar Expansion Act of 2202.  Major Swarm infestations lie to the North East and East of the Allied Systems.");
-				vgui::GetAnimationController()->RunAnimationCommand(m_pLocationLabel, "alpha", 255, 0, 0.3f, vgui::AnimationController::INTERPOLATOR_LINEAR);				
-				vgui::GetAnimationController()->RunAnimationCommand(m_pDetailsLabel, "alpha", 255, 0, 0.3f, vgui::AnimationController::INTERPOLATOR_LINEAR);				
+				vgui::GetAnimationController()->RunAnimationCommand(m_pMissionDetails, "alpha", 255, 0, 0.3f, vgui::AnimationController::INTERPOLATOR_LINEAR);				
 				
 				m_fNextStageTime = gpGlobals->curtime + 1.0f;
 				
 			}
 			else
 			{
-				vgui::GetAnimationController()->RunAnimationCommand(m_pLocationLabel, "alpha", 255, 0, 0.3f, vgui::AnimationController::INTERPOLATOR_LINEAR);				
-				vgui::GetAnimationController()->RunAnimationCommand(m_pDetailsLabel, "alpha", 255, 0, 0.3f, vgui::AnimationController::INTERPOLATOR_LINEAR);				
+				vgui::GetAnimationController()->RunAnimationCommand(m_pMissionDetails, "alpha", 255, 0, 0.3f, vgui::AnimationController::INTERPOLATOR_LINEAR);
 				
 				m_fNextStageTime = gpGlobals->curtime + 0.1f;
 
@@ -781,7 +712,6 @@ void CampaignPanel::SetStage(int i)
 				vgui::GetAnimationController()->RunAnimationCommand(m_pMapEdges, "alpha", 128, 0, fFadeTime, vgui::AnimationController::INTERPOLATOR_LINEAR);
 				m_pMapEdges->SetBounds(iMapX+ bracket_inset, iMapY+ bracket_inset, iMapW- (bracket_inset*2), iMapT- (bracket_inset*2));
 				m_pBracket->SetAlpha(0);
-				vgui::GetAnimationController()->RunAnimationCommand(m_pStatus, "alpha", 255, fBracketTime, fMediumFadeTime, vgui::AnimationController::INTERPOLATOR_LINEAR);
 
 				SetStage(CMP_FADE_LOCATIONS_IN);	// skip ahead				
 			}
@@ -848,7 +778,6 @@ void CampaignPanel::SetStage(int i)
 			vgui::GetAnimationController()->RunAnimationCommand(m_pBracket, "alpha", 0, 0, fBracketTime, vgui::AnimationController::INTERPOLATOR_LINEAR);
 			CLocalPlayerFilter filter;
 			C_BaseEntity::EmitSound( filter, -1 /*SOUND_FROM_LOCAL_PLAYER*/, "ASWInterface.ObjectiveSlide", 0, 0 );
-			StartCampaignAmbient();
 
 			m_fNextStageTime = gpGlobals->curtime + fBracketTime * 1.5f;			
 		}
@@ -898,24 +827,12 @@ void CampaignPanel::SetStage(int i)
 				if (pSave)
 				{
 					m_iHighlightedMission = pSave->m_iCurrentPosition;
-				}			
-				UpdateLocationLabels();
+				}							
 				vgui::GetAnimationController()->RunAnimationCommand(m_pCurrentLocationImage, "alpha", 255, 0.2f, fFadeTime * 3, vgui::AnimationController::INTERPOLATOR_LINEAR);
-				m_pCurrentLocationImage->SetShouldScaleImage(true);
-								
-				if (!m_pStatus->IsVisible() && !m_bVoted)
-				{
-					m_pStatus->SetVisible(true);
-					m_pStatus->SetFgColor(Color(66, 142, 192, 255));
-					m_pStatus->SetAlpha(1);
-					vgui::GetAnimationController()->RunAnimationCommand(m_pStatus, "alpha", 255, fBracketTime, fMediumFadeTime, vgui::AnimationController::INTERPOLATOR_LINEAR);
-				}
-				m_pStatus->SetContentAlignment(vgui::Label::a_north);
-				m_pStatus->SetBounds(0, iMapT * 0.06f, iMapW, 0.06f * iMapT);
+				m_pCurrentLocationImage->SetShouldScaleImage(true);												
 			
 				m_fNextStageTime = gpGlobals->curtime + fFadeTime * 5.0f;
 			}
-			StartCampaignAmbient();
 		}
 		break;
 	case CMP_WAITING:
@@ -929,14 +846,10 @@ void CampaignPanel::SetStage(int i)
 
 void CampaignPanel::GetMapBounds(int &x, int &y, int &w, int &t)
 {
-	x = ScreenWidth() * 0.049756f;		// 50.950144
-	y = ScreenHeight() * (122.0f / 768.0f);
-	w = ScreenHeight() * 0.7f;
+	x = ScreenWidth() * 0.5f - YRES( 288 );
+	y = YRES( 50 );
+	w = YRES( 336 );
 	t = w;
-
-	// centre it a bit if we're running in widescreen
-	int fourthree_width = ScreenWidth() * 0.56;
-	x += (fourthree_width - w) * 0.5f;
 }
 
 void CampaignPanel::GetSurfaceBracket(int &x, int &y, int &w, int &t)
@@ -1114,9 +1027,18 @@ void CampaignPanel::Paint()
 
 void CampaignPanel::OnCommand(const char *command)
 {	
-	if (!stricmp(command, "ForceLaunch"))
+	if ( !Q_stricmp( command, "LaunchButton" ) )
 	{		
-		engine->ClientCmd("cl_forcelaunch");
+		engine->ClientCmd( "cl_forcelaunch" );
+	}
+	else if ( !Q_stricmp( command, "FriendsButton" ) )
+	{
+#ifndef _X360 
+		if ( BaseModUI::CUIGameData::Get() )
+		{
+			BaseModUI::CUIGameData::Get()->ExecuteOverlayCommand( "LobbyInvite" );
+		}
+#endif
 	}
 	else
 	{
@@ -1124,59 +1046,21 @@ void CampaignPanel::OnCommand(const char *command)
 	}
 }
 
-void CampaignPanel::UpdateLaunchButton()
-{
-	if (!ASWGameRules())
-		return;
-
-	C_ASW_Game_Resource *pGameResource = ASWGameResource();
-	C_ASW_Player *pPlayer = C_ASW_Player::GetLocalASWPlayer();
-	if (!pPlayer || !pGameResource)
-		return;
-
-	C_ASW_Campaign_Save *pSave = ASWGameRules()->GetCampaignSave();
-	if (!pSave)	
-		return;
-
-	// only allow force vote if we're the leader in a multiplayer game
-	if (pGameResource->GetLeaderEntIndex() != pPlayer->entindex()
-		|| !ASWGameRules()->IsMultiplayer()
-		|| pSave->m_fVoteEndTime != 0)
-	{
-		m_pLaunchMoveButton->SetVisible(false);
-		m_pLaunchMoveButton->SetMouseInputEnabled(false);
-		return;
-	}
-
-	
-
-	m_pLaunchMoveButton->SetVisible(true);
-	// set its border correctly (again this goes wrong if placed in applyschemesettings - because it's not a direct child of ours perhaps?)	
-	m_pLaunchMoveButton->SetDefaultColor(Color(68,140,203,255), Color(0,0,0,255));
-	m_pLaunchMoveButton->SetArmedColor(Color(255,255,255,255), Color(65,74,96,255));
-	m_pLaunchMoveButton->SetDepressedColor(Color(255,255,255,255), Color(65,74,96,255));
-	m_pLaunchMoveButton->SetDefaultBorder(m_pButtonBorder);
-	m_pLaunchMoveButton->SetDepressedBorder(m_pButtonBorder);
-	m_pLaunchMoveButton->SetKeyFocusBorder(m_pButtonBorder);
-	m_pLaunchMoveButton->SetContentAlignment(vgui::Label::a_center);	
-	m_pLaunchMoveButton->MoveToFront();
-	m_pLaunchMoveButton->SetMouseInputEnabled(true);
-}
-
 void CampaignPanel::LocationOver(int iMission)
 {
 	SetHighlightedMission(iMission);
-	UpdateLaunchButton();
 	FadeOutLocationLabels();
 	UpdateLocationLabels();	// todo: make this get called after the fadeout has happened
 }
 
 void CampaignPanel::LocationClicked(int iMission)
-{
-	// todo: check mission is uncompleted
-	// todo: check mission is connected to a completed one, or to dropzone	
+{	
 	C_ASW_Player *pPlayer = C_ASW_Player::GetLocalASWPlayer();
-	if (!pPlayer)
+	if ( !pPlayer || !ASWGameResource() )
+		return;
+	
+	// if you're not leader, you can't select the next mission
+	if ( ASWGameResource()->GetLeader() != pPlayer )
 		return;
 
 	C_ASW_Campaign_Save *pSave = ASWGameRules()->GetCampaignSave();
@@ -1218,10 +1102,12 @@ void CampaignPanel::SetHighlightedMission(int iMission)
 void CampaignPanel::UpdateLocationLabels()
 {
 	CASW_Campaign_Info *pCampaign = ASWGameRules()->GetCampaignInfo();
-	if (!pCampaign)
+	if ( !pCampaign || !ASWGameResource() )
 		return;
 
-	CASW_Campaign_Info::CASW_Campaign_Mission_t* pMission = pCampaign->GetMission(m_iHighlightedMission);
+	int nNextMission = ASWGameResource()->GetNextCampaignMissionIndex();
+
+	CASW_Campaign_Info::CASW_Campaign_Mission_t* pMission = pCampaign->GetMission(nNextMission);
 	if (!pMission)
 		return;
 
@@ -1229,46 +1115,13 @@ void CampaignPanel::UpdateLocationLabels()
 	if (!pSave)	
 		return;
 
-	m_pLocationLabel->SetText(pMission->m_LocationDescription);	
-	if ( m_iHighlightedMission == 0)
-	{
-		m_pDetailsLabel->SetText(pMission->m_Briefing);
-	}
-	else if (pSave->m_MissionComplete[m_iHighlightedMission])
-	{
-		m_pDetailsLabel->SetText("Mission completed");
-	}
-	else
-	{
-		if (Q_strlen(pMission->m_ThreatString) <= 0)
-		{
-			m_pDetailsLabel->SetText(pMission->m_Briefing);
-		}
-		else
-		{
-			wchar_t wbriefing[512];
-			g_pVGuiLocalize->ConvertANSIToUnicode(pMission->m_Briefing, wbriefing, sizeof( wbriefing ));
-
-			wchar_t wthreat[16];
-			g_pVGuiLocalize->ConvertANSIToUnicode(pMission->m_ThreatString, wthreat, sizeof( wthreat ));
-
-			wchar_t wbuffer[528];		
-			g_pVGuiLocalize->ConstructString( wbuffer, sizeof(wbuffer),
-				g_pVGuiLocalize->Find("#asw_threat_level"), 2,
-					wbriefing, wthreat);
-			m_pDetailsLabel->SetText(wbuffer);
-		}		
-	}
-	m_pLocationLabel->SetAlpha(255);
-	m_pDetailsLabel->SetAlpha(255);	
-	//vgui::GetAnimationController()->RunAnimationCommand(m_pLocationLabel, "alpha", 255, 0, 0.3f, vgui::AnimationController::INTERPOLATOR_LINEAR);
-	//vgui::GetAnimationController()->RunAnimationCommand(m_pDetailsLabel, "alpha", 255, 0, 0.3f, vgui::AnimationController::INTERPOLATOR_LINEAR);
+	m_pMissionDetails->SetCurrentMission( pMission );
+	m_pMissionDetails->SetAlpha(255);
 }
 
 void CampaignPanel::FadeOutLocationLabels()
 {
-	m_pLocationLabel->SetAlpha(0);
-	m_pDetailsLabel->SetAlpha(0);	
+	m_pMissionDetails->SetAlpha(0);	
 }
 
 void CampaignPanel::GetConstellationBracket(int &x, int &y, int &w, int &t)
@@ -1286,39 +1139,22 @@ bool CampaignPanel::IsMissionVisible(int i)
 	if (i==0)	// drop zone always visible
 		return true;
 
+	CASW_Campaign_Info *pInfo = ASWGameRules()->GetCampaignInfo();
+	if ( !pInfo )
+		return false;
+
+	CASW_Campaign_Info::CASW_Campaign_Mission_t *pMission = pInfo->GetMission( i );
+	if ( !pMission )
+		return false;
+
+	if ( pMission->m_bAlwaysVisible )
+		return true;
+
 	C_ASW_Campaign_Save* pSave = ASWGameRules()->GetCampaignSave();
 	if (pSave->m_MissionComplete[i])
 		return true;
 	
 	return pSave->IsMissionLinkedToACompleteMission(i, ASWGameRules()->GetCampaignInfo());
-}
-
-void CampaignPanel::StartCampaignAmbient()
-{
-	Msg("CampaignPanel::StartCampaignAmbient\n");
-	if( !m_pCampaignAmbient )
-	{
-		// no ambient sound if we're in the intro (which has its own ambients going on)
-		if (ASWGameRules() && ASWGameRules()->IsIntroMap())
-		{
-			Msg("skipping start campaign ambient as this is an intro map\n");
-			return;
-		}
-		CLocalPlayerFilter filter;
-		m_pCampaignAmbient = CSoundEnvelopeController::GetController().SoundCreate( filter, 0, "ASW.CampaignAmbient" );
-		CSoundEnvelopeController::GetController().Play( m_pCampaignAmbient, 0.0, 100 );
-		CSoundEnvelopeController::GetController().SoundChangeVolume( m_pCampaignAmbient, 1.0f, 0.1f );
-	}
-}
-
-void CampaignPanel::StopCampaignAmbient()
-{
-	Msg("CampaignPanel::StopCampaignAmbient\n");
-	if (m_pCampaignAmbient)
-	{
-		CSoundEnvelopeController::GetController().SoundDestroy( m_pCampaignAmbient );
-		m_pCampaignAmbient = NULL;
-	}
 }
 
 void CampaignPanel::UpdateMapGenerationStatus()
@@ -1339,13 +1175,9 @@ void CampaignPanel::UpdateMapGenerationStatus()
 				m_pProgressLabel[i]->SetVisible( false );
 			}
 		}
-		m_pStatusLabel->SetVisible( false );
 	}
 	else
 	{		
-		m_pStatusLabel->SetVisible( true );
-		m_pStatusLabel->SetText( Q_strlen( ASWGameResource()->m_szMapGenerationStatus ) > 0 ? ASWGameResource()->m_szMapGenerationStatus : "#asw_campaign_generating_map" );
-
 		m_pProgressBar[0]->SetVisible( true );
 		m_pProgressBar[0]->SetProgress( ASWGameResource()->m_fMapGenerationProgress );
 		m_pProgressLabel[0]->SetVisible( true );
@@ -1398,4 +1230,16 @@ void CampaignPanel::UpdateMapGenerationStatus()
 			}
 		}
 	}	
+}
+
+void CampaignPanel::OnTick()
+{
+	BaseClass::OnTick();
+
+	if ( ASWGameRules() && ASWGameRules()->GetCurrentVoteType() != ASW_VOTE_NONE )
+	{
+		m_pCommanderList->SetVisible( false );
+		return;
+	}
+	m_pCommanderList->SetVisible( true );
 }

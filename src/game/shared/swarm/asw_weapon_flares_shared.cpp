@@ -35,7 +35,7 @@ BEGIN_PREDICTION_DATA( CASW_Weapon_Flares )
 	
 END_PREDICTION_DATA()
 
-LINK_ENTITY_TO_CLASS( asw_weapon_flares, CASW_Weapon_Flares );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_weapon_flares, ASW_Weapon_Flares );
 PRECACHE_WEAPON_REGISTER( asw_weapon_flares );
 
 #ifndef CLIENT_DLL
@@ -114,6 +114,7 @@ void CASW_Weapon_Flares::PrimaryAttack( void )
 		}
 #else
 		pMarine->DoAnimationEvent( PLAYERANIMEVENT_THROW_GRENADE );
+		pMarine->OnWeaponFired( this, 1 );
 #endif
 
 		// start our delayed attack

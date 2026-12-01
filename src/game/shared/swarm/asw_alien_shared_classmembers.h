@@ -23,6 +23,7 @@ enum DeathStyle_t
 	kDIE_BREAKABLE, ///< break into ragdoll pieces
 	kDIE_FANCY,		///< play a fancy death animation
 	kDIE_HURL,		///< fling ragdoll towards the camera in a humorous fashion	
+	kDIE_MELEE_THROW,		// throw a ragdoll away from the marine
 	kDIE_MAX,		///< high water mark.
 
 	// this isn't actually an enum constant, but

@@ -52,6 +52,9 @@ CPointCamera::CPointCamera()
 	m_bIsOn = false;
 	
 	m_bFogEnable = false;
+#ifdef SWARM_DLL
+	m_fBrightness = -1.0f;
+#endif
 
 	g_PointCameraList.Insert( this );
 }
@@ -256,6 +259,10 @@ BEGIN_DATADESC( CPointCamera )
 	DEFINE_KEYFIELD( m_bUseScreenAspectRatio, FIELD_BOOLEAN, "UseScreenAspectRatio" ),
 	DEFINE_FIELD( m_bActive,		FIELD_BOOLEAN ),
 	DEFINE_FIELD( m_bIsOn,			FIELD_BOOLEAN ),
+#ifdef SWARM_DLL
+	DEFINE_FIELD( m_bNoSky,			FIELD_BOOLEAN ),
+	DEFINE_FIELD( m_fBrightness,	FIELD_FLOAT ),
+#endif
 
 	DEFINE_FIELD( m_TargetFOV,		FIELD_FLOAT ),
 	DEFINE_FIELD( m_DegreesPerSecond, FIELD_FLOAT ),
@@ -284,4 +291,8 @@ IMPLEMENT_SERVERCLASS_ST( CPointCamera, DT_PointCamera )
 	SendPropFloat( SENDINFO( m_flFogMaxDensity ), 0, SPROP_NOSCALE ),	
 	SendPropInt( SENDINFO( m_bActive ), 1, SPROP_UNSIGNED ),
 	SendPropInt( SENDINFO( m_bUseScreenAspectRatio ), 1, SPROP_UNSIGNED ),
+#ifdef SWARM_DLL
+	SendPropBool( SENDINFO( m_bNoSky ) ),
+	SendPropFloat( SENDINFO( m_fBrightness ), 0, SPROP_NOSCALE ),	
+#endif
 END_SEND_TABLE()

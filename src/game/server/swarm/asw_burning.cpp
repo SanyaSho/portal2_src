@@ -7,7 +7,7 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
-CASW_BurnInfo::CASW_BurnInfo(CBaseEntity *pEntity, CBaseEntity *pAttacker, float fDieTime, float fBurnInterval, float fDamagePerInterval) :	
+CASW_BurnInfo::CASW_BurnInfo(CBaseEntity *pEntity, CBaseEntity *pAttacker, float fDieTime, float fBurnInterval, float fDamagePerInterval, CBaseEntity *pDamagingWeapon ) :	
 	m_fDieTime(fDieTime),
 	m_fBurnInterval(fBurnInterval),
 	m_fDamagePerInterval(fDamagePerInterval)
@@ -15,6 +15,7 @@ CASW_BurnInfo::CASW_BurnInfo(CBaseEntity *pEntity, CBaseEntity *pAttacker, float
 	m_fNextBurnTime = gpGlobals->curtime + fBurnInterval;
 	m_hEntity = pEntity;
 	m_hAttacker = pAttacker;
+	m_hDamagingWeapon = pDamagingWeapon;
 }
 
 LINK_ENTITY_TO_CLASS( asw_burning, CASW_Burning );
@@ -87,8 +88,9 @@ void CASW_Burning::FireThink()
 					//pEnt->entindex(), pEnt->GetClassName(),
 					//pAttacker->entindex(), pAttacker->GetClassName(),
 					//m_Burning[i]->m_fDamagePerInterval);
-				pEnt->TakeDamage( CTakeDamageInfo( this, pAttacker,
-					m_Burning[i]->m_fDamagePerInterval, DMG_BURN | DMG_DIRECT ) );
+				CTakeDamageInfo info( this, pAttacker, m_Burning[i]->m_fDamagePerInterval, DMG_BURN | DMG_DIRECT );
+				info.SetWeapon( m_Burning[i]->m_hDamagingWeapon.Get() );
+				pEnt->TakeDamage( info );
 
 				m_Burning[i]->m_fNextBurnTime += m_Burning[i]->m_fBurnInterval;
 			}
@@ -98,7 +100,7 @@ void CASW_Burning::FireThink()
 }
 
 
-void CASW_Burning::BurnEntity(CBaseEntity *pEntity, CBaseEntity *pAttacker, float fFireDuration, float fBurnInterval, float fDamagePerInterval)
+void CASW_Burning::BurnEntity( CBaseEntity *pEntity, CBaseEntity *pAttacker, float fFireDuration, float fBurnInterval, float fDamagePerInterval, CBaseEntity *pDamagingWeapon /*= NULL */ )
 {
 	if (!pEntity)
 		return;
@@ -117,7 +119,7 @@ void CASW_Burning::BurnEntity(CBaseEntity *pEntity, CBaseEntity *pAttacker, floa
 		//fFireDuration, fBurnInterval, fDamagePerInterval);
 
 	// add a new one
-	CASW_BurnInfo *pBurn = new CASW_BurnInfo(pEntity, pAttacker, gpGlobals->curtime + fFireDuration, fBurnInterval, fDamagePerInterval);
+	CASW_BurnInfo *pBurn = new CASW_BurnInfo(pEntity, pAttacker, gpGlobals->curtime + fFireDuration, fBurnInterval, fDamagePerInterval, pDamagingWeapon );
 	if (pBurn)
 	{
 		m_Burning.AddToTail(pBurn);

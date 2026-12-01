@@ -91,7 +91,7 @@ void GameModes::ApplySchemeSettings( vgui::IScheme *pScheme )
 
 void GameModes::OnKeyCodePressed( vgui::KeyCode code )
 {
-	if ( IsGameConsole() )
+	if ( IsX360() )
 	{
 		return BaseClass::OnKeyCodeTyped( code );
 	}
@@ -255,7 +255,7 @@ void GameModes::ApplySettings( KeyValues *pInResourceData )
 		pKV->SetInt( "visible", 0 );
 		pKV->SetInt( "enabled", m_GameModeInfos[iIndex].m_bEnabled );
 		pKV->SetInt( "tabPosition", 0 );
-		if ( IsGameConsole() )
+		if ( IsX360() )
 		{
 			pKV->SetString( "navUp", pNavUp );
 			pKV->SetString( "navDown", pNavDown );
@@ -619,11 +619,11 @@ void GameModes::PaintBackground()
 	{
 		// pc always shows the arrows because mouse can move over them at any time
 		// xbox hides the arrows when the control does not have focus
-		if ( IsPC() || ( IsGameConsole() && bHasFocus && !bIsOpen ) )
+		if ( IsPC() || ( IsX360() && bHasFocus && !bIsOpen ) )
 		{
 			// xbox highlight when scroll active
-			bool bLeftHighlight = IsGameConsole() && m_startScrollTime && !m_bLeftScroll;
-			bool bRightHightlight = IsGameConsole() && m_startScrollTime && m_bLeftScroll;
+			bool bLeftHighlight = IsX360() && m_startScrollTime && !m_bLeftScroll;
+			bool bRightHightlight = IsX360() && m_startScrollTime && m_bLeftScroll;
 
 			// pc highlights when mouse over
 			if ( IsPC() && !m_startScrollTime )

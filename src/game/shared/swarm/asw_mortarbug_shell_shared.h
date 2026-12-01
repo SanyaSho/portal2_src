@@ -15,8 +15,6 @@ class Beam_t;
 
 class CSprite;
 
-// test of a projectile that bounces off walls.  Not currently used in AS:I
-
 class CASW_Mortarbug_Shell : public CBaseCombatCharacter
 {
 	DECLARE_CLASS( CASW_Mortarbug_Shell, CBaseCombatCharacter );
@@ -25,10 +23,14 @@ public:
 	DECLARE_NETWORKCLASS();
 
 #ifdef GAME_DLL
+
+	virtual ~CASW_Mortarbug_Shell();
+
 	DECLARE_DATADESC();
 
 	virtual void	Spawn( void );
 	virtual void	Precache( void );
+	virtual void	ShellFlyThink();
 	virtual void	ShellThink();
 	virtual void	VShellTouch( CBaseEntity *pOther );
 	virtual void	SetFuseLength(float fSeconds);
@@ -36,13 +38,20 @@ public:
 
 	static CASW_Mortarbug_Shell *CASW_Mortarbug_Shell::CreateShell( const Vector &vecOrigin, const Vector &vecForward, CBaseEntity *pOwner );
 
+	bool m_bDoScreenShake;
+
 private:
-	float m_flDamage;
-	float m_DmgRadius;
+	float	m_flDamage;
+	float	m_DmgRadius;
+	bool	m_bModelOpening;
+	float	m_fDetonateTime;
+	Vector  m_vecLastPosition;
 
 #else
 	virtual void	PostDataUpdate( DataUpdateType_t updateType );
 #endif
+
+	Class_T		Classify( void ) { return (Class_T) CLASS_ASW_MORTAR_SHELL; }	
 
 private:	
 	CASW_Mortarbug_Shell( const CASW_Mortarbug_Shell & );

@@ -61,6 +61,7 @@ IMPLEMENT_CLIENTCLASS_DT(C_ASW_Voting_Missions, DT_ASW_Voting_Missions, CASW_Vot
 	RecvPropInt( RECVINFO(m_iNumOverviewMissions ) ),
 	RecvPropInt( RECVINFO(m_iNumCampaigns ) ),
 	RecvPropInt( RECVINFO(m_iNumSavedCampaigns ) ),
+	RecvPropInt( RECVINFO(m_nCampaignIndex ) ),
 END_RECV_TABLE()
 
 C_ASW_Voting_Missions::C_ASW_Voting_Missions()
@@ -70,6 +71,7 @@ C_ASW_Voting_Missions::C_ASW_Voting_Missions()
 	m_iNumCampaigns = 0;
 	m_iNumSavedCampaigns = 0;
 	m_bLaunchedChooser = false;
+	m_nCampaignIndex = -1;
 }
 
 

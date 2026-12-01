@@ -18,7 +18,7 @@ class CHudChat;
 
 CASWChatHistoryEcho::CASWChatHistoryEcho( vgui::Panel *pParent, const char *panelName ) : BaseClass( pParent, "HudChatHistory" )
 {
-	vgui::HScheme scheme = vgui::scheme()->LoadSchemeFromFileEx( enginevgui->GetPanel( PANEL_CLIENTDLL ), "resource/SwarmScheme.res", "ChatScheme");
+	vgui::HScheme scheme = vgui::scheme()->LoadSchemeFromFileEx( enginevgui->GetPanel( PANEL_CLIENTDLL ), "resource/SwarmSchemeNew.res", "SwarmSchemeNew");
 	SetScheme(scheme);
 
 	InsertFade( -1, -1 );
@@ -32,7 +32,7 @@ void CASWChatHistoryEcho::ApplySchemeSettings( vgui::IScheme *pScheme )
 	SetFont( pScheme->GetFont( "Default", IsProportional() ) );
 	SetAlpha( 255 );
 
-
+	Msg( "set history echo to %d\n", IsProportional() );
 }
 
 ChatEchoPanel::ChatEchoPanel(vgui::Panel *parent, const char *name) : vgui::Panel(parent, name)
@@ -54,7 +54,7 @@ ChatEchoPanel::ChatEchoPanel(vgui::Panel *parent, const char *name) : vgui::Pane
 	CHudChat *pHUDChat = dynamic_cast<CHudChat*>(GET_HUDELEMENT( CHudChat ));
 	if (pHUDChat)
 	{
-		pHUDChat->HijackChat(this);
+		//pHUDChat->HijackChat(this);
 	}
 }
 
@@ -64,7 +64,7 @@ ChatEchoPanel::~ChatEchoPanel()
 	CHudChat *pHUDChat = dynamic_cast<CHudChat*>(GET_HUDELEMENT( CHudChat ));
 	if (pHUDChat)
 	{
-		pHUDChat->ReturnChat(this);
+		//pHUDChat->ReturnChat(this);
 	}
 }
 
@@ -80,7 +80,7 @@ void asw_return_chat_f()
 	CHudChat *pHUDChat = dynamic_cast<CHudChat*>(GET_HUDELEMENT( CHudChat ));
 	if (pHUDChat)
 	{
-		pHUDChat->ReturnChat(pEcho);
+		//pHUDChat->ReturnChat(pEcho);
 	}
 }
 ConCommand asw_return_chat("asw_return_chat", asw_return_chat_f);

@@ -146,7 +146,7 @@ void CASW_Fail_Advice::OnFriendlyFire( int nDamage )
 {
 	m_Status[ ASW_FAIL_ADVICE_FRIENDLY_FIRE ].nData += nDamage;
 
-	if ( m_Status[ ASW_FAIL_ADVICE_FRIENDLY_FIRE ].nData > 40 )
+	if ( m_Status[ ASW_FAIL_ADVICE_FRIENDLY_FIRE ].nData > 50 )
 	{
 		// They've done a lot of FF
 		m_Status[ ASW_FAIL_ADVICE_FRIENDLY_FIRE ].nData = 0;
@@ -176,12 +176,12 @@ void CASW_Fail_Advice::OnHackerDied( void )
 void CASW_Fail_Advice::OnMarineOverhealed( int nOverhealAmount )
 {
 	// Accumulate how much health they're wasting
-	m_Status[ ASW_FAIL_ADVICE_WASTED_HEALS ].nData += nOverhealAmount;
+	m_Status[ ASW_FAIL_ADVICE_WASTED_HEALS ].nData += MAX( 0, nOverhealAmount );
 }
 
 void CASW_Fail_Advice::OnMedSatchelEmpty( void )
 {
-	if ( m_Status[ ASW_FAIL_ADVICE_WASTED_HEALS ].nData >= 75 )
+	if ( m_Status[ ASW_FAIL_ADVICE_WASTED_HEALS ].nData >= 80 )
 	{
 		// They've been wasting health before running dry
 		m_Status[ ASW_FAIL_ADVICE_WASTED_HEALS ].nData = 0;
@@ -225,7 +225,7 @@ void CASW_Fail_Advice::OnAlienOpenDoor( void )
 {
 	m_Status[ ASW_FAIL_ADVICE_IGNORED_WELDER ].nData++;
 
-	if ( m_Status[ ASW_FAIL_ADVICE_IGNORED_WELDER ].nData > 50 )
+	if ( m_Status[ ASW_FAIL_ADVICE_IGNORED_WELDER ].nData > 60 )
 	{
 		// They let a lot of aliens through doors
 		m_Status[ ASW_FAIL_ADVICE_IGNORED_WELDER ].nData = 0;

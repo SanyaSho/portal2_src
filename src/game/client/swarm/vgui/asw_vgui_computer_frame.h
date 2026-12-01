@@ -61,6 +61,7 @@ class CASW_VGUI_Computer_Frame : public vgui::Panel, public CASW_VGUI_Ingame_Pan
 
 	float m_fLastThinkTime;
 	bool m_bSetAlpha;
+	bool m_bHideLogoffButton;
 };
 
 class CASW_VGUI_Computer_Container : public CASW_VGUI_Frame
@@ -72,6 +73,8 @@ class CASW_VGUI_Computer_Container : public CASW_VGUI_Frame
 
 	virtual void ApplySchemeSettings(vgui::IScheme *pScheme);
 	virtual void PerformLayout();
+
+	virtual void OnThink();
 };
 
 #endif /* _INCLUDED_ASW_VGUI_COMPUTER_FRAME_H */

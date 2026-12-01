@@ -36,9 +36,9 @@ public:
 	vgui::Label	*m_pMissionTitle;
 	vgui::Label	*m_pMissionLabel;
 	vgui::Label	*m_pObjectivesTitle;
-	CBitmapButton	*m_pDetailsButton;
 	vgui::Label	*m_pObjectivesLabel;
 	// == MANAGED_MEMBER_POINTERS_END ==
+	CBitmapButton	*m_pDetailsButton;
 };
 
 #endif // _INCLUDED_NB_MISSION_SUMMARY_H

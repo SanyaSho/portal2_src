@@ -13,6 +13,8 @@
 #include <filesystem.h>
 #include <keyvalues.h>
 #include "controller_focus.h"
+#include "asw_vgui_computer_frame.h"
+#include "clientmode_asw.h"
 #include "ImageButton.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -27,6 +29,12 @@ CASW_VGUI_Computer_Download_Docs::CASW_VGUI_Computer_Download_Docs( vgui::Panel 
 	CASW_VGUI_Ingame_Panel(),
 	m_pHackComputer( pHackComputer )
 {
+	CASW_VGUI_Computer_Frame *pComputerFrame = dynamic_cast< CASW_VGUI_Computer_Frame* >( GetClientMode()->GetPanelFromViewport( "ComputerContainer/VGUIComputerFrame" ) );
+	if ( pComputerFrame )
+	{
+		pComputerFrame->m_bHideLogoffButton = true;
+	}
+
 	m_bMouseOverBackButton = false;
 
 	m_pBackButton = new ImageButton(this, "BackButton", "#asw_SynTekBackButton");
@@ -61,6 +69,12 @@ CASW_VGUI_Computer_Download_Docs::CASW_VGUI_Computer_Download_Docs( vgui::Panel 
 
 CASW_VGUI_Computer_Download_Docs::~CASW_VGUI_Computer_Download_Docs()
 {
+	CASW_VGUI_Computer_Frame *pComputerFrame = dynamic_cast< CASW_VGUI_Computer_Frame* >( GetClientMode()->GetPanelFromViewport( "ComputerContainer/VGUIComputerFrame" ) );
+	if ( pComputerFrame )
+	{
+		pComputerFrame->m_bHideLogoffButton = false;
+	}
+
 	if (GetControllerFocus())
 	{
 		GetControllerFocus()->RemoveFromFocusList(m_pBackButton);
@@ -154,7 +168,7 @@ void CASW_VGUI_Computer_Download_Docs::ApplySchemeSettings(vgui::IScheme *pSchem
 	SetBgColor( Color(0,0,0,0) );
 	SetMouseInputEnabled(true);
 
-	vgui::HFont LabelFont = pScheme->GetFont( "Verdana", IsProportional() );
+	vgui::HFont LabelFont = pScheme->GetFont( "Default", IsProportional() );
 	
 	m_pBackButton->SetFont(LabelFont);
 	m_pBackButton->SetPaintBackgroundEnabled(true);
@@ -240,7 +254,11 @@ void CASW_VGUI_Computer_Download_Docs::OnThink()
 	// update the progress bar to match the % complete of the computer area
 	float fFraction = 0.0f;
 	if (m_pHackComputer && m_pHackComputer->GetComputerArea())
+	{
 		fFraction = m_pHackComputer->GetComputerArea()->GetHackProgress();
+
+		m_pBackButton->SetVisible( fFraction >= 1.0f || m_pHackComputer->GetComputerArea()->GetNumMenuOptions() > 1 );
+	}
 	
 	m_pProgressBar->SetSize(BAR_WIDTH * fFraction, BAR_HEIGHT);
 	m_pProgressBar->SetPos(0.5f * w - (BAR_WIDTH * 0.5f),
@@ -298,7 +316,7 @@ bool CASW_VGUI_Computer_Download_Docs::MouseClick(int x, int y, bool bRightClick
 		}		
 		return true;
 	}
-	return true;
+	return false;
 }
 
 void CASW_VGUI_Computer_Download_Docs::OnCommand(char const* command)

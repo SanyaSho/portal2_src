@@ -225,6 +225,14 @@ void ASW_DropTest_f()
 			return;
 		
 		pMarine->DropWeapon(current);
+
+		IGameEvent * event = gameeventmanager->CreateEvent( "player_dropped_weapon" );
+		if ( event )
+		{
+			event->SetInt( "userid", pPlayer->GetUserID() );
+
+			gameeventmanager->FireEvent( event );
+		}
 	}
 }
 ConCommand ASW_Drop( "ASW_Drop", ASW_DropTest_f, "Makes your marine drop his current weapon", 0 );
@@ -727,7 +735,9 @@ void asw_marine_skill_f(const CCommand &args)
 	CASW_Marine_Profile *pProfile = NULL;
 	CASW_Marine *pMarine = pPlayer->GetMarine();
 	if (pMarine)
+	{
 		pProfile = pMarine->GetMarineProfile();
+	}
 	else
 	{
 		// find the first marine info that belongs to us
@@ -742,47 +752,37 @@ void asw_marine_skill_f(const CCommand &args)
 		}
 	}
 	
-	if (!pProfile)
+	if ( !pProfile )
 		return;
 
 	if ( args.ArgC() < 2 )
 	{
-		Msg("Usage: asw_marine_skill [skillID]  - reports the number of skill points of the current marine in that skill\n  asw_marine_skill [skillID] [x]  - sets that skill to the specified number of skill points (0-5)\n");
-		Msg("SkillIDs are:\n");
-		Msg("0 = Leadership/Autogun/Healing/Hacking\n");
-		Msg("1 = Vindicator/Stopping Power/Xenowounds/Scanner\n");
-		Msg("2 = Die Hard/Piercing/Drugs/Engineering\n");
-		Msg("3 = Accuracy\n");
-		Msg("4 = Grenades\n");
-		Msg("5 = Health\n");
-		Msg("6 = Melee\n");
-		Msg("7 = Reloading\n");
-		Msg("8 = Agility\n");
-		Msg("9 = Spare points\n");		
+		Msg("Usage: asw_marine_skill [SkillSlot]  - reports the number of skill points of the current marine in that skill\n  asw_marine_skill [SkillSlot] [x]  - sets that skill to the specified number of skill points (0-5)\n");
+		Msg("SkillSlot goes from 0 to 4 for your skills, slot 5 is spare skill points.\n");
 		return;
 	}
 
-	int iSkillID = atoi(args[1]);
-	if (iSkillID < 0 || iSkillID > 9)
+	int nSkillSlot = atoi(args[1]);
+	if ( nSkillSlot < 0 || nSkillSlot >= ASW_NUM_SKILL_SLOTS )
 	{
-		Msg("SkillID out of bounds\n");
+		Msg("nSkillSlot out of bounds\n");
 		return;
 	}
 
 	if ( args.ArgC() < 3 )
 	{
-		int iSkillPoints = ASWGameResource()->GetMarineSkill(pProfile->m_ProfileIndex, iSkillID);
-		Msg("Marine skill[%d] is %d\n", iSkillID, iSkillPoints);
+		int iSkillPoints = ASWGameResource()->GetMarineSkill( pProfile->m_ProfileIndex, nSkillSlot );
+		Msg( "Marine skill[%d] is %s = %d\n", nSkillSlot, SkillToString( pProfile->GetSkillMapping( nSkillSlot ) ), iSkillPoints );
 	}
 	else
 	{
 		int iNewPoints = atoi(args[2]);
-		ASWGameResource()->SetMarineSkill(pProfile->m_ProfileIndex, iSkillID, iNewPoints);	
-		int iSkillPoints = ASWGameResource()->GetMarineSkill(pProfile->m_ProfileIndex, iSkillID);
-		Msg("Marine skill[%d] is now %d\n", iSkillID, iSkillPoints);
+		ASWGameResource()->SetMarineSkill( pProfile->m_ProfileIndex, nSkillSlot, iNewPoints );	
+		int iSkillPoints = ASWGameResource()->GetMarineSkill( pProfile->m_ProfileIndex, nSkillSlot );
+		Msg( "Marine skill[%d] is now %s = %d\n", nSkillSlot, SkillToString( pProfile->GetSkillMapping( nSkillSlot ) ), iSkillPoints );
 	}
 }
-static ConCommand asw_marine_skill("asw_marine_skill", asw_marine_skill_f, "Usage: asw_marine_skill [skillID]  - reports the number of skill points of the current marine in that skill\n  asw_marine_speed [skillID] [x]  - sets that skill to the specified number of skill points (0-5)", FCVAR_CHEAT);
+static ConCommand asw_marine_skill("asw_marine_skill", asw_marine_skill_f, "Usage: asw_marine_skill [nSkillSlot]  - reports the number of skill points of the current marine in that skill\n  asw_marine_speed [nSkillSlot] [x]  - sets that skill to the specified number of skill points (0-5)", FCVAR_CHEAT);
 
 extern ConVar asw_marine_nearby_angle;
 void asw_test_marinenearby_f(const CCommand &args)
@@ -1337,14 +1337,7 @@ void asw_restart_mission_f()
 		else
 		{
 			// restart instantly in singleplayer
-			if ( gpGlobals->curtime - ASWGameRules()->m_fMissionStartedTime > 30.0f )
-			{
-				ASWGameRules()->MissionComplete( false );
-			}
-			else
-			{
-				ASWGameRules()->RestartMission( pPlayer );
-			}
+			ASWGameRules()->RestartMission( pPlayer );
 		}
 	}
 }
@@ -1404,7 +1397,7 @@ void asw_debug_server_cursor_f( const CCommand& args )
 
 	NDebugOverlay::Cross3D( pPlayer->GetCrosshairTracePos(), 20.0f, 255, 128, 0, true, 1.0f );
 }
-static ConCommand asw_debug_server_cursor("asw_debug_server_cursor", asw_debug_server_cursor_f, "Server shows a marker where it thinks your cursor is" );
+static ConCommand asw_debug_server_cursor("asw_debug_server_cursor", asw_debug_server_cursor_f, "Server shows a marker where it thinks your cursor is", FCVAR_CHEAT );
 
 //------------------------------------------------------------------------------
 // Purpose: Teleport a specified entity to where the player is looking
@@ -1532,3 +1525,42 @@ void asw_gimme_health_f(void)
 }
 
 static ConCommand asw_gimme_health("asw_gimme_health", asw_gimme_health_f, "Refills all marine health", FCVAR_CHEAT);
+
+
+void SpawnBuzzerAboveMe( const CCommand &args )
+{
+	if ( args.ArgC() < 2 )
+	{
+		Msg( "Format: asw_spawn_buzzer <z height above marine>\n" );
+		return;
+	}
+
+	MDLCACHE_CRITICAL_SECTION();
+
+	bool allowPrecache = CBaseEntity::IsPrecacheAllowed();
+	CBaseEntity::SetAllowPrecache( true );
+
+	// Try to create entity
+	CBaseEntity *entity = dynamic_cast< CBaseEntity * >( CreateEntityByName( "asw_buzzer" ) );
+	if (entity)
+	{
+		entity->Precache();		
+
+		// Now attempt to drop into the world
+		CASW_Player* pPlayer = ToASW_Player( UTIL_GetCommandClient() );
+		if (!pPlayer)
+			return;
+
+		CASW_Marine *pMarine = pPlayer->GetMarine();
+		if ( !pMarine )
+			return;
+
+		Vector vecPos = pMarine->GetAbsOrigin();
+		vecPos.z += atof( args[1] );
+		entity->Teleport( &vecPos, NULL, NULL );
+
+		DispatchSpawn(entity);
+	}
+	CBaseEntity::SetAllowPrecache( allowPrecache );
+}
+static ConCommand asw_spawn_buzzer("asw_spawn_buzzer", SpawnBuzzerAboveMe, "Refills all marine health", FCVAR_CHEAT);

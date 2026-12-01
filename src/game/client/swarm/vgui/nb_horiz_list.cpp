@@ -3,6 +3,8 @@
 #include "vgui_controls/ImagePanel.h"
 #include "vgui_controls/ScrollBar.h"
 #include "vgui_bitmapbutton.h"
+#include "nb_select_weapon_entry.h"
+#include "asw_input.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -33,7 +35,11 @@ CNB_Horiz_List::CNB_Horiz_List( vgui::Panel *parent, const char *name ) : BaseCl
 	m_bShowScrollBar = true;
 	m_bShowArrows = false;
 	m_bHighlightOnMouseOver = true;
+	m_bAutoScrollChange = false;
 	m_nEntryWide = 10;
+
+	m_fScrollVelocity = 0.0f;
+	m_fScrollChange = 0.0f;
 }
 
 CNB_Horiz_List::~CNB_Horiz_List()
@@ -75,10 +81,14 @@ void CNB_Horiz_List::ApplySchemeSettings( vgui::IScheme *pScheme )
 	m_pRightArrowButton->SetImage( CBitmapButton::BUTTON_PRESSED, "vgui/arrow_right", regular );
 	m_pRightArrowButton->SetImage( CBitmapButton::BUTTON_DISABLED, "vgui/arrow_right", dark );
 
+	m_pHorizScrollBar->UseImages( "scroll_up", "scroll_down", "scroll_line", "scroll_box" );
+
 	m_bInitialPlacement = true;
 
 	m_pLeftArrowButton->SetVisible( m_bShowArrows );
 	m_pRightArrowButton->SetVisible( m_bShowArrows );
+
+	OnSliderMoved( 0 );
 }
 
 void CNB_Horiz_List::PerformLayout()
@@ -90,6 +100,12 @@ void CNB_Horiz_List::PerformLayout()
 	int padding = 0;
 	int maxh = 0;
 	int entry_tall;
+
+	if ( m_Entries.Count() > 0 )
+	{
+		curx = m_Entries[0]->GetTall() / 2 + padding;
+	}
+
 	for ( int i = 0; i < m_Entries.Count(); i++ )
 	{
 		int x, y;
@@ -104,6 +120,12 @@ void CNB_Horiz_List::PerformLayout()
 
 		curx += m_nEntryWide + padding;
 	}
+
+	if ( m_Entries.Count() > 0 )
+	{
+		curx += m_Entries[0]->GetTall() / 2;
+	}
+
 	m_pChildContainer->SetSize( curx - padding, maxh );		// stretch container to fit all children
 	
 	// set our height from the tallest entry
@@ -147,6 +169,79 @@ void CNB_Horiz_List::PerformLayout()
 void CNB_Horiz_List::OnThink()
 {
 	BaseClass::OnThink();
+
+	if ( MouseOverScrollbar() )
+	{
+		// No slidy auto scroll while using the scrollbar
+		m_fScrollVelocity = 0.0f;
+		m_fScrollChange = 0.0f;
+	}
+	else
+	{
+		int nMouseX, nMouseY;
+		ASWInput()->GetFullscreenMousePos( &nMouseX, &nMouseY );
+		ScreenToLocal( nMouseX, nMouseY );
+
+		float fVelocityMax = 1200.0f;
+
+		const float fAccelerationMax = 3000.0f;
+		float fScrollAcceleration = 0.0f;
+
+		if ( nMouseX > 0 && nMouseX < GetWide() && nMouseY > 0 && nMouseY < GetTall() )
+		{
+			const float fDeadZoneSize = 0.55f;
+			float fMouseXInterp = static_cast<float>( nMouseX ) / GetWide();
+
+			if ( fMouseXInterp > 0.5f + fDeadZoneSize * 0.5f )
+			{
+				fMouseXInterp = 0.25f + ( fMouseXInterp - ( 0.5f + fDeadZoneSize * 0.5f ) ) / ( ( 1.0f - fDeadZoneSize ) * 0.666666666f );
+			}
+			else if ( fMouseXInterp < 0.5f - fDeadZoneSize * 0.5f )
+			{
+				fMouseXInterp = -0.25f - ( ( 0.5f - fDeadZoneSize * 0.5f ) - fMouseXInterp ) / ( ( 1.0f - fDeadZoneSize ) * 0.666666666f );
+			}
+			else
+			{
+				fMouseXInterp = 0.0f;
+			}
+
+			fScrollAcceleration = fMouseXInterp * fAccelerationMax;
+			fVelocityMax *= fabsf( fMouseXInterp );
+		}
+
+		if ( fScrollAcceleration == 0.0f )
+		{
+			// Dampen velocity in the dead zone
+			m_fScrollVelocity = Approach( 0.0f, m_fScrollVelocity, gpGlobals->frametime * fAccelerationMax * 0.75f );
+		}
+		else
+		{
+			// Apply acceleration to the velocity
+			m_fScrollVelocity = clamp( m_fScrollVelocity + fScrollAcceleration * gpGlobals->frametime, -fVelocityMax, fVelocityMax );
+		}
+
+		// Accumulate into a float for smaller than 1 changes
+		m_fScrollChange += m_fScrollVelocity * gpGlobals->frametime;
+
+		// Apply the integer amount
+		int nScrollChange = m_fScrollChange;
+
+		if ( nScrollChange <= -1 || nScrollChange >= 1 )
+		{
+			bool bChanged = ChangeScrollValue( nScrollChange );
+
+			if ( bChanged )
+			{
+				m_fScrollChange -= nScrollChange;
+			}
+			else
+			{
+				// Hit the end
+				m_fScrollVelocity = 0.0f;
+				m_fScrollChange = 0.0f;
+			}
+		}
+	}
 
 	if ( m_bHighlightOnMouseOver )
 	{
@@ -226,6 +321,7 @@ void CNB_Horiz_List::AddEntry( vgui::Panel *pPanel )
 	{
 		m_nHighlightedEntry = 1;	// always select the 2nd entry in the list at the start
 	}
+	m_bInitialPlacement = true;
 	InvalidateLayout();
 }
 
@@ -242,7 +338,35 @@ void CNB_Horiz_List::SetHighlight( int nEntryIndex )
 	if ( nEntryIndex < 0 || nEntryIndex >= m_Entries.Count() )
 		return;
 
+	if ( m_nHighlightedEntry != -1 && m_Entries[ m_nHighlightedEntry ].Get() != m_Entries[ nEntryIndex ].Get() )
+	{
+		CNB_Select_Weapon_Entry *pWeaponEntry = dynamic_cast<CNB_Select_Weapon_Entry*>( m_Entries[ m_nHighlightedEntry ].Get() );
+		if ( pWeaponEntry )
+		{
+			pWeaponEntry->m_pWeaponImage->NavigateFrom();
+		}
+	}
+
 	m_nHighlightedEntry = nEntryIndex;
+}
+
+bool CNB_Horiz_List::ChangeScrollValue( int nChange )
+{
+	int nOldValue = m_pHorizScrollBar->GetValue();
+	m_pHorizScrollBar->SetValue( nOldValue + nChange );
+
+	m_bAutoScrollChange = true;
+
+	return ( nOldValue != m_pHorizScrollBar->GetValue() );
+}
+
+bool CNB_Horiz_List::MouseOverScrollbar( void ) const
+{
+	int nMouseX, nMouseY;
+	ASWInput()->GetFullscreenMousePos( &nMouseX, &nMouseY );
+	m_pHorizScrollBar->ScreenToLocal( nMouseX, nMouseY );
+
+	return ( nMouseX > 0 && nMouseX < m_pHorizScrollBar->GetWide() && nMouseY > 0 && nMouseY < m_pHorizScrollBar->GetTall() );
 }
 
 void CNB_Horiz_List::OnSliderMoved( int position )
@@ -254,19 +378,32 @@ void CNB_Horiz_List::OnSliderMoved( int position )
 	int nChildOffset = m_nEntryWide - m_pHorizScrollBar->GetValue();
 	int nClosestEntry = -1;
 	int nClosestDist = INT_MAX;
+	vgui::PHandle hClosestPanel;
 	for ( int i = 0; i < m_Entries.Count(); i++ )
 	{
 		int x, y;
 		m_Entries[i]->GetPos( x, y );
-		int nDist = abs( ( ( GetWide() * 0.5f ) - nChildOffset ) - x );
+		int nDist = abs( ( ( GetWide() * 0.5f - m_Entries[i]->GetWide() * 0.5f ) - nChildOffset ) - x );
 		if ( nDist < nClosestDist )
 		{
 			nClosestDist = nDist;
 			nClosestEntry = i;
+			hClosestPanel = m_Entries[i];
 		}
 	}
 	if ( nClosestEntry != -1 )
 	{
-		SetHighlight( nClosestEntry );
+		if ( !m_bAutoScrollChange )
+		{
+			SetHighlight( nClosestEntry );
+
+			CNB_Select_Weapon_Entry *pWeaponEntry = dynamic_cast<CNB_Select_Weapon_Entry*>( hClosestPanel.Get() );
+			if ( pWeaponEntry && pWeaponEntry->m_bCanEquip )
+			{
+				pWeaponEntry->m_pWeaponImage->NavigateTo();
+			}
+		}
 	}
+
+	m_bAutoScrollChange = false;
 }

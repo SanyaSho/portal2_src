@@ -48,6 +48,7 @@
 	#include "clientmode_asw.h"
 	#include "engine/IVDebugOverlay.h"
 	#include "c_user_message_register.h"
+	#include "prediction.h"
 	#define CASW_Marine C_ASW_Marine
 	#define CASW_Game_Resource C_ASW_Game_Resource
 	#define CASW_Marine_Resource C_ASW_Marine_Resource
@@ -65,7 +66,7 @@
 #include "tier0/memdbgon.h"
 
 #ifndef CLIENT_DLL
-ConVar asw_debug_marine_can_see("asw_debug_marine_can_see", "0", 0, "Display lines for waking up aliens");
+ConVar asw_debug_marine_can_see("asw_debug_marine_can_see", "0", FCVAR_CHEAT, "Display lines for waking up aliens");
 #else
 extern int g_asw_iGUIWindowsOpen;
 #endif
@@ -264,7 +265,10 @@ void ASW_TransmitShakeEvent( CBasePlayer *pPlayer, const ScreenShake_t &shake )
 #ifdef GAME_DLL
 	ASW_WriteScreenShakeToMessage( pPlayer, shake.command, shake.amplitude, shake.frequency, shake.duration, shake.direction );
 #else
-	GetViewEffects()->Shake( shake );
+	if ( !( prediction && prediction->InPrediction() && !prediction->IsFirstTimePredicted() ) )
+	{
+		GetViewEffects()->Shake( shake );
+	}
 #endif
 }
 
@@ -461,6 +465,27 @@ CASW_Marine* UTIL_ASW_NearestMarine( const CASW_Marine *pMarine, float &marine_d
 	}
 	return pNearest;
 }
+
+int UTIL_ASW_NumCommandedMarines( const CASW_Player *pPlayer )
+{
+	int nNumMarines = 0;
+
+	// check through all marines
+	CASW_Game_Resource* pGameResource = ASWGameResource();
+	for ( int i = 0; i < pGameResource->GetMaxMarineResources(); i++ )
+	{
+		CASW_Marine_Resource* pMR = pGameResource->GetMarineResource(i);
+		if ( pMR && pMR->GetMarineEntity() && pMR->GetMarineEntity()->GetHealth() > 0 )
+		{
+			if ( pMR->GetMarineEntity()->GetCommander() == pPlayer )
+			{
+				nNumMarines++;
+			}
+		}
+	}
+	return nNumMarines;
+}
+
 #else
 	// make a specific clientside entity gib
 	bool UTIL_ASW_ClientsideGib(C_BaseAnimating* pEnt)
@@ -850,7 +875,6 @@ bool UTIL_ASW_MarineViewCone(const Vector &pos)
 #ifdef CLIENT_DLL
 extern ConVar asw_cam_mode;
 extern ConVar joy_pan_camera;
-extern ConVar asw_cam_blend;
 #else
 extern ConVar asw_debug_medals;
 extern ConVar asw_wire_full_random;
@@ -930,7 +954,7 @@ float UTIL_ASW_CalcFastDoorHackTime(int iNumRows, int iNumColumns, int iNumWires
 		ideal_time *= 1.05f;	// 5% slower on easy mode
 	else if (iSkill == 3)
 		ideal_time *= 0.95f;	// 5% faster on hard mode
-	else if (iSkill == 4)
+	else if (iSkill == 4 || iSkill == 5)
 		ideal_time *= 0.90f;	// 10% faster on insane mode
 	
 	return ideal_time;
@@ -1249,6 +1273,7 @@ static void ASW_PrintDefaultScreenShake( void )
 		);
 }
 
+#ifndef CLIENT_DLL
 /// convenient console command for setting the default screen shake parameters
 
 //-----------------------------------------------------------------------------
@@ -1285,9 +1310,9 @@ static void CC_ASW_Shake_SetScratch( const CCommand &args )
 	asw_shake_test_punch_amp.SetValue( a );
 	asw_shake_test_punch_dura.SetValue( d );
 }
-
-
 static ConCommand asw_shake_setscratch("asw_shake_setscratch", CC_ASW_Shake_SetScratch, "Set values for the \"default\" screenshake used for rapid iteration.\n", FCVAR_CHEAT | FCVAR_DEVELOPMENTONLY );
+
+#endif //#ifndef CLIENT_DLL
 
 
 /// get a parabola that goes from source to destination in specified time

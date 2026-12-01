@@ -56,7 +56,7 @@ BEGIN_DATADESC( CASW_Weapon_Pistol )
 END_DATADESC()
 #endif
 
-LINK_ENTITY_TO_CLASS( asw_weapon_pistol, CASW_Weapon_Pistol );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_weapon_pistol, ASW_Weapon_Pistol );
 PRECACHE_WEAPON_REGISTER(asw_weapon_pistol);
 
 #ifndef CLIENT_DLL
@@ -242,7 +242,7 @@ void CASW_Weapon_Pistol::PrimaryAttack( void )
 		if (pMarine && pMarine->GetMarineResource())
 		{
 			pMarine->GetMarineResource()->UsedWeapon(this, 1);
-			pMarine->OnWeaponFired( this );
+			pMarine->OnWeaponFired( this, 1 );
 		}
 #endif		
 	}
@@ -252,6 +252,15 @@ void CASW_Weapon_Pistol::PrimaryAttack( void )
 	else
 		m_flNextPrimaryAttack = gpGlobals->curtime;
 	m_fSlowTime = gpGlobals->curtime + 0.03f;
+
+	if ( m_currentPistol == ASW_WEAPON_PISTOL_LEFT )
+	{
+		m_currentPistol = ASW_WEAPON_PISTOL_RIGHT;
+	}
+	else
+	{
+		m_currentPistol = ASW_WEAPON_PISTOL_LEFT;
+	}
 }
 
 void CASW_Weapon_Pistol::Precache()
@@ -292,18 +301,16 @@ float	CASW_Weapon_Pistol::GetFireRate( void )
 {
 	CASW_Marine *pMarine = GetMarine();
 
+	float flRate = GetWeaponInfo()->m_flFireRate;
+
 	// player firing rate
 	if (!pMarine || pMarine->IsInhabited())
 	{
-		float flRate = 1.1f;
-
-		//CALL_ATTRIB_HOOK_FLOAT( flRate, mod_fire_rate );
-
 		return flRate;
 	}
 
 #ifdef CLIENT_DLL
-	return 1.1f;
+	return flRate;
 
 #else
 	float randomness = 0.1f * random->RandomFloat() - 0.05f;
@@ -365,8 +372,10 @@ float CASW_Weapon_Pistol::GetWeaponDamage()
 	//float flDamage = 18.0f;
 	float flDamage = GetWeaponInfo()->m_flBaseDamage;
 
-	if (GetMarine())
-		flDamage = MarineSkills()->GetSkillBasedValueByMarine(GetMarine(), ASW_MARINE_SKILL_ACCURACY, ASW_MARINE_SUBSKILL_ACCURACY_PISTOL_DMG);
+	if ( GetMarine() )
+	{
+		flDamage += MarineSkills()->GetSkillBasedValueByMarine(GetMarine(), ASW_MARINE_SKILL_ACCURACY, ASW_MARINE_SUBSKILL_ACCURACY_PISTOL_DMG);
+	}
 
 	//CALL_ATTRIB_HOOK_FLOAT( flDamage, mod_damage_done );
 
@@ -390,5 +399,13 @@ const char* CASW_Weapon_Pistol::GetPartialReloadSound(int iPart)
 // user message based tracer type
 const char* CASW_Weapon_Pistol::GetUTracerType()
 {
-	return "ASWUTracerDual";
+	//return "ASWUTracerDual";
+	if ( m_currentPistol == ASW_WEAPON_PISTOL_RIGHT )
+	{
+		return "ASWUTracerDualRight";
+	}
+	else
+	{
+		return "ASWUTracerDualLeft";
+	}
 }

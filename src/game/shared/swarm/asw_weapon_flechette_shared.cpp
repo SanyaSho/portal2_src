@@ -48,7 +48,7 @@ BEGIN_PREDICTION_DATA( CASW_Weapon_Flechette )
 END_PREDICTION_DATA()
 #endif
 
-LINK_ENTITY_TO_CLASS( asw_weapon_flechette, CASW_Weapon_Flechette );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_weapon_flechette, ASW_Weapon_Flechette );
 PRECACHE_WEAPON_REGISTER( asw_weapon_flechette );
 
 extern ConVar asw_weapon_max_shooting_distance;
@@ -167,7 +167,7 @@ void CASW_Weapon_Flechette::PrimaryAttack()
 		if (pMarine && pMarine->GetMarineResource())
 		{
 			pMarine->GetMarineResource()->UsedWeapon(this, iShots);
-			pMarine->OnWeaponFired( this );
+			pMarine->OnWeaponFired( this, iShots );
 		}
 
 		if (ASWGameRules())

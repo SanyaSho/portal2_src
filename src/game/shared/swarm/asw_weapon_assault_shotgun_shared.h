@@ -28,6 +28,9 @@ public:
 
 	virtual void SecondaryAttack();	
 
+	virtual const float GetAutoAimAmount() { return 0.26f; }
+	virtual bool ShouldFlareAutoaim() { return true; }
+
 	#ifndef CLIENT_DLL
 		DECLARE_DATADESC();
 
@@ -35,6 +38,7 @@ public:
 
 		virtual float GetMadFiringBias() { return 1.0f; }	// scales the rate at which the mad firing counter goes up when we shoot aliens with this weapon
 	#else
+		virtual bool HasSecondaryExplosive( void ) const { return true; }
 		virtual const char* GetPartialReloadSound(int iPart);
 		virtual float GetMuzzleFlashScale();
 		virtual const char* GetTracerEffectName() { return "tracer_vindicator"; }	// particle effect name

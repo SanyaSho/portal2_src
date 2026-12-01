@@ -320,7 +320,11 @@ void CBaseHudChatLine::ApplySchemeSettings(vgui::IScheme *pScheme)
 
 	m_hFont = pScheme->GetFont( "Default" );
 
+#ifdef SWARM_DLL
+	SetBgColor( Color( 0, 0, 0, 100 ) );
+#else
 	SetBgColor( Color( 0, 0, 0, 0 ) );
+#endif
 
 	m_hFontMarlett = pScheme->GetFont( "Marlett" );
 
@@ -577,7 +581,11 @@ void CHudChatFilterPanel::ApplySchemeSettings(vgui::IScheme *pScheme)
 	BaseClass::ApplySchemeSettings( pScheme );
 
 	Color cColor = pScheme->GetColor( "DullWhite", GetBgColor() );
+#ifdef SWARM_DLL
+	SetBgColor( Color ( cColor.r(), cColor.g(), cColor.b(), CHAT_HISTORY_ALPHA ) );
+#else
 	SetBgColor( Color ( cColor.r(), cColor.g(), cColor.b(), 0 ) );
+#endif
 
 	SetFgColor( pScheme->GetColor( "Blank", GetFgColor() ) );
 }
@@ -820,7 +828,11 @@ void CBaseHudChat::ApplySchemeSettings( vgui::IScheme *pScheme )
 	SetMouseInputEnabled( false );
 
 	Color cColor = pScheme->GetColor( "DullWhite", GetBgColor() );
+#ifdef SWARM_DLL
 	SetBgColor( Color ( cColor.r(), cColor.g(), cColor.b(), 0 ) );
+#else
+	SetBgColor( Color ( cColor.r(), cColor.g(), cColor.b(), CHAT_HISTORY_ALPHA ) );
+#endif
 
 	GetChatHistory()->SetVerticalScrollbar( false );
 
@@ -836,7 +848,9 @@ void CBaseHudChat::ApplySchemeSettings( vgui::IScheme *pScheme )
 		GetChatHistory()->SetBgColor( Color( 0, 0, 0, 0 ) );
 	}
 
+#ifndef SWARM_DLL
 	FadeChatHistory();
+#endif
 }
 
 void CBaseHudChat::Reset( void )

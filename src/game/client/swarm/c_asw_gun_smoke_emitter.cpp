@@ -9,7 +9,7 @@
 // the gun should notify this when it fires and this class will make smoke get
 //  thicker after you've been firing it for a while and then stopped
 
-LINK_ENTITY_TO_CLASS( client_asw_gun_smoke_emitter, C_ASW_Gun_Smoke_Emitter );
+LINK_ENTITY_TO_CLASS_CLIENTONLY( client_asw_gun_smoke_emitter, C_ASW_Gun_Smoke_Emitter );
 
 #define ASW_SMOKE_DELAY 0.01f
 

@@ -146,6 +146,8 @@ void C_ASW_Objective::UpdateMarkings( void )
 
 			if ( V_strcmp( pMarker->GetObjectiveName(), GetEntityName() ) == 0 )
 			{
+				Assert( m_iNumMapMarks < ASW_NUM_MAP_MARKS );
+
 				m_MapMarks[ m_iNumMapMarks ].type = MMT_BRACKETS;
 
 				int nHalfWidth = pMarker->GetMapWidth() / 2;

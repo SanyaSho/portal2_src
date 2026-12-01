@@ -39,6 +39,9 @@ public:
 
 	virtual Class_T		Classify( void ) { return (Class_T) CLASS_ASW_SNIPER_RIFLE; }
 
+	virtual const float GetAutoAimAmount() { return 0.26; }
+	virtual bool ShouldFlareAutoaim() { return true; }
+
 	virtual const Vector& GetBulletSpread( void )
 	{
 		static Vector cone;
@@ -62,8 +65,11 @@ public:
 		virtual void OnDataChanged( DataUpdateType_t updateType );
 		virtual void ClientThink();
 		virtual void UpdateDynamicLight();
+		virtual void OnMuzzleFlashed();
 
 		dlight_t* m_pSniperDynamicLight;
+		float m_flEjectBrassTime;
+		int m_nEjectBrassCount;
 	#endif
 
 protected:

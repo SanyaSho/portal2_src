@@ -17,7 +17,7 @@ public:
 	static bool VismonCallback( CBaseEntity *pPickup, CBasePlayer *pViewingPlayer );
 
 	virtual void Spawn( void );
-	virtual void ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton );	// player has used this item
+	virtual void ActivateUseIcon( CASW_Marine* pMarine, int nHoldType );	// player has used this item
 	virtual void InitFrom(CASW_Marine* pMarine,CASW_Weapon* pWeapon);  // sets the pickup up with the contents of the specified marine+weapon
 	virtual const char* GetWeaponClass() { return "asw_weapon_rifle"; }
 	virtual void InitWeapon(CASW_Marine* pMarine, CASW_Weapon* pWeapon);

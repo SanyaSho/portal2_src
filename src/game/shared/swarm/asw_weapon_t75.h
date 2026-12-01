@@ -42,8 +42,6 @@ public:
 		return cone;
 	}
 
-	virtual bool ShouldFlareAutoaim() { return true; }
-
 	#ifndef CLIENT_DLL
 		DECLARE_DATADESC();
 

@@ -10,7 +10,7 @@
 #endif
 
 class CPhysicsProp;
-class C_ASW_Player;
+class CASW_Player;
 class CASW_Marine;
 class CASW_Marine_Resource;
 class CPointCamera;
@@ -71,6 +71,7 @@ float UTIL_ASW_CalcFastDoorHackTime(int iNumRows, int iNumColumns, int iNumWires
 	void UTIL_ASW_PoisonBlur(CBaseEntity *pEntity, float duration);
 	CASW_Marine* UTIL_ASW_NearestMarine( const Vector &pos, float &marine_distance, ASW_Marine_Class marineClass = MARINE_CLASS_UNDEFINED, bool bAIOnly = false );	// returns the nearest marine to this point
 	CASW_Marine* UTIL_ASW_NearestMarine( const CASW_Marine *pMarine, float &marine_distance );	// returns the nearest marine to this marine
+	int UTIL_ASW_NumCommandedMarines( const CASW_Player *pPlayer );	// returns the number of marines commanded by this player
 	bool UTIL_ASW_BlockingMarine( CBaseEntity *pEntity );
 	CASW_Marine* UTIL_ASW_Marine_Can_Chatter_Spot( CBaseEntity *pEntity, float fDist = 500.0f );
 #else

@@ -37,6 +37,10 @@ public:
 	float			GetFogMaxDensity();
 	float			GetFogEnd();
 	bool			UseScreenAspectRatio() const { return m_bUseScreenAspectRatio; }
+#ifdef SWARM_DLL
+	bool			IsSkyEnabled() const { return !m_bNoSky; }
+	float			GetBrightness() const { return m_fBrightness; }
+#endif
 
 	virtual void	GetToolRecordingState( KeyValues *msg );
 
@@ -50,6 +54,10 @@ protected:
 	float m_flFogMaxDensity;
 	bool m_bActive;
 	bool m_bUseScreenAspectRatio;
+#ifdef SWARM_DLL
+	bool m_bNoSky;
+	float m_fBrightness;
+#endif
 
 public:
 	C_PointCamera	*m_pNext;

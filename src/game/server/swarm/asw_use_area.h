@@ -36,17 +36,26 @@ public:
 	virtual bool IsUsable(CBaseEntity *pUser);
 	virtual bool RequirementsMet(CBaseEntity *pUser);
 	// fill in by subclasses
-	virtual void ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton ) { }
+	virtual void ActivateUseIcon( CASW_Marine* pMarine, int nHoldType ) { }
 	virtual void MarineStartedUsing(CASW_Marine* pMarine) { }
 	virtual void MarineStoppedUsing(CASW_Marine* pMarine) { }
 	virtual void MarineUsing(CASW_Marine* pMarine, float fDeltaTime) { } 
 	virtual void ActivateMultiTrigger(CBaseEntity *pActivator);
 	virtual bool NeedsLOSCheck() { return false; }
 
+	virtual void UpdateWaitingForInput() {}
+	virtual void UpdatePanelSkin() {}
+
 	// override these and do our own enabling/disabling
 	virtual void InputEnable( inputdata_t &inputdata );
 	virtual void InputDisable( inputdata_t &inputdata );
 	virtual void InputToggle( inputdata_t &inputdata );
+
+	string_t m_szPanelPropName;
+	bool m_bMultiplePanelProps;
+	virtual CBaseEntity* GetProp() { return m_hPanelProp; }
+	// link to the prop representing us
+	CNetworkHandle( CBaseEntity, m_hPanelProp );
 };
 
 #endif /* _DEFINED_ASW_USE_AREA_H */

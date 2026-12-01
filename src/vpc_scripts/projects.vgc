@@ -171,6 +171,7 @@ $Project "classcheck"
 $Project "client"
 {
 	"game/client/client_portal2.vpc"	[($WIN32 || $X360 || $PS3 || $POSIX) && $PORTAL2]
+	"game/client/client_swarm.vpc"	[($WIN32 || $X360 || $PS3 || $POSIX) && $SWARM]
 }
 
 $Project "client_sdk"
@@ -413,6 +414,7 @@ $Project "game_shader_generic_sample"
 $Project "gc"
 {
 	"game\gc\gc_portal2.vpc"		[($WIN32||$POSIX) && $PORTAL2]
+	//"game\gc\gc_swarm.vpc"		[($WIN32||$POSIX) && $SWARM]
 }
 
 $Project "gcsdk"
@@ -763,6 +765,7 @@ $Project "materialsystem"
 $Project "matchmaking"
 {
 	"matchmaking/matchmaking_portal2.vpc" [($WIN32 || $X360 || $PS3 || $POSIX) && $PORTAL2 && !$SOB]
+	"matchmaking/matchmaking_swarm.vpc" [($WIN32 || $X360 || $PS3 || $POSIX) && $SWARM && !$SOB]
 }
 
 $Project "matchmakingbase"
@@ -773,6 +776,7 @@ $Project "matchmakingbase"
 $Project "matchmaking_ds"
 {
 	"matchmaking/matchmaking_portal2_ds.vpc" [$WIN32 && $PORTAL2 && !$SOB]
+	"matchmaking/matchmaking_swarm_ds.vpc" [$WIN32 && $SWARM && !$SOB]
 }
 
 $Project "matchmakingbase_ds"
@@ -883,7 +887,7 @@ $Project "mysql_wrapper"
 
 $Project "missionchooser"
 {
-	"missionchooser/missionchooser.vpc" [$WIN32]
+	"game/missionchooser/missionchooser_swarm.vpc" [$WIN32 && $SWARM]
 }
 
 //$Project "networksystem"
@@ -1160,6 +1164,7 @@ $Project "SDKLauncher"
 $Project "server"
 {
 	"game/server/server_portal2.vpc"	[($WIN32 || $X360 || $PS3|| $POSIX) && $PORTAL2]
+	"game/server/server_swarm.vpc"	[($WIN32 || $X360 || $PS3|| $POSIX) && $SWARM]
 }
 
 $Project "serverbrowser"
@@ -2339,4 +2344,3 @@ $Project "ps3shaderoptimizer"
 {
 	"utils/ps3/ps3shaderoptimizer/ps3shaderoptimizer.vpc" [$WIN32]
 }
-

@@ -21,7 +21,7 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
-#define ASW_LASER_MINE_MODEL "models/swarm/Mine/mine.mdl"
+#define ASW_LASER_MINE_MODEL "models/items/Mine/mine.mdl"
 #define ASW_MINE_EXPLODE_TIME 0.6f
 
 extern ConVar asw_debug_mine;
@@ -40,7 +40,14 @@ END_SEND_TABLE()
 
 CASW_Laser_Mine::CASW_Laser_Mine()
 {
-
+	m_bIsSpawnFlipping = false;
+	m_bIsSpawnLanded = false;
+	m_vecSpawnFlipStartPos = Vector( 0, 0, 0 );
+	m_vecSpawnFlipEndPos = Vector( 0, 0, 0 );
+	m_angSpawnFlipEndAngle = QAngle( 0, 0, 0 );
+	m_flSpawnFlipStartTime = 0;
+	m_flSpawnFlipEndTime = 0;
+	m_CreatorWeaponClass = (Class_T)CLASS_ASW_UNKNOWN;
 }
 
 CASW_Laser_Mine::~CASW_Laser_Mine( void )
@@ -59,7 +66,8 @@ void CASW_Laser_Mine::Spawn( void )
 
 	m_flDamageRadius = 256.0f;	// TODO: grab from marine skill
 	m_flDamage = 100.0f;	// TODO: Grab from marine skill
-	m_bMineActive = true;
+	m_bMineActive = false;
+	m_nSkin = 3;
 
 	AddEffects( EF_NOSHADOW|EF_NORECEIVESHADOW );
 
@@ -69,6 +77,12 @@ void CASW_Laser_Mine::Spawn( void )
 
 void CASW_Laser_Mine::LaserThink( void )
 {
+	if ( !m_bMineActive )
+	{
+		SetNextThink( gpGlobals->curtime );
+		return;
+	}
+		
 	UpdateLaser();
 
 	// check for destroying the mine if we attach to a moving door
@@ -85,6 +99,111 @@ void CASW_Laser_Mine::LaserThink( void )
 	}
 	
 	SetNextThink( gpGlobals->curtime + 0.1f );
+}
+
+void CASW_Laser_Mine::StartSpawnFlipping( Vector vecStart, Vector vecEnd, QAngle angEnd, float flDuration )
+{
+	m_vecSpawnFlipStartPos = vecStart;
+	m_vecSpawnFlipEndPos = vecEnd;
+	m_angSpawnFlipEndAngle = angEnd;
+
+	StopFollowingEntity( );
+	SetMoveType( MOVETYPE_NOCLIP );
+
+	SetGroundEntity( NULL );
+	SetTouch(NULL);
+	SetSolidFlags( 0 );
+
+	m_flSpawnFlipStartTime = gpGlobals->curtime;
+	m_flSpawnFlipEndTime = gpGlobals->curtime + flDuration;
+	SetContextThink( &CASW_Laser_Mine::SpawnFlipThink, gpGlobals->curtime, s_pLaserMineSpawnFlipThink );
+
+	SetAbsAngles( m_angSpawnFlipEndAngle );
+
+	QAngle angVel( 0, random->RandomFloat ( 200, 400 ), 0 );
+	SetLocalAngularVelocity( angVel );
+
+	m_bIsSpawnFlipping = true;
+}
+
+// this is the think that flips the weapon into the world when it is spawned
+void CASW_Laser_Mine::SpawnFlipThink()
+{
+	// we are still flagged as spawn flipping in the air
+	if ( m_bIsSpawnFlipping == false )
+	{
+		// we get here if we spawned, but haven't started spawn flipping yet, please try again!
+		SetContextThink( &CASW_Laser_Mine::SpawnFlipThink, gpGlobals->curtime, s_pLaserMineSpawnFlipThink );		
+		return;
+	}
+
+	// when we should hit the ground
+	float flEndTime = m_flSpawnFlipEndTime;
+
+	// the total time it takes for us to flip
+	float flFlipTime = flEndTime - m_flSpawnFlipStartTime;
+	float flFlipProgress = ( gpGlobals->curtime - m_flSpawnFlipStartTime ) / flFlipTime;
+	flFlipProgress = clamp( flFlipProgress, 0.0f, 2.5f );
+
+	if ( !m_bIsSpawnLanded )
+	{
+		// high gravity, it looks more satisfying
+		float flGravity = 2200;
+
+		float flInitialZVelocity = (m_vecSpawnFlipEndPos.z - m_vecSpawnFlipStartPos.z)/flFlipTime + (flGravity/2) * flFlipTime;
+		float flZVelocity = flInitialZVelocity - flGravity * (gpGlobals->curtime - m_flSpawnFlipStartTime);
+
+		float flXDiff = (m_vecSpawnFlipEndPos.x - m_vecSpawnFlipStartPos.x) / flFlipTime;
+		float flYDiff = (m_vecSpawnFlipEndPos.y - m_vecSpawnFlipStartPos.y) / flFlipTime;
+
+		Vector vecVelocity( flXDiff, flYDiff, flZVelocity );
+
+		SetAbsVelocity( vecVelocity );
+
+		// angular velocity
+		QAngle angCurAngVel = GetLocalAngularVelocity();
+		float flXAngDiff = 360 / flFlipTime;
+		// keep the Y angular velocity that was given to it at the start (it's random)
+		SetLocalAngularVelocity( QAngle( flXAngDiff, angCurAngVel.y, 0 ) );
+	}
+
+	if ( flFlipProgress >= 1.0f )
+	{
+		if ( !m_bIsSpawnLanded )
+		{
+			Vector vecVelStop( 0,0,0 );
+			SetAbsVelocity( vecVelStop );
+
+			SetAbsOrigin( m_vecSpawnFlipEndPos );
+
+
+			QAngle angVel( 0, 0, 0 );
+			SetLocalAngularVelocity( angVel );
+			/*
+			// get the current angles of the item so we can use them to determine the final angles
+			QAngle angPrevAngles = GetAbsAngles();
+			float flYAngles = angPrevAngles.y;
+			QAngle angFlat( 0, flYAngles, 0 );
+			*/
+			SetAbsAngles( m_angSpawnFlipEndAngle );
+
+			EmitSound("ASW_Laser_Mine.Lay");
+
+			m_bIsSpawnLanded = true;
+		}
+
+		if ( flFlipProgress >= 2.5f )
+		{
+			SetContextThink( NULL, 0, s_pLaserMineSpawnFlipThink );
+
+			EmitSound("ASW_Mine.Lay");
+
+			m_bMineActive = true;
+			return;
+		}
+	}
+
+	SetContextThink( &CASW_Laser_Mine::SpawnFlipThink, gpGlobals->curtime, s_pLaserMineSpawnFlipThink );
 }
 
 void CASW_Laser_Mine::Explode( bool bRemove )
@@ -127,6 +246,7 @@ void CASW_Laser_Mine::Explode( bool bRemove )
 void CASW_Laser_Mine::Precache( void )
 {
 	PrecacheModel( ASW_LASER_MINE_MODEL );
+	PrecacheScriptSound("ASW_Mine.Lay");
 	PrecacheScriptSound( "ASW_Laser_Mine.Lay" );
 	PrecacheScriptSound( "ASW_Laser_Mine.Explode" );
 	PrecacheParticleSystem( "laser_mine" );
@@ -139,13 +259,40 @@ CASW_Laser_Mine* CASW_Laser_Mine::ASW_Laser_Mine_Create( const Vector &position,
 {
 	CASW_Laser_Mine *pMine = (CASW_Laser_Mine*)CreateEntityByName( "asw_laser_mine" );
 	pMine->SetLaserAngle( angLaserAim );
-	pMine->SetAbsAngles( angles );
+	
+	matrix3x4_t wallMatrix;
+	AngleMatrix( angles, wallMatrix );
+
+	QAngle angRotateMine( 0, 90, 90 );
+	matrix3x4_t fRotateMatrix;
+	AngleMatrix( angRotateMine, fRotateMatrix );
+
+	matrix3x4_t finalMatrix;
+	QAngle angMine;
+	ConcatTransforms( wallMatrix, fRotateMatrix, finalMatrix );
+	MatrixAngles( finalMatrix, angMine );
+
+	Vector vecSrc = pOwner->WorldSpaceCenter();
+	CASW_Marine *pMarine = dynamic_cast<CASW_Marine*>( pOwner );
+	if ( pMarine )
+		vecSrc = pMarine->GetOffhandThrowSource();
+	pMine->SetAbsAngles( -angMine );
 	pMine->Spawn();
 	pMine->SetOwnerEntity( pOwner );
-	UTIL_SetOrigin( pMine, position );
-	pMine->EmitSound("ASW_Laser_Mine.Lay");
+	UTIL_SetOrigin( pMine, vecSrc );
 	pMine->m_bFriendly = bFriendly;
 	pMine->m_hCreatorWeapon.Set( pCreatorWeapon );
+
+	// adjust throw duration based on distance and some randomness
+	float flDist = vecSrc.DistTo( position );
+	const float flBaseDist = 90.0f;
+	float flDistFraction = ( flDist / flBaseDist );
+	flDistFraction = clamp<float>( flDistFraction, 0.5f, 2.0f );
+	flDistFraction += RandomFloat( 0.0f, 0.2f );
+	pMine->StartSpawnFlipping( vecSrc, position, angMine, 0.30f * flDistFraction );
+
+	if( pCreatorWeapon )
+		pMine->m_CreatorWeaponClass = pCreatorWeapon->Classify();
 
 	if ( pMoveParent )
 	{

@@ -115,6 +115,9 @@ CBaseEntity* FindEntity( edict_t *pEdict, char *classname)
 PRECACHE_REGISTER_BEGIN( GLOBAL, ClientGamePrecache )
 	PRECACHE( MODEL, "models/player.mdl");
 	PRECACHE( MODEL, "models/gibs/agibs.mdl" );
+	PRECACHE( MODEL, "models/gibs/hgibs.mdl" );
+	PRECACHE( MODEL, "models/gibs/hgibs_spine.mdl" );
+	PRECACHE( MODEL, "models/gibs/hgibs_scapula.mdl" );
 	
 	PRECACHE( GAMESOUND, "FX_AntlionImpact.ShellImpact" );
 	PRECACHE( GAMESOUND, "Missile.ShotDown" );

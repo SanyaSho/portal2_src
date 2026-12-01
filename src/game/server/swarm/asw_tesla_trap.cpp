@@ -21,6 +21,7 @@
 #include "asw_util_shared.h"
 #include "asw_trace_filter_shot.h"
 #include "asw_alien.h"
+#include "asw_marine.h"
 
 enum
 {
@@ -50,6 +51,7 @@ enum
 IMPLEMENT_SERVERCLASS_ST( CASW_TeslaTrap, DT_ASW_TeslaTrap )
 	SendPropInt( SENDINFO( m_iTrapState )),
 	SendPropInt( SENDINFO( m_iAmmo )),
+	SendPropInt( SENDINFO( m_iMaxAmmo )),
 	SendPropFloat( SENDINFO( m_flRadius )),
 	SendPropFloat( SENDINFO( m_flDamage )),
 	SendPropFloat( SENDINFO( m_flNextFullChargeTime )),
@@ -85,6 +87,22 @@ BEGIN_DATADESC( CASW_TeslaTrap )
 
 END_DATADESC()
 
+CUtlVector<CASW_TeslaTrap*> g_aTeslaTraps;
+
+CASW_TeslaTrap::CASW_TeslaTrap()
+{
+	m_pWarnSound = NULL;
+	m_bPlacedByPlayer = true;
+	g_aTeslaTraps.AddToTail( this );
+	m_hMarineDeployer = NULL;
+	m_CreatorWeaponClass = (Class_T)CLASS_ASW_UNKNOWN;
+}
+
+CASW_TeslaTrap::~CASW_TeslaTrap()
+{
+	g_aTeslaTraps.FindAndRemove( this );
+}
+
 //---------------------------------------------------------
 //---------------------------------------------------------
 void CASW_TeslaTrap::Precache()
@@ -119,7 +137,7 @@ void CASW_TeslaTrap::Spawn()
 	AddFlag( FL_OBJECT );
 	AddEFlags( EFL_NO_DISSOLVE | EFL_NO_MEGAPHYSCANNON_RAGDOLL | EFL_NO_PHYSCANNON_INTERACTION );
 
-	SetCollisionGroup( COLLISION_GROUP_PLAYER );
+	SetCollisionGroup( ASW_COLLISION_GROUP_PASSABLE );
 
 
 	m_takedamage = DAMAGE_EVENTS_ONLY;
@@ -150,6 +168,7 @@ void CASW_TeslaTrap::Spawn()
 	m_flRadius = 200.0f;
 	m_flDamage = 5.0f;
 	m_iAmmo = 30;
+	m_iMaxAmmo = 30;
 	m_flChargeInterval = 0.3f;
 	m_bAssembled = false;	
 	m_bActive = false;
@@ -638,6 +657,9 @@ bool CASW_TeslaTrap::ZapTarget( CBaseEntity *pEntity )
 		//UTIL_ASW_ScreenShake( vecShockSrc, 10.0, 100.0, 2.0, 350, SHAKE_START );
 
 		SetTrapState( TESLATRAP_STATE_CHARGING );
+		if( IsPlayerPlaced() && m_hMarineDeployer.Get() )
+			m_hMarineDeployer->OnWeaponFired( this, 1 );
+
 		return true;
 	}
 
@@ -653,6 +675,8 @@ CASW_TeslaTrap* CASW_TeslaTrap::Tesla_Trap_Create( const Vector &position, const
 	UTIL_SetOrigin( pEnt, position );
 	pEnt->SetAbsVelocity( velocity );
 	pEnt->m_hCreatorWeapon.Set( pCreatorWeapon );
+	if( pCreatorWeapon )
+		pEnt->m_CreatorWeaponClass = pCreatorWeapon->Classify();
 
 	return pEnt;
 }

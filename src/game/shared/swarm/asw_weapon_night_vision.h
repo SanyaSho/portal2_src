@@ -71,6 +71,7 @@ public:
 	virtual bool IsOffensiveWeapon() { return false; }
 	bool IsVisionActive() { return m_bVisionActive.Get(); }
 	float GetPower() { return m_flPower.Get(); }
+	virtual float GetBatteryCharge();
 
 	float	m_flSoonestPrimaryAttack;
 

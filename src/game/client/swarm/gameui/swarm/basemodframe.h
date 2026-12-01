@@ -54,7 +54,7 @@ namespace BaseModUI {
 		void ReloadSettings();
 
 		virtual void OnKeyCodePressed(vgui::KeyCode code);
-#ifndef _GAMECONSOLE
+#ifndef _X360
 		virtual void OnKeyCodeTyped( vgui::KeyCode code );
 #endif
 		virtual void OnMousePressed( vgui::MouseCode code );

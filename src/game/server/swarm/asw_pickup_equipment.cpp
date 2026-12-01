@@ -50,13 +50,14 @@ END_DATADESC()
 void CASW_Pickup_Weapon_Sentry::Spawn( void )
 { 
 	Precache( );
-	SetModel( "models/swarm/SentryGun/sentryguncase.mdl");
+	SetModel( "models/items/ItemBox/ItemBoxLarge.mdl");
+	m_nSkin = 2;
 	BaseClass::Spawn( );
 }
 
 void CASW_Pickup_Weapon_Sentry::Precache( void )
 {
-	PrecacheModel ("models/swarm/SentryGun/sentryguncase.mdl");
+	PrecacheModel ("models/items/ItemBox/ItemBoxLarge.mdl");
 }
 
 LINK_ENTITY_TO_CLASS(asw_pickup_sentry, CASW_Pickup_Weapon_Sentry);
@@ -75,13 +76,14 @@ END_DATADESC()
 void CASW_Pickup_Weapon_Sentry_Flamer::Spawn( void )
 { 
 	Precache( );
-	SetModel( "models/swarm/SentryGun/sentryguncase.mdl");
+	SetModel( "models/items/ItemBox/ItemBoxLarge.mdl");
+	m_nSkin = 4;
 	BaseClass::Spawn( );
 }
 
 void CASW_Pickup_Weapon_Sentry_Flamer::Precache( void )
 {
-	PrecacheModel ("models/swarm/SentryGun/sentryguncase.mdl");
+	PrecacheModel ("models/items/ItemBox/ItemBoxLarge.mdl");
 }
 
 LINK_ENTITY_TO_CLASS(asw_pickup_sentry_flamer, CASW_Pickup_Weapon_Sentry_Flamer);
@@ -100,13 +102,14 @@ END_DATADESC()
 void CASW_Pickup_Weapon_Sentry_Cannon::Spawn( void )
 { 
 	Precache( );
-	SetModel( "models/swarm/SentryGun/sentryguncase.mdl");
+	SetModel( "models/items/ItemBox/ItemBoxLarge.mdl");
+	m_nSkin = 5;
 	BaseClass::Spawn( );
 }
 
 void CASW_Pickup_Weapon_Sentry_Cannon::Precache( void )
 {
-	PrecacheModel ("models/swarm/SentryGun/sentryguncase.mdl");
+	PrecacheModel ("models/items/ItemBox/ItemBoxLarge.mdl");
 }
 
 LINK_ENTITY_TO_CLASS(asw_pickup_sentry_cannon, CASW_Pickup_Weapon_Sentry_Cannon);
@@ -125,13 +128,14 @@ END_DATADESC()
 void CASW_Pickup_Weapon_Sentry_Freeze::Spawn( void )
 { 
 	Precache( );
-	SetModel( "models/swarm/SentryGun/sentryguncase.mdl");
+	SetModel( "models/items/ItemBox/ItemBoxLarge.mdl");
+	m_nSkin = 3;
 	BaseClass::Spawn( );
 }
 
 void CASW_Pickup_Weapon_Sentry_Freeze::Precache( void )
 {
-	PrecacheModel ("models/swarm/SentryGun/sentryguncase.mdl");
+	PrecacheModel ("models/items/ItemBox/ItemBoxLarge.mdl");
 }
 
 LINK_ENTITY_TO_CLASS( asw_pickup_sentry_freeze, CASW_Pickup_Weapon_Sentry_Freeze );
@@ -150,13 +154,13 @@ END_DATADESC()
 void CASW_Pickup_Weapon_Tesla_Trap::Spawn( void )
 { 
 	Precache( );
-	SetModel( "models/swarm/Mine/mine.mdl");
+	SetModel( "models/items/Mine/mine.mdl");
 	BaseClass::Spawn( );
 }
 
 void CASW_Pickup_Weapon_Tesla_Trap::Precache( void )
 {
-	PrecacheModel("models/swarm/Mine/mine.mdl");
+	PrecacheModel("models/items/Mine/mine.mdl");
 }
 
 LINK_ENTITY_TO_CLASS(asw_pickup_tesla_trap, CASW_Pickup_Weapon_Tesla_Trap);
@@ -187,13 +191,14 @@ CASW_Pickup_Weapon_Ammo_Bag::CASW_Pickup_Weapon_Ammo_Bag()
 void CASW_Pickup_Weapon_Ammo_Bag::Spawn( void )
 { 	
 	Precache( );
-	SetModel( "models/swarm/Ammo/ammobag.mdl");
+	SetModel( "models/items/ItemBox/ItemBoxLarge.mdl");
+	m_nSkin = 0;
 	BaseClass::Spawn( );
 }
 
 void CASW_Pickup_Weapon_Ammo_Bag::Precache( void )
 {
-	PrecacheModel ("models/swarm/Ammo/ammobag.mdl");
+	PrecacheModel ("models/items/ItemBox/ItemBoxLarge.mdl");
 }
 
 void CASW_Pickup_Weapon_Ammo_Bag::InitFrom(CASW_Marine* pMarine, CASW_Weapon* pWeapon)
@@ -251,19 +256,20 @@ END_DATADESC()
 
 CASW_Pickup_Weapon_Ammo_Satchel::CASW_Pickup_Weapon_Ammo_Satchel()
 {
-	m_nAmmoDrops = AMMO_SATCHEL_DEFAULT_DROP_COUNT;
+	//m_nAmmoDrops = AMMO_SATCHEL_DEFAULT_DROP_COUNT;
 }
 
 void CASW_Pickup_Weapon_Ammo_Satchel::Spawn( void )
 { 	
 	Precache( );
-	SetModel( "models/swarm/Ammo/ammobag.mdl");
+	SetModel( "models/items/ItemBox/ItemBoxLarge.mdl");
+	m_nSkin = 0;
 	BaseClass::Spawn( );
 }
 
 void CASW_Pickup_Weapon_Ammo_Satchel::Precache( void )
 {
-	PrecacheModel ("models/swarm/Ammo/ammobag.mdl");
+	PrecacheModel ("models/items/ItemBox/ItemBoxLarge.mdl");
 }
 
 void CASW_Pickup_Weapon_Ammo_Satchel::InitFrom(CASW_Marine* pMarine, CASW_Weapon* pWeapon)
@@ -273,11 +279,11 @@ void CASW_Pickup_Weapon_Ammo_Satchel::InitFrom(CASW_Marine* pMarine, CASW_Weapon
 		return;
 
 	// fill in the properties of the pickup
-	m_iBulletsInGun = 0;
-	m_iClips = 0;
-	m_iSecondary = 0;
+	//m_iBulletsInGun = 0;
+	//m_iClips = 0;
+	//m_iSecondary = 0;
 
-	m_nAmmoDrops = pSatchel->m_nAmmoDrops;
+	//m_nAmmoDrops = pSatchel->m_nAmmoDrops;
 }
 
 void CASW_Pickup_Weapon_Ammo_Satchel::InitWeapon(CASW_Marine* pMarine, CASW_Weapon* pWeapon)
@@ -289,13 +295,13 @@ void CASW_Pickup_Weapon_Ammo_Satchel::InitWeapon(CASW_Marine* pMarine, CASW_Weap
 		return;
 
 	// ammo satchel doesn't have normal ammo
-	pWeapon->SetClip1( 0 );
-	pWeapon->SetClip2( 0 );
+	//pWeapon->SetClip1( 0 );
+	//pWeapon->SetClip2( 0 );
 
 	// equip the weapon
 	pMarine->Weapon_Equip_In_Index( pWeapon, pMarine->GetWeaponPositionForPickup(GetWeaponClass()) );
 
-	pSatchel->m_nAmmoDrops = m_nAmmoDrops;
+	//pSatchel->m_nAmmoDrops = m_nAmmoDrops;
 }
 
 LINK_ENTITY_TO_CLASS( asw_pickup_ammo_satchel, CASW_Pickup_Weapon_Ammo_Satchel );
@@ -314,13 +320,14 @@ END_DATADESC()
 void CASW_Pickup_Weapon_Medical_Satchel::Spawn( void )
 { 
 	Precache( );
-	SetModel( "models/swarm/Medkit/medicalsatchel.mdl");
+	SetModel( "models/items/ItemBox/ItemBoxLarge.mdl");
+	m_nSkin = 1;
 	BaseClass::Spawn( );
 }
 
 void CASW_Pickup_Weapon_Medical_Satchel::Precache( void )
 {
-	PrecacheModel ("models/swarm/Medkit/medicalsatchel.mdl");
+	PrecacheModel ("models/items/ItemBox/ItemBoxLarge.mdl");
 }
 
 LINK_ENTITY_TO_CLASS(asw_pickup_medical_satchel, CASW_Pickup_Weapon_Medical_Satchel);
@@ -339,13 +346,14 @@ END_DATADESC()
 void CASW_Pickup_Weapon_Stim::Spawn( void )
 { 
 	Precache( );
-	SetModel( "models/swarm/Stim/stim.mdl");
+	SetModel( "models/items/itembox/itemboxsmall.mdl");
+	m_nSkin = 6;
 	BaseClass::Spawn( );
 }
 
 void CASW_Pickup_Weapon_Stim::Precache( void )
 {
-	PrecacheModel ("models/swarm/Stim/stim.mdl");
+	PrecacheModel ("models/items/itembox/itemboxsmall.mdl");
 }
 
 LINK_ENTITY_TO_CLASS(asw_pickup_stim, CASW_Pickup_Weapon_Stim);
@@ -364,13 +372,14 @@ END_DATADESC()
 void CASW_Pickup_Weapon_Flares::Spawn( void )
 { 
 	Precache( );
-	SetModel( "models/swarm/Flare/flarebox.mdl");
+	SetModel( "models/items/itembox/itemboxsmall.mdl" );
+	m_nSkin = 1;
 	BaseClass::Spawn( );
 }
 
 void CASW_Pickup_Weapon_Flares::Precache( void )
 {
-	PrecacheModel ("models/swarm/Flare/flarebox.mdl");
+	PrecacheModel ("models/items/itembox/itemboxsmall.mdl");
 }
 
 LINK_ENTITY_TO_CLASS(asw_pickup_flares, CASW_Pickup_Weapon_Flares);
@@ -389,13 +398,14 @@ END_DATADESC()
 void CASW_Pickup_Weapon_Mines::Spawn( void )
 { 
 	Precache( );
-	SetModel( "models/swarm/Mine/mine.mdl");
+	SetModel( "models/items/itembox/itemboxsmall.mdl");
+	m_nSkin = 0;
 	BaseClass::Spawn( );
 }
 
 void CASW_Pickup_Weapon_Mines::Precache( void )
 {
-	PrecacheModel ("models/swarm/Mine/mine.mdl");
+	PrecacheModel ("models/items/itembox/itemboxsmall.mdl");
 }
 
 LINK_ENTITY_TO_CLASS(asw_pickup_mines, CASW_Pickup_Weapon_Mines);
@@ -414,13 +424,13 @@ END_DATADESC()
 void CASW_Pickup_Weapon_T75::Spawn( void )
 { 
 	Precache( );
-	SetModel( "models/swarm/Mine/mine.mdl");
+	SetModel( "models/items/Mine/mine.mdl");
 	BaseClass::Spawn( );
 }
 
 void CASW_Pickup_Weapon_T75::Precache( void )
 {
-	PrecacheModel ("models/swarm/Mine/mine.mdl");
+	PrecacheModel ("models/items/Mine/mine.mdl");
 }
 
 LINK_ENTITY_TO_CLASS(asw_pickup_t75, CASW_Pickup_Weapon_T75);
@@ -439,13 +449,14 @@ END_DATADESC()
 void CASW_Pickup_Weapon_Heal_Grenade::Spawn( void )
 { 
 	Precache( );
-	SetModel( "models/swarm/Mine/mine.mdl");
+	SetModel( "models/items/ItemBox/ItemBoxLarge.mdl");
+	m_nSkin = 1;
 	BaseClass::Spawn( );
 }
 
 void CASW_Pickup_Weapon_Heal_Grenade::Precache( void )
 {
-	PrecacheModel ("models/swarm/Mine/mine.mdl");
+	PrecacheModel ("models/items/ItemBox/ItemBoxLarge.mdl");
 }
 
 LINK_ENTITY_TO_CLASS(asw_pickup_heal_grenade, CASW_Pickup_Weapon_Heal_Grenade);
@@ -464,13 +475,13 @@ END_DATADESC()
 void CASW_Pickup_Weapon_Buff_Grenade::Spawn( void )
 { 
 	Precache( );
-	SetModel( "models/swarm/Mine/mine.mdl");
+	SetModel( "models/items/Mine/mine.mdl");
 	BaseClass::Spawn( );
 }
 
 void CASW_Pickup_Weapon_Buff_Grenade::Precache( void )
 {
-	PrecacheModel ("models/swarm/Mine/mine.mdl");
+	PrecacheModel ("models/items/Mine/mine.mdl");
 }
 
 LINK_ENTITY_TO_CLASS(asw_pickup_buff_grenade, CASW_Pickup_Weapon_Heal_Grenade);
@@ -489,13 +500,13 @@ END_DATADESC()
 void CASW_Pickup_Hornet_Barrage::Spawn( void )
 { 
 	Precache( );
-	SetModel( "models/swarm/Mine/mine.mdl");
+	SetModel( "models/items/Mine/mine.mdl");
 	BaseClass::Spawn( );
 }
 
 void CASW_Pickup_Hornet_Barrage::Precache( void )
 {
-	PrecacheModel ("models/swarm/Mine/mine.mdl");
+	PrecacheModel ("models/items/Mine/mine.mdl");
 }
 
 LINK_ENTITY_TO_CLASS(asw_pickup_hornet_barrage, CASW_Pickup_Hornet_Barrage);

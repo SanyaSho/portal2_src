@@ -28,7 +28,7 @@ void asw_pick_stim_music_f()
 {
 	if (g_hSelectStimMusicDialog.Get() == NULL)
 	{
-		g_hSelectStimMusicDialog = new StimMusicSelectDialog(NULL, "#asw_pick_stim_music", vgui::FOD_SELECT_DIRECTORY, NULL);
+		g_hSelectStimMusicDialog = new StimMusicSelectDialog(NULL, "#asw_pick_stim_music", vgui::FOD_OPEN, NULL);
 		g_hSelectStimMusicDialog->AddFilter("*.mp3,*.wav", "#asw_stim_music_types", true);
 	}
 	g_hSelectStimMusicDialog->DoModal(false);

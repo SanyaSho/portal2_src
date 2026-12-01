@@ -1,5 +1,6 @@
 #include "cbase.h"
 #include "asw_objective_kill_aliens.h"
+#include "asw_spawn_manager.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -31,33 +32,38 @@ CASW_Objective_Kill_Aliens::~CASW_Objective_Kill_Aliens()
 void CASW_Objective_Kill_Aliens::AlienKilled(CBaseEntity* pAlien)
 {
 	// check it's the right class
-	if (!pAlien || IsObjectiveComplete())
+	if ( !pAlien || IsObjectiveComplete() || !ASWSpawnManager() )
 		return;
 
-	switch (m_AlienClassNum)
+	if ( m_AlienClassNum < 0 || m_AlienClassNum >= ASWSpawnManager()->GetNumAlienClasses() )
 	{
-		case 8:	// any drone
-		{
-			if (!FClassnameIs(pAlien, "asw_simple_drone")
-				&& !FClassnameIs(pAlien, "asw_drone_jumper")
-				&& !FClassnameIs(pAlien, "asw_drone"))
-				return;
-		}
-		break;
-		case 7: if (!FClassnameIs(pAlien, "asw_simple_drone")) { return; } break;
-		case 6: if (!FClassnameIs(pAlien, "asw_harvester")) { return; } break;
-		case 5: if (!FClassnameIs(pAlien, "asw_drone_jumper")) { return; } break;
-		case 4: if (!FClassnameIs(pAlien, "asw_grub")) { return; } break;
-		case 3: if (!FClassnameIs(pAlien, "asw_shieldbug")) { return; } break;
-		case 2: if (!FClassnameIs(pAlien, "asw_parasite")) { return; } break;
-		case 1: if (!FClassnameIs(pAlien, "asw_buzzer")) { return; } break;
-		case 0: if (!FClassnameIs(pAlien, "asw_drone")) { return; } break;	
-		default: return; break;
-	}			
+		return;
+	}
+
+	if ( !FClassnameIs( pAlien, ASWSpawnManager()->GetAlienClass( m_AlienClassNum )->m_pszAlienClass ) )
+		return;
 
 	m_iCurrentKills++;
 	if (m_iCurrentKills >= m_iTargetKills)
 	{
 		SetComplete(true);
 	}
+	else
+	{
+		CReliableBroadcastRecipientFilter filter;
+		UserMessageBegin( filter, "ShowObjectives" );
+		WRITE_FLOAT( 5.0f );
+		MessageEnd();
+	}
+}
+
+float CASW_Objective_Kill_Aliens::GetObjectiveProgress()
+{
+	if ( m_iTargetKills <= 0 )
+		return BaseClass::GetObjectiveProgress();
+
+	float flProgress = (float) m_iCurrentKills.Get() / (float) m_iTargetKills.Get();
+	flProgress = clamp<float>( flProgress, 0.0f, 1.0f );
+
+	return flProgress;
 }

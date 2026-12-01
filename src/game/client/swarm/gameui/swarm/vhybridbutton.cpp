@@ -18,7 +18,7 @@
 #include "VSliderControl.h"
 #include "gamemodes.h"
 
-#ifndef _GAMECONSOLE
+#ifndef _X360
 #include <ctype.h>
 #endif
 
@@ -374,17 +374,25 @@ void BaseModHybridButton::PaintButtonEx()
 			// selectable, just not highlighted
 			if ( m_nStyle == BUTTON_RED || m_nStyle == BUTTON_REDMAIN )
 			{
-				col.SetColor( 0, 128, 128, 255 );
+				//col.SetColor( 0, 128, 128, 255 );
+				col.SetColor( 169, 213, 255, 255 );
+			}
+			else if ( m_nStyle == BUTTON_ALIENSWARMMENUBUTTON || m_nStyle == BUTTON_ALIENSWARMMENUBUTTONSMALL )
+			{
+				col.SetColor( 135, 170, 193, 255 );
 			}
 			else
 			{
-				col.SetColor( 125, 125, 125, 255 );
+				//col.SetColor( 125, 125, 125, 255 );
+				col.SetColor( 83, 148, 192, 255 );
 			}
 			break;
 		case Disabled:
-			col.SetColor( 88, 97, 104, 255 );
-			bDrawText = false;
-			bDrawGlow = true;
+			//col.SetColor( 88, 97, 104, 255 );
+			//col.SetColor( 65, 74, 96, 255 );
+			col.SetColor( 32, 59, 82, 255 );
+			bDrawText = true;
+			bDrawGlow = false;
 			break;
 		case FocusDisabled:
 			col.SetColor( 182, 189, 194, 255 );
@@ -393,20 +401,14 @@ void BaseModHybridButton::PaintButtonEx()
 			break;
 		case Open:
 			// flyout menu is attached
-			col.SetColor( 200, 200, 200, 255 );
+			//col.SetColor( 200, 200, 200, 255 );
+			col.SetColor( 169, 213, 255, 255 );
 			bDrawGlow = true;
 			bDrawCursor = true;
 			break;
 		case Focus:
 			// active item
-			if ( m_nStyle == BUTTON_RED || m_nStyle == BUTTON_REDMAIN )
-			{
-				col.SetColor( 255, 255, 255, 255 );
-			}
-			else
-			{
-				col.SetColor( 255, 255, 255, 255 );
-			}
+			col.SetColor( 255, 255, 255, 255 );
 			bDrawGlow = true;
 			bAnimateGlow = true;
 			if ( m_nStyle == BUTTON_SIMPLE ||
@@ -674,7 +676,7 @@ void BaseModHybridButton::OnThink()
 	{
 	case EC_LIVE_REQUIRED:
 		{
-#ifdef _GAMECONSOLE 
+#ifdef _X360 
 			SetEnabled( CUIGameData::Get()->SignedInToLive() );
 #else
 			SetEnabled( true );
@@ -769,6 +771,21 @@ void BaseModHybridButton::ApplySettings( KeyValues * inResourceData )
 	{
 		m_hTextFont = scheme->GetFont( "DefaultBold", true );
 		m_hTextBlurFont = scheme->GetFont( "DefaultBoldBlur", true );
+	}
+	else if ( m_nStyle == BUTTON_ALIENSWARMMENUBUTTON )
+	{
+		m_hTextFont = scheme->GetFont( "DefaultBold", true );
+		m_hTextBlurFont = scheme->GetFont( "DefaultBoldBlur", true );
+	}
+	else if ( m_nStyle == BUTTON_ALIENSWARMMENUBUTTONSMALL )
+	{
+		m_hTextFont = scheme->GetFont( "DefaultMedium", true );
+		m_hTextBlurFont = scheme->GetFont( "DefaultMediumBlur", true );
+	}
+	else if ( m_nStyle == BUTTON_ALIENSWARMDEFAULT )
+	{
+		m_hTextFont = scheme->GetFont( "Default", true );
+		m_hTextBlurFont = scheme->GetFont( "DefaultBlur", true );
 	}
 	else
 	{
@@ -978,7 +995,7 @@ void BaseModHybridButton::OnKeyCodePressed( vgui::KeyCode code )
 		}
 	}
 
-	if ( IsGameConsole() && m_nStyle == BUTTON_GAMEMODE )
+	if ( IsX360() && m_nStyle == BUTTON_GAMEMODE )
 	{
 		GameModes *pGameModes = dynamic_cast< GameModes * >( GetParent() );
 		if ( pGameModes )

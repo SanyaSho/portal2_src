@@ -56,6 +56,9 @@ public:
 	virtual bool HasDeadBodyGroup() { return true; };
 	virtual int OnTakeDamage_Dead( const CTakeDamageInfo &info );
 	virtual void Event_Killed( const CTakeDamageInfo &info );
+	virtual bool IsMeleeAttacking();
+	virtual bool ShouldStopBeforeMeleeAttack() { return !m_bHasAttacked; }
+	bool m_bHasAttacked;
 	//void RunAttackTask( int task );
 	//void ReachedEndOfSequence();
 

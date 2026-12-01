@@ -32,7 +32,7 @@ BEGIN_PREDICTION_DATA( CASW_Weapon_Electrified_Armor )
 	
 END_PREDICTION_DATA()
 
-LINK_ENTITY_TO_CLASS( asw_weapon_electrified_armor, CASW_Weapon_Electrified_Armor );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_weapon_electrified_armor, ASW_Weapon_Electrified_Armor );
 PRECACHE_WEAPON_REGISTER( asw_weapon_electrified_armor );
 
 #ifndef CLIENT_DLL
@@ -92,7 +92,7 @@ void CASW_Weapon_Electrified_Armor::PrimaryAttack( void )
 	pMarine->AddElectrifiedArmor( flDuration );
 
 	// stun aliens within the radius
-	ShockNearbyAliens();
+	ASWGameRules()->ShockNearbyAliens( pMarine, this );
 	
 // 	CTakeDamageInfo info( this, GetOwnerEntity(), 5, DMG_SHOCK );
 // 	info.SetDamageCustom( DAMAGE_FLAG_NO_FALLOFF );
@@ -103,6 +103,7 @@ void CASW_Weapon_Electrified_Armor::PrimaryAttack( void )
 	if ( pMarine->GetMarineResource() )
 	{
 		pMarine->GetMarineResource()->UsedWeapon( this , 1 );
+		pMarine->OnWeaponFired( this, 1 );
 	}
 #endif
 	// decrement ammo
@@ -124,73 +125,6 @@ void CASW_Weapon_Electrified_Armor::PrimaryAttack( void )
 #endif
 	}
 }
-
-#ifdef GAME_DLL
-void CASW_Weapon_Electrified_Armor::ShockNearbyAliens()
-{
-	CASW_Marine *pMarine = GetMarine();
-	if ( !pMarine )
-		return;
-
-	const float flRadius = 160.0f;
-	const float flRadiusSqr = flRadius * flRadius;
-
-	// debug stun radius
-	//NDebugOverlay::Circle( GetAbsOrigin() + Vector( 0, 0, 1.0f ), QAngle( -90.0f, 0, 0 ), flRadius, 255, 0, 0, 0, true, 5.0f );
-
-	CAI_BaseNPC **ppAIs = g_AI_Manager.AccessAIs();
-	int nAIs = g_AI_Manager.NumAIs();
-
-	for ( int i = 0; i < nAIs; i++ )
-	{
-		CAI_BaseNPC *pNPC = ppAIs[ i ];
-
-		if( !pNPC->IsAlive() )
-			continue;
-
-		// ignore hidden objects
-		if ( pNPC->IsEffectActive( EF_NODRAW ) )
-			continue;
-
-		// Disregard things that want to be disregarded
-		if( pNPC->Classify() == CLASS_NONE )
-			continue; 
-
-		// Disregard bullseyes
-		if( pNPC->Classify() == CLASS_BULLSEYE )
-			continue;
-
-		// ignore marines
-		if( pNPC->Classify() == CLASS_ASW_MARINE || pNPC->Classify() == CLASS_ASW_COLONIST )
-			continue;
-
-		float flDist = (GetAbsOrigin() - pNPC->GetAbsOrigin()).LengthSqr();
-		if( flDist > flRadiusSqr )
-			continue;
-
-		CRecipientFilter filter;
-		filter.AddAllPlayers();
-		UserMessageBegin( filter, "ASWEnemyZappedByThorns" );
-		WRITE_FLOAT( pMarine->entindex() );
-		WRITE_SHORT( pNPC->entindex() );
-		MessageEnd();
-
-		ClearMultiDamage();	
-		CTakeDamageInfo shockDmgInfo( this, pMarine, 5.0f, DMG_SHOCK );					
-		Vector vecDir = pNPC->WorldSpaceCenter() - pMarine->WorldSpaceCenter();
-		VectorNormalize( vecDir );
-		shockDmgInfo.SetDamagePosition( pNPC->WorldSpaceCenter() * vecDir * -20.0f );
-		shockDmgInfo.SetDamageForce( vecDir );
-		shockDmgInfo.ScaleDamageForce( 1.0 );
-		shockDmgInfo.SetWeapon( this );
-
-		trace_t tr;
-		UTIL_TraceLine( pMarine->WorldSpaceCenter(), pNPC->WorldSpaceCenter(), MASK_SHOT, pMarine, COLLISION_GROUP_NONE, &tr );
-		pNPC->DispatchTraceAttack( shockDmgInfo, vecDir, &tr );
-		ApplyMultiDamage();
-	}
-}
-#endif
 
 void CASW_Weapon_Electrified_Armor::Precache()
 {

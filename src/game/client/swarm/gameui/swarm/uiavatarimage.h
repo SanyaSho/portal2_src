@@ -9,7 +9,7 @@
 
 #include "vgui/IImage.h"
 
-#ifdef _GAMECONSOLE
+#ifdef _X360
 
 typedef vgui::IImage CGameUiAvatarImage;
 
@@ -93,7 +93,7 @@ private:
 	float m_flFetchedTime;
 };
 
-#endif // !_GAMECONSOLE
+#endif // !_X360
 
 
 

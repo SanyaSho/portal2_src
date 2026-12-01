@@ -36,7 +36,7 @@ BEGIN_PREDICTION_DATA( CASW_Weapon_T75 )
 	
 END_PREDICTION_DATA()
 
-LINK_ENTITY_TO_CLASS( asw_weapon_t75, CASW_Weapon_T75 );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_weapon_t75, ASW_Weapon_T75 );
 PRECACHE_WEAPON_REGISTER( asw_weapon_t75 );
 
 #ifndef CLIENT_DLL
@@ -125,6 +125,13 @@ void CASW_Weapon_T75::PrimaryAttack( void )
 	Vector	vecSrc		= pMarine->Weapon_ShootPosition( );
 	// TODO: Fix for AI
 	Vector	vecAiming	= pPlayer->GetAutoaimVectorForMarine(pMarine, GetAutoAimAmount(), GetVerticalAdjustOnlyAutoAimAmount());
+
+	if ( !pMarine->IsInhabited() && vecSrc.DistTo( pMarine->m_vecOffhandItemSpot ) < 150.0f )
+	{
+		vecSrc.x = pMarine->m_vecOffhandItemSpot.x;
+		vecSrc.y = pMarine->m_vecOffhandItemSpot.y;
+		vecSrc.z += 50.0f;
+	}
 	
 	QAngle ang = pPlayer->EyeAngles();
 	ang.x = 0;
@@ -135,10 +142,16 @@ void CASW_Weapon_T75::PrimaryAttack( void )
 	Vector newVel = Manipulator.ApplySpread(GetBulletSpread());
 
 	newVel *= ASW_MINE_VELOCITY;
+
+	if ( !pMarine->IsInhabited() )
+	{
+		newVel = vec3_origin;
+	}
+
 	CASW_T75 *pT75 = CASW_T75::ASW_T75_Create( vecSrc, ang, newVel, rotSpeed, pMarine, this );
 	if ( pT75 && !pMarine->IsInhabited() )
 	{
-		pT75->ActivateUseIcon( pMarine, false );
+		pT75->ActivateUseIcon( pMarine, ASW_USE_RELEASE_QUICK );
 	}
 
 	//pMarine->GetMarineSpeech()->Chatter(CHATTER_MINE_DEPLOYED);

@@ -362,9 +362,9 @@ void CASW_VGUI_Hack_Wire_Tile::PerformLayout()
 	m_pProgressBar->SetPos(BAR_X - (BAR_WIDTH),
 									BAR_TOP + BAR_PADDING);
 
-	m_pAccessLoggedLabel->SetSize(BAR_WIDTH + BAR_PADDING * 2, BAR_HEIGHT);
+	m_pAccessLoggedLabel->SetSize(BAR_WIDTH + BAR_PADDING * 2, BAR_HEIGHT * 1.5f );
 	m_pAccessLoggedLabel->SetPos((GetWide() *0.5f) - ((BAR_WIDTH + BAR_PADDING * 2) * 0.5f),
-									BAR_TOP + BAR_HEIGHT + BAR_PADDING * 3);
+									BAR_TOP + BAR_HEIGHT + BAR_PADDING * 2.0f);
 
 	m_pWireLabel->SetPos(label_x, BAR_TOP + BAR_PADDING - ASW_TILE_SIZE);
 	m_pWireLabel->SetSize((BAR_X - (BAR_WIDTH * 0.1f)) - label_x, ASW_TILE_SIZE);
@@ -851,4 +851,22 @@ void CASW_VGUI_Hack_Wire_Tile_Container::PerformLayout()
 void CASW_VGUI_Hack_Wire_Tile_Container::ApplySchemeSettings(vgui::IScheme *scheme)
 {
 	BaseClass::ApplySchemeSettings(scheme);
+}
+
+void CASW_VGUI_Hack_Wire_Tile_Container::OnThink()
+{
+	BaseClass::OnThink();
+
+	float fDeathCamInterp = ASWGameRules()->GetMarineDeathCamInterp();
+
+	if ( fDeathCamInterp > 0.0f && GetAlpha() >= 255 )
+	{
+		SetAlpha( 254 );
+		vgui::GetAnimationController()->RunAnimationCommand(this, "Alpha", 0, 0, 0.5f, vgui::AnimationController::INTERPOLATOR_LINEAR);
+	}
+	else if ( fDeathCamInterp <= 0.0f && GetAlpha() <= 0 )
+	{
+		SetAlpha( 1 );
+		vgui::GetAnimationController()->RunAnimationCommand(this, "Alpha", 255, 0, 0.5f, vgui::AnimationController::INTERPOLATOR_LINEAR);
+	}
 }

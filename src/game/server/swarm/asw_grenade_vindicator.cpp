@@ -9,6 +9,9 @@
 #include "asw_marine_resource.h"
 #include "te_effect_dispatch.h"
 #include "particle_parse.h"
+#include "asw_player.h"
+#include "asw_achievements.h"
+#include "asw_boomer_blob.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -42,10 +45,14 @@ END_DATADESC()
 
 extern int	g_sModelIndexFireball;			// (in combatweapon.cpp) holds the index for the smoke cloud
 
-int CASW_Grenade_Vindicator::m_nTrailSprite = 0;
+CASW_Grenade_Vindicator::CASW_Grenade_Vindicator()
+{
+	g_aExplosiveProjectiles.AddToTail( this );
+}
 
 CASW_Grenade_Vindicator::~CASW_Grenade_Vindicator()
 {
+	g_aExplosiveProjectiles.FindAndRemove( this );
 }
 
 void CASW_Grenade_Vindicator::Spawn( void )
@@ -150,6 +157,8 @@ CASW_Grenade_Vindicator* CASW_Grenade_Vindicator::Vindicator_Grenade_Create( flo
 	return pGrenade;
 }
 
+extern ConVar asw_medal_explosive_kills;
+
 void CASW_Grenade_Vindicator::Detonate()
 {
 	m_takedamage	= DAMAGE_NO;
@@ -213,13 +222,18 @@ void CASW_Grenade_Vindicator::Detonate()
 	{
 		int iKilledByExplosion = pMarine->GetMarineResource()->m_iAliensKilled - iPreExplosionKills;
 		if (iKilledByExplosion > pMarine->GetMarineResource()->m_iSingleGrenadeKills)
+		{
 			pMarine->GetMarineResource()->m_iSingleGrenadeKills = iKilledByExplosion;
+			//if ( iKilledByExplosion > asw_medal_explosive_kills.GetInt() && pMarine->GetCommander() && pMarine->IsInhabited() )
+			//{
+			//	pMarine->GetCommander()->AwardAchievement( ACHIEVEMENT_ASW_GRENADE_MULTI_KILL );
+			//}
+		}
 		//if (m_bKicked)
 			//pMarine->GetMarineResource()->m_iKickedGrenadeKills += iKilledByExplosion;
 
 		// count as a shot fired
 		pMarine->GetMarineResource()->UsedWeapon(NULL, 1);
-		pMarine->OnWeaponFired( m_hCreatorWeapon.Get() );
 	}
 
 	while (m_iClusters > 0)
@@ -266,7 +280,6 @@ void CASW_Grenade_Vindicator::Precache()
 	PrecacheScriptSound("Grenade.ImpactHard");
 	PrecacheParticleSystem( "VindGrenade" );
 	PrecacheParticleSystem( "grenade_main_trail" );
-	m_nTrailSprite = PrecacheModel("sprites/twinkle01.vmt");
 }
 
 void CASW_Grenade_Vindicator::KillEffects()

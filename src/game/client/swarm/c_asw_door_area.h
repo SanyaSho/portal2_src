@@ -15,7 +15,7 @@ public:
 	C_ASW_Door* GetASWDoor();	
 
 	virtual bool GetUseAction(ASWUseAction &action, C_ASW_Marine *pUser);
-	virtual void CustomPaint(int ix, int iy, int alpha) { }
+	virtual void CustomPaint(int ix, int iy, int alpha, vgui::Panel *pUseIcon) { }
 	virtual bool ShouldPaintBoxAround() { return false; }
 
 	virtual Class_T	Classify( void ) { return (Class_T) CLASS_ASW_DOOR_AREA; }

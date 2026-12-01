@@ -13,8 +13,10 @@
 
 #include "Color.h"
 #include "asw_prop_physics.h"
+#include "asw_shareddefs.h"
 
 class CSoundPatch;
+class CASW_Marine;
 
 //---------------------------------------------------------
 //---------------------------------------------------------
@@ -27,7 +29,8 @@ class CASW_TeslaTrap : public CBaseCombatCharacter
 public:
 	DECLARE_SERVERCLASS();
 
-	CASW_TeslaTrap() { m_pWarnSound = NULL; m_bPlacedByPlayer = true; }
+	CASW_TeslaTrap();
+	virtual ~CASW_TeslaTrap();
 	void Precache();
 	void Spawn();
 	void OnRestore();
@@ -62,8 +65,13 @@ public:
 	static CASW_TeslaTrap* Tesla_Trap_Create( const Vector &position, const QAngle &angles, const Vector &velocity, const AngularImpulse &angVelocity, CBaseEntity *pOwner, CBaseEntity *pCreatorWeapon );	
 
 	EHANDLE m_hCreatorWeapon;
+	Class_T m_CreatorWeaponClass;
+	CHandle<CASW_Marine> m_hMarineDeployer;
 
 	DECLARE_DATADESC();
+
+	// Classification
+	virtual Class_T		Classify( void ) { return (Class_T) CLASS_ASW_TESLA_TRAP_PROJECTILE; }
 
 private:
 	//bool	m_bCharged;
@@ -86,6 +94,7 @@ private:
 
 	CNetworkVar(int, m_iTrapState);
 	CNetworkVar(int, m_iAmmo);
+	CNetworkVar(int, m_iMaxAmmo);
 
 	CNetworkVar(float, m_flRadius);
 	CNetworkVar(float, m_flDamage);
@@ -95,6 +104,6 @@ private:
 
 };
 
-
+extern CUtlVector<CASW_TeslaTrap*> g_aTeslaTraps;
 
 #endif // ASW_TESLATRAP_H

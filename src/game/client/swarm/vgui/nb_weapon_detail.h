@@ -24,7 +24,7 @@ public:
 	virtual void PerformLayout();
 	virtual void OnThink();
 
-	void SetWeaponDetails( int nEquipIndex, int nInventorySlot, int nDetailIndex );
+	void SetWeaponDetails( int nEquipIndex, int nInventorySlot, int nProfileIndex, int nDetailIndex );
 
 	void UpdateLabels( CASW_WeaponInfo *pWeaponData );
 	
@@ -34,9 +34,11 @@ public:
 	StatsBar	*m_pStatsBar;
 	// == MANAGED_MEMBER_POINTERS_END ==
 
+	bool m_bHidden;
 	int m_nEquipIndex;
 	int m_nInventorySlot;	
 	int m_nDetailIndex;
+	int m_nProfileIndex;
 };
 
 #endif // _INCLUDED_NB_WEAPON_DETAIL_H

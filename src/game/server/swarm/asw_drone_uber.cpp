@@ -35,7 +35,7 @@ void CASW_Drone_Uber::Spawn( void )
 {	
 	BaseClass::Spawn();
 
-	SetModel( SWARM_DRONE_UBER_MODEL );	
+	SetModel( SWARM_NEW_DRONE_MODEL );	
 	Precache();	
 
 	SetHullType(HULL_LARGE);
@@ -50,7 +50,7 @@ void CASW_Drone_Uber::Spawn( void )
 
 void CASW_Drone_Uber::Precache( void )
 {
-	PrecacheModel( SWARM_DRONE_UBER_MODEL );
+	PrecacheModel( SWARM_NEW_DRONE_MODEL );
 
 	BaseClass::Precache();
 }

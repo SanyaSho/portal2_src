@@ -84,7 +84,7 @@ void CASW_Mortar_Round::Spawn( void )
 	//EmitSound( "ASWGrenade.Alarm" );
 	SetFuseLength( asw_mortar_round_fuse.GetFloat() );	
 
-	EmitSound( "ASW_Mortar_Round.Spawned" );
+	EmitSound( "ASW_Ranger_Projectile.Spawned" );
 
 	if ( m_fDetonateTime <= gpGlobals->curtime + asw_mortar_round_radius_check_interval.GetFloat() )
 	{
@@ -103,9 +103,8 @@ void CASW_Mortar_Round::Precache( )
 	BaseClass::Precache();
 
 	PrecacheModel( ASW_MORTAR_ROUND_MODEL );
-	PrecacheScriptSound( "ASW_Mortar_Round.Spawned" );
+	PrecacheScriptSound( "ASW_Ranger_Projectile.Spawned" );
 	PrecacheScriptSound( "ASW_Freeze_Grenade.Explode" );
-	PrecacheParticleSystem( "ExplosionCore" );	// death
 	PrecacheParticleSystem( "mortar_grenade_main_trail" );
 	PrecacheParticleSystem( "mortar_explosion" );
 	PrecacheParticleSystem( "mortar_grenade_open" );

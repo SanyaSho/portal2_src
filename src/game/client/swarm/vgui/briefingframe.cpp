@@ -1,12 +1,7 @@
 #include "cbase.h"
 #include "BriefingFrame.h"
 #include "vgui\BriefingImagePanel.h"
-#include "vgui\BriefingPropertySheet.h"
-#include "vgui\MissionPanel.h"
-#include "vgui\RosterPanel.h"
-#include "vgui\BriefingStartButton.h"
-#include "vgui\BriefingOptionsPanel.h"
-#include "vgui\LoadoutPanel.h"
+#include "vgui\nb_mission_panel.h"
 #include "c_asw_player.h"
 #include "controller_focus.h"
 #include <vgui_controls/Button.h>
@@ -21,24 +16,12 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
-#ifdef _GAMECONSOLE
-ConVar asw_new_briefing( "asw_new_briefing", "0", FCVAR_NONE, "Set to enable new briefing UI" );
-#else
-ConVar asw_new_briefing( "asw_new_briefing", "1", FCVAR_NONE, "Set to enable new briefing UI" );
-#endif
 
 BriefingFrame::BriefingFrame(Panel *parent, const char *panelName, bool showTaskbarIcon) :
 	vgui::Frame(parent, panelName, showTaskbarIcon)
 {
 	vgui::HScheme scheme;
-	if ( !asw_new_briefing.GetBool() )
-	{
-		scheme = vgui::scheme()->LoadSchemeFromFile("resource/SwarmScheme.res", "SwarmScheme");
-	}
-	else
-	{
-		scheme = vgui::scheme()->LoadSchemeFromFile("resource/SwarmSchemeNew.res", "SwarmSchemeNew");
-	}
+	scheme = vgui::scheme()->LoadSchemeFromFile("resource/SwarmSchemeNew.res", "SwarmSchemeNew");
 	SetScheme( scheme );
 	
 	SetSize( ScreenWidth() + 1, ScreenHeight() + 1 );
@@ -58,53 +41,7 @@ BriefingFrame::BriefingFrame(Panel *parent, const char *panelName, bool showTask
 	m_pBackdrop = new BriefingImagePanel( this, "BriefingBackdrop" );
 	m_pBackdrop->SetVisible( true );	
 
-	if ( asw_new_briefing.GetBool() )
-	{
-		m_pMainPanel = new CNB_Main_Panel( this, "MainPanel" );
-		// make sure old elements are NULL
-		m_pBriefingPropertySheet = NULL;
-		m_pMissionPanel = NULL;
-		m_pRosterPanel = NULL;
-		m_pLoadoutPanel = NULL;
-		m_pBriefingPropertySheet = NULL;
-		m_pStartButton = NULL;
-	}
-	else
-	{
-		// our tabbed sheet
-		m_pBriefingPropertySheet = new BriefingPropertySheet( m_pBackdrop, "BriefingSheet");
-		m_pBriefingPropertySheet->SetPos(0,0);
-		m_pBriefingPropertySheet->SetSize(ScreenWidth(), ScreenHeight());
-		m_pBriefingPropertySheet->SetVisible(true);
-			
-		// create our mission panel
-		m_pMissionPanel = new MissionPanel(m_pBriefingPropertySheet, "MissionPanel");
-
-		// create roster panel
-		m_pRosterPanel = new RosterPanel(m_pBriefingPropertySheet, "RosterPanel");
-		m_pRosterPanel->SetASWPlayer(C_ASW_Player::GetLocalASWPlayer());
-		
-		// equip panel
-		m_pLoadoutPanel = new LoadoutPanel(m_pBriefingPropertySheet, "LoadoutPanel");
-
-		m_pOptionsPanel = new BriefingOptionsPanel(m_pBriefingPropertySheet, "OptionsPanel");
-
-		m_pBriefingPropertySheet->SetTabWidth(ScreenWidth()/6.0f);
-		m_pBriefingPropertySheet->AddPageCustomButton(m_pMissionPanel, "MISSION", scheme);
-		m_pBriefingPropertySheet->AddPageCustomButton(m_pRosterPanel, "ROSTER", scheme);
-		m_pBriefingPropertySheet->AddPageCustomButton(m_pLoadoutPanel, "EQUIP", scheme);
-		//m_pBriefingPropertySheet->AddPageCustomButton(collection, "MEDALS", scheme);
-		m_pBriefingPropertySheet->AddPageCustomButton(m_pOptionsPanel, "OPTIONS", scheme);	
-		m_pBriefingPropertySheet->SetActivePage(m_pMissionPanel);
-
-		if (GetControllerFocus())
-			GetControllerFocus()->SetFocusPanel(m_pBriefingPropertySheet->GetTab(0), false);
-
-		//start ready button
-		m_pStartButton = new BriefingStartButton( m_pBackdrop, "BriefingStartButton", "#asw_button_start");
-
-		m_pBriefingPropertySheet->EnableTabSounds();
-	}
+	m_pMainPanel = new CNB_Main_Panel( this, "MainPanel" );
 
 	RequestFocus();
 	SetVisible(true);
@@ -119,6 +56,7 @@ BriefingFrame::BriefingFrame(Panel *parent, const char *panelName, bool showTask
 	if (pChat)
 	{
 		pChat->InsertBlankPage();
+		pChat->ShowChatPanel();	// chat up all the time during briefing
 	}
 
 	if (GetClientModeASW() && GetClientModeASW()->m_bSpectator)
@@ -149,24 +87,6 @@ void BriefingFrame::PerformLayout()
 {
 	SetSize( ScreenWidth() + 1, ScreenHeight() + 1 );
 	SetPos(0,0);
-
-	if ( m_pBriefingPropertySheet )
-	{
-		m_pBriefingPropertySheet->SetPos(0,0);
-		m_pBriefingPropertySheet->SetSize(ScreenWidth(), ScreenHeight());
-
-		m_pBriefingPropertySheet->SetTabWidth(ScreenWidth()/6.0f);
-		m_pBriefingPropertySheet->InvalidateLayout(true);
-		m_pBackdrop->InvalidateLayout(true);
-		m_pMissionPanel->InvalidateLayout(true);
-		m_pLoadoutPanel->InvalidateLayout(true);
-		m_pRosterPanel->InvalidateLayout(true);
-		m_pOptionsPanel->InvalidateLayout(true);
-
-		m_pStartButton->MoveToFront();
-		m_pStartButton->SetPos(ScreenWidth()*0.84, 0.01f*ScreenHeight());
-		m_pStartButton->SetSize(ScreenWidth()*0.12, ScreenHeight()*0.04);
-	}
 }
 
 BriefingPreLaunchPanel::BriefingPreLaunchPanel(Panel *parent, const char *panelName) : vgui::Panel(parent, panelName)

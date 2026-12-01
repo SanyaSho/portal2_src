@@ -41,8 +41,9 @@ BEGIN_DATADESC( CASW_Flamer_Projectile )
 	// Fields
 	DEFINE_FIELD( m_pMainGlow, FIELD_EHANDLE ),
 	DEFINE_FIELD( m_pGlowTrail, FIELD_EHANDLE ),
-	DEFINE_FIELD( m_inSolid, FIELD_BOOLEAN ),
 	DEFINE_FIELD( m_flDamage, FIELD_FLOAT ),
+	DEFINE_FIELD( m_bHurtIgnited, FIELD_BOOLEAN ),
+	DEFINE_FIELD( m_inSolid, FIELD_BOOLEAN ),
 	DEFINE_FIELD( m_fDieTime, FIELD_FLOAT ),
 	DEFINE_FIELD( m_vecOldPos, FIELD_VECTOR ),
 END_DATADESC()
@@ -70,7 +71,7 @@ void CASW_Flamer_Projectile::Spawn( void )
 	SetSize( -Vector(1,1,1), Vector(1,1,1) );
 	SetSolid( SOLID_BBOX );
 	SetGravity( 0.05f );
-	SetCollisionGroup( ASW_COLLISION_GROUP_IGNORE_NPCS );	// ASW_COLLISION_GROUP_SHOTGUN_PELLET
+	SetCollisionGroup( ASW_COLLISION_GROUP_FLAMER_PELLETS );	// ASW_COLLISION_GROUP_SHOTGUN_PELLET
 
 	SetTouch( &CASW_Flamer_Projectile::ProjectileTouch );
 
@@ -162,118 +163,118 @@ void CASW_Flamer_Projectile::FlameHit( CBaseEntity *pOther, const Vector &vecHit
 	if (!pOther)
 		return;
 
+	bool bHurt = true;
+
 	if ( pOther->m_takedamage != DAMAGE_NO)
-	//if (!pOther->IsWorld())
 	{
-		if (pOther == m_pLastHitEnt)
+		if ( pOther == m_pLastHitEnt )
 			return;
 
-		if (bOnlyHurtUnignited)
+		if ( bOnlyHurtUnignited)
 		{
 			CBaseAnimating* pAnim = dynamic_cast<CBaseAnimating*>(pOther);
-			if (pAnim && pAnim->IsOnFire())
-				return;
+			if ( pAnim && pAnim->IsOnFire() )
+			{
+				bHurt = false;
+			}
 		}
-		trace_t	tr2;
-		Vector	vecNormalizedVel = GetAbsVelocity();
 
-		ClearMultiDamage();
-		VectorNormalize( vecNormalizedVel );
-
-		if( GetOwnerEntity() && GetOwnerEntity()->IsPlayer() && pOther->IsNPC() )
+		if ( bHurt )
 		{
-			CTakeDamageInfo	dmgInfo( this, m_pGetsCreditedForDamage, m_flDamage, DMG_BURN );
-			dmgInfo.AdjustPlayerDamageInflictedForSkillLevel();
-			CalculateMeleeDamageForce( &dmgInfo, vecNormalizedVel, vecHitPos, asw_flamer_force.GetFloat() );
-			dmgInfo.SetDamagePosition( vecHitPos );
-			dmgInfo.SetWeapon( m_hCreatorWeapon.Get() );
-			//pOther->DispatchTraceAttack( dmgInfo, vecNormalizedVel, &tr );
-			pOther->TakeDamage(dmgInfo);
+			Vector	vecNormalizedVel = GetAbsVelocity();
+
+			ClearMultiDamage();
+			VectorNormalize( vecNormalizedVel );
+
+			if( GetOwnerEntity() && GetOwnerEntity()->IsPlayer() && pOther->IsNPC() )
+			{
+				CTakeDamageInfo	dmgInfo( this, m_pGetsCreditedForDamage, m_flDamage, DMG_BURN );
+				dmgInfo.AdjustPlayerDamageInflictedForSkillLevel();
+				CalculateMeleeDamageForce( &dmgInfo, vecNormalizedVel, vecHitPos, asw_flamer_force.GetFloat() );
+				dmgInfo.SetDamagePosition( vecHitPos );
+				dmgInfo.SetWeapon( m_hCreatorWeapon.Get() );
+
+				pOther->TakeDamage(dmgInfo);
+			}
+			else
+			{
+				CTakeDamageInfo	dmgInfo( this, m_pGetsCreditedForDamage, m_flDamage, DMG_BURN );
+				CalculateMeleeDamageForce( &dmgInfo, vecNormalizedVel, vecHitPos, asw_flamer_force.GetFloat() );
+				dmgInfo.SetDamagePosition( vecHitPos );
+				dmgInfo.SetWeapon( m_hCreatorWeapon.Get() );
+
+				pOther->TakeDamage(dmgInfo);
+			}
+
+			ApplyMultiDamage();
+
+			// keep going through normal entities?
+			m_pLastHitEnt = pOther;
 		}
-		else
-		{
-			CTakeDamageInfo	dmgInfo( this, m_pGetsCreditedForDamage, m_flDamage, DMG_BURN );
-			CalculateMeleeDamageForce( &dmgInfo, vecNormalizedVel, vecHitPos, asw_flamer_force.GetFloat() );
-			dmgInfo.SetDamagePosition( vecHitPos );
-			dmgInfo.SetWeapon( m_hCreatorWeapon.Get() );
 
-			//NDebugOverlay::Line(GetAbsOrigin(), vecHitPos, 255, 255, 0, false, 10.0f );			
+		if ( pOther->Classify() == CLASS_ASW_SHIELDBUG )	// We also want to bounce off shield bugs
+		{
+			Vector vel = GetAbsVelocity();
+			Vector dir = vel;
+			VectorNormalize( dir );
+
+			// reflect velocity around normal
+			vel = -2.0f * dir + vel;
+			vel *= 0.4f;
+
+			// absorb 80% in impact
+			SetAbsVelocity( vel );
+		}
+
+		return;
+	}
+
+	if ( pOther->GetCollisionGroup() == ASW_COLLISION_GROUP_PASSABLE )
+		return;
+
+	trace_t	tr;
+	tr = BaseClass::GetTouchTrace();
+
+	// See if we struck the world
+	if ( pOther->GetMoveType() == MOVETYPE_NONE && !( tr.surface.flags & SURF_SKY ) )
+	{
+		Vector vel = GetAbsVelocity();
+		if ( tr.startsolid )
+		{
+			if ( !m_inSolid )
+			{
+				// UNDONE: Do a better contact solution that uses relative velocity?
+				vel *= -1.0f; // bounce backwards
+				SetAbsVelocity(vel);
+			}
+			m_inSolid = true;
+			return;
+		}
+		m_inSolid = false;
+		if ( tr.DidHit() )
+		{
+			Vector dir = vel;
+			VectorNormalize(dir);
+
+			// reflect velocity around normal
+			vel = -2.0f * tr.plane.normal * DotProduct(vel,tr.plane.normal) + vel;
+			vel *= 0.4f;
 			
-
-			// Calculate an impulse large enough to push a 75kg man 4 in/sec per point of damage
-			//float flForceScale = dmgInfo.GetBaseDamage() * ImpulseScale( 75, 4 );
-			//Vector vecForce = vecNormalizedVel;
-			//VectorNormalize( vecForce );
-			//vecForce *= flForceScale;
-			//vecForce *= phys_pushscale.GetFloat();
-			//vecForce *= asw_flamer_force.GetFloat();
-			//vecForce.z = fabs(vecForce.z);
-			//dmgInfo.SetDamageForce( vecForce );
-			//Msg("%d %f hurting %s\n", entindex(), gpGlobals->curtime, pOther->GetClassname());			
-			//pOther->DispatchTraceAttack( dmgInfo, vecNormalizedVel, &tr );
-			pOther->TakeDamage(dmgInfo);
-			//CASW_Alien *pAlien = dynamic_cast<CASW_Alien*>(pOther);
-			//if (pAlien)
-			//{
-				//pAlien->Knockback(vecForce);
-			//}
+			// absorb 80% in impact
+			//vel *= GRENADE_COEFFICIENT_OF_RESTITUTION;
+			SetAbsVelocity( vel );
 		}
-
-		ApplyMultiDamage();
-
-		// keep going through normal entities?
-		m_pLastHitEnt = pOther;
 		return;
 	}
 	else
 	{
-		if (pOther->GetCollisionGroup() == ASW_COLLISION_GROUP_PASSABLE)
-			return;
-
-		trace_t	tr;
-		tr = BaseClass::GetTouchTrace();
-
-		// See if we struck the world
-		if ( pOther->GetMoveType() == MOVETYPE_NONE && !( tr.surface.flags & SURF_SKY ) )
+		// Put a mark unless we've hit the sky
+		if ( ( tr.surface.flags & SURF_SKY ) == false )
 		{
-			Vector vel = GetAbsVelocity();
-			if ( tr.startsolid )
-			{
-				if ( !m_inSolid )
-				{
-					// UNDONE: Do a better contact solution that uses relative velocity?
-					vel *= -1.0f; // bounce backwards
-					SetAbsVelocity(vel);
-				}
-				m_inSolid = true;
-				return;
-			}
-			m_inSolid = false;
-			if ( tr.DidHit() )
-			{
-				Vector dir = vel;
-				VectorNormalize(dir);
-
-				// reflect velocity around normal
-				vel = -2.0f * tr.plane.normal * DotProduct(vel,tr.plane.normal) + vel;
-				vel *= 0.4f;
-				
-				// absorb 80% in impact
-				//vel *= GRENADE_COEFFICIENT_OF_RESTITUTION;
-				SetAbsVelocity( vel );
-			}
-			return;
+			UTIL_ImpactTrace( &tr, DMG_BURN );
 		}
-		else
-		{
-			// Put a mark unless we've hit the sky
-			if ( ( tr.surface.flags & SURF_SKY ) == false )
-			{
-				UTIL_ImpactTrace( &tr, DMG_BURN );
-			}
-			KillEffects();
-			UTIL_Remove( this );
-		}
+		KillEffects();
+		UTIL_Remove( this );
 	}
 }
 
@@ -368,7 +369,7 @@ void CASW_Flamer_Projectile::CollideThink()
 		enginetrace->TraceRay( ray, MASK_SOLID, &filter, &tr );
 		if ( tr.m_pEnt )
 		{						
-			FlameHit(tr.m_pEnt, tr.endpos, true);
+			FlameHit(tr.m_pEnt, tr.endpos, !m_bHurtIgnited);
 			//NDebugOverlay::Cross3D(tr.endpos, 10, 255, 0, 0, true, 10.0f);
 			if (asw_flamer_debug.GetBool())
 			{

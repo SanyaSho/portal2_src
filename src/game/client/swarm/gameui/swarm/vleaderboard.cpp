@@ -36,16 +36,16 @@ using namespace BaseModUI;
 
 static bool IsUserLIVEEnabled( int nUserID )
 {
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	return ( eXUserSigninState_SignedInToLive == XUserGetSigninState( nUserID ) );
-#endif // _GAMECONSOLE
+#endif // _X360
 
 	return false;
 }
 
 static bool AnyUserConnectedToLIVE()
 {
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	for ( uint idx = 0; idx < XBX_GetNumGameUsers(); ++ idx )
 	{
 		if ( IsUserLIVEEnabled( XBX_GetUserId( idx ) ) )
@@ -85,7 +85,7 @@ LeaderboardListItem::LeaderboardListItem( vgui::Panel *parent, const char *panel
 	SetPaintBackgroundEnabled( true );
 
 	m_bSelected = false;
-#if !defined( _GAMECONSOLE )
+#if !defined( _X360 )
 	m_bHasMouseover = false;
 #endif
 
@@ -162,7 +162,7 @@ void LeaderboardListItem::PerformLayout()
 {
 	SetRankLabelText();
 
-#if !defined( _GAMECONSOLE )
+#if !defined( _X360 )
 
 	DropDownMenu *pDrpPlayer = dynamic_cast< DropDownMenu * > ( FindChildByName( "DrpPlayerName" ) );
 	if ( pDrpPlayer )
@@ -197,7 +197,7 @@ void LeaderboardListItem::PerformLayout()
 
 #endif
 
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 
 	Label *pGamerTag = dynamic_cast< Label * >( FindChildByName( "LblGamerTag" ) );
 	if ( pGamerTag )
@@ -234,7 +234,7 @@ void LeaderboardListItem::PerformLayout()
 	}
 #endif
 
-#if !defined( _GAMECONSOLE )
+#if !defined( _X360 )
 	vgui::ImagePanel *pGamerPic = dynamic_cast< vgui::ImagePanel* >( FindChildByName( "PnlGamerPic" ) );																						   
 	if ( pGamerPic )
 	{
@@ -299,7 +299,7 @@ void LeaderboardListItem::PerformLayout()
 //=============================================================================
 void LeaderboardListItem::OnCommand( const char *command )
 {
-#ifndef _GAMECONSOLE
+#ifndef _X360
 	if ( !Q_strcmp( command, "PlayerDropDown" ) )
 	{
 		// send a message to Leaderboard with the steamID of the player to show
@@ -373,7 +373,7 @@ int LeaderboardListItem::GetRank( void )
 //=============================================================================
 const char *LeaderboardListItem::GetPlayerName( void )
 {
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 	return m_data.m_szGamerTag;
 #else
 	return m_data.m_szName;
@@ -447,7 +447,7 @@ void LeaderboardListItem::OnKeyCodePressed( KeyCode code )
 	BaseClass::OnKeyCodePressed( code );
 }
 
-#ifdef _GAMECONSOLE
+#ifdef _X360
 //=============================================================================
 void LeaderboardListItem::NavigateFrom()
 {
@@ -467,7 +467,7 @@ void LeaderboardListItem::NavigateTo()
 }
 #endif
 
-#if !defined( _GAMECONSOLE )
+#if !defined( _X360 )
 
 //=============================================================================
 void LeaderboardListItem::NavigateTo( void )
@@ -499,7 +499,7 @@ void LeaderboardListItem::OnCursorEntered()
 	BaseClass::OnCursorEntered();
 }
 
-#endif	// !_GAMECONSOLE 
+#endif	// !_X360 
 
 
 //=============================================================================
@@ -540,7 +540,7 @@ Leaderboard::Leaderboard( Panel *parent ):
 
 	SetDeleteSelfOnClose( true );
 
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 	m_hOverlapped = NULL;
 	memset( &m_xOverlapped, 0, sizeof( m_xOverlapped ) );
 
@@ -558,7 +558,7 @@ Leaderboard::Leaderboard( Panel *parent ):
 
 	m_bIgnoreSelectionChanges = false;
 
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 	m_hOverlapped = NULL;
 	memset( &m_xOverlapped, 0, sizeof( m_xOverlapped ) );
 #else
@@ -580,7 +580,7 @@ Leaderboard::~Leaderboard()
 		m_ListItemPool.Pop();
 	}
 
-#if !defined( _GAMECONSOLE )
+#if !defined( _X360 )
 	GameUI().AllowEngineHideGameUI();
 #endif
 
@@ -635,7 +635,7 @@ void Leaderboard::Activate()
 
 	AddFrameListener( this );
 
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 	UpdateFooter();
 
 	if ( CBaseModFooterPanel *footer = BaseModUI::CBaseModPanel::GetSingleton().GetFooterPanel() )
@@ -705,7 +705,7 @@ void Leaderboard::Activate()
 		return;
 	}
 
-#ifndef _GAMECONSOLE
+#ifndef _X360
 	m_bIsSearching = false;
 
 	m_iCurrentSpinnerValue = 0;
@@ -738,7 +738,7 @@ int Leaderboard::GetCurrentChapterContext( void )
 	KeyValues *pMissionInfo = NULL;
 	if ( KeyValues *pMapInfo = g_pMatchExtSwarm->GetMapInfo( m_pDataSettings, &pMissionInfo ) )
 	{
-		if ( IsGameConsole() )
+		if ( IsX360() )
 		{
 			return pMapInfo->GetInt( "x360ctx" );
 		}
@@ -799,7 +799,7 @@ void Leaderboard::OnMissionChapterChanged()
 		return;
 	s_bNoReentry = true;
 
-#if !defined( _GAMECONSOLE )
+#if !defined( _X360 )
 	ClosePlayerFlyout();
 #endif
 
@@ -852,7 +852,7 @@ void Leaderboard::OnMissionChapterChanged()
 		pGoldTime->SetText( GetTimeString( HOLDOUT_MEDAL_TIME_GOLD ) );
 	}
 
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 	// initialize the spec
 	ZeroMemory( &m_spec, sizeof(m_spec) );
 
@@ -869,59 +869,14 @@ void Leaderboard::OnMissionChapterChanged()
 
 void Leaderboard::InitializeDropDownControls()
 {
-	KeyValues *pInfoMission = NULL;
-	KeyValues *pInfoMap = g_pMatchExtSwarm->GetMapInfo( m_pDataSettings, &pInfoMission );
 
-	// set the dropdowns
-	DropDownMenu *pMissionDropDown = dynamic_cast< DropDownMenu* >( FindChildByName( "DrpMission" ) );
-	DropDownMenu *pChapterDropDown = dynamic_cast< DropDownMenu* >( FindChildByName( "DrpChapter" ) );
-	if( pMissionDropDown && pChapterDropDown ) //missions change what the available campaigns are, we should listen on that flyout as well
-	{
-		FlyoutMenu *flyout = pMissionDropDown->GetCurrentFlyout();
-		if( flyout )
-		{
-			flyout->CloseMenu( NULL );
-		}
-
-		//
-		// Update the flyout to display chapter map names
-		//
-		KeyValues *pFlyoutChapterDescription = KeyValues::FromString(
-			"settings",
-			" game { "
-				" mode = "
-				" campaign = "
-				" chapter #int#0 "
-			" } "
-			);
-		KeyValues::AutoDelete autodelete_pFlyoutChapterDescription( pFlyoutChapterDescription );
-		pFlyoutChapterDescription->SetString( "game/mode", m_pDataSettings->GetString( "game/mode", "survival" ) );
-		pFlyoutChapterDescription->SetString( "game/campaign", pInfoMission->GetString( "name" ) );
-
-		flyout = UpdateChapterFlyout( pFlyoutChapterDescription, this, pChapterDropDown );
-
-		if ( pInfoMap )
-		{
-			pMissionDropDown->SetCurrentSelection( pInfoMission->GetString( "displayname" ) );
-
-			// Set this after setting the mission dropdown, as that will default the chapter to the first in the campaign
-			pChapterDropDown->SetCurrentSelection( CFmtStr( "#L4D360UI_Chapter_%d", pInfoMap->GetInt( "chapter" ) ) );
-		}
-
-		if ( m_ActiveControl )
-		{
-			m_ActiveControl->NavigateFrom( );
-		}
-		pMissionDropDown->NavigateTo();
-		m_ActiveControl = pMissionDropDown;
-	}
 }
 
 
 //=============================================================================
 int Leaderboard::GetCurrentLeaderboardView( void )
 {
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 	KeyValues *pInfoMission = NULL;
 	KeyValues *pInfoMap = g_pMatchExtSwarm->GetMapInfo( m_pDataSettings, &pInfoMission );
 	if ( !pInfoMap )
@@ -994,7 +949,7 @@ void Leaderboard::OnItemSelected( const char *pszIgnored )
 }
 
 //=============================================================================
-#if !defined( _GAMECONSOLE )
+#if !defined( _X360 )
 void Leaderboard::OnPlayerDropDown( KeyValues *pKeyValues )
 {
 	uint64 playerID = pKeyValues->GetUint64( "playerID", 0 );
@@ -1044,7 +999,7 @@ bool Leaderboard::StartSearching( bool bCenterOnLocalPlayer )
 	m_iMinPageLoaded = -1;
 	m_iMaxPageLoaded = -1;
 
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 
 	if ( m_Mode == LEADERBOARD_FRIENDS )
 	{
@@ -1130,7 +1085,7 @@ void Leaderboard::SendNextRequestInQueue( void )
 
 	Assert( !IsAQueryPending() );
 
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	Assert( !m_hOverlapped );
 	Assert( !m_bufAsyncReadResults.Size() );
 
@@ -1168,13 +1123,13 @@ void Leaderboard::SendNextRequestInQueue( void )
 		bSuccess = SendQuery_StatsGlobalPage();
 		break;
 
-#if !defined( _GAMECONSOLE )
+#if !defined( _X360 )
 
 	case QUERY_FIND_LEADERBOARD:
 		bSuccess = SendQuery_FindLeaderboard();
 		break;
 
-#endif // !_GAMECONSOLE
+#endif // !_X360
 
 	default:
 		Assert( 0 );
@@ -1198,7 +1153,7 @@ void Leaderboard::OnThink()
 
 	if ( IsAQueryPending() )
 	{
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 		if ( XHasOverlappedIoCompleted( &m_xOverlapped ) )
 		{
 			AsyncLoadCompleted();
@@ -1210,7 +1165,7 @@ void Leaderboard::OnThink()
 		SendNextRequestInQueue();
 	}	
 
-#ifdef _GAMECONSOLE
+#ifdef _X360
 
 	if ( !AnyUserConnectedToLIVE() && !IsAQueryPending() && m_pPanelList && m_pPanelList->GetPanelItemCount() )
 	{
@@ -1277,7 +1232,7 @@ void Leaderboard::OnThink()
 
 }
 
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 
 //=============================================================================
 void Leaderboard::AsyncLoadCompleted( void )
@@ -1323,11 +1278,11 @@ void Leaderboard::AsyncLoadCompleted( void )
 	SendNextRequestInQueue();
 }
 
-#endif // _GAMECONSOLE
+#endif // _X360
 
 void Leaderboard::ClearAsyncData( void )
 {
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	// release the async handle
 	if ( !XHasOverlappedIoCompleted( &m_xOverlapped ) )
 	{
@@ -1353,7 +1308,7 @@ void Leaderboard::ClearAsyncData( void )
 //=============================================================================
 bool Leaderboard::SendQuery_EnumFriends()
 {
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 	DevMsg( 1, "SendQuery_EnumFriends\n" );
 
 	int iController = m_pendingRequest.iData;
@@ -1374,7 +1329,7 @@ bool Leaderboard::SendQuery_EnumFriends()
 		return false;
 	}
 
-#endif // _GAMECONSOLE
+#endif // _X360
 
 	return true;
 }
@@ -1385,7 +1340,7 @@ bool Leaderboard::SendQuery_StatsFriends( void )
 {
 	//DevMsg( 1, "SendQuery_StatsFriends\n" );
 
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 	Assert( m_hOverlapped == NULL );
 
 	DWORD dwBufferSize = 0;
@@ -1427,12 +1382,12 @@ bool Leaderboard::SendQuery_StatsFriends( void )
 
 	return false;
 
-#endif // _GAMECONSOLE
+#endif // _X360
 }
 
 ConVar leaderboard_duplicate_entries( "leaderboard_duplicate_entries", "1", FCVAR_CHEAT );
 
-#if !defined( _GAMECONSOLE )
+#if !defined( _X360 )
 
 // If in future we want to read the stats off this entry, see LeaderboardExtraStats_t layout in client.dll
 
@@ -1485,7 +1440,7 @@ void Leaderboard::OnLeaderboardDownloadedEntries( LeaderboardScoresDownloaded_t 
 //=============================================================================
 bool Leaderboard::SendQuery_PlayerRank()
 {
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 	DevMsg( 1, "SendQuery_PlayerRank\n" );
 
 	XUID xuid = 0ull;
@@ -1505,7 +1460,7 @@ bool Leaderboard::SendQuery_PlayerRank()
 		return false;
 	}
 
-#endif // _GAMECONSOLE
+#endif // _X360
 
 	return true;
 }
@@ -1513,7 +1468,7 @@ bool Leaderboard::SendQuery_PlayerRank()
 //=============================================================================
 bool Leaderboard::SendQuery_RankOneStats()
 {
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 	DevMsg( 1, "SendQuery_RankOneStats\n" );
 
 	DWORD dwBufferSize = 0;
@@ -1530,7 +1485,7 @@ bool Leaderboard::SendQuery_RankOneStats()
 		return false;
 	}
 
-#endif // _GAMECONSOLE
+#endif // _X360
 
 	return true;
 }
@@ -1538,7 +1493,7 @@ bool Leaderboard::SendQuery_RankOneStats()
 //=============================================================================
 bool Leaderboard::SendQuery_StatsGlobalPage()
 {
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 
 	DevMsg( 1, "SendQuery_StatsGlobalPage\n" );
 
@@ -1561,7 +1516,7 @@ bool Leaderboard::SendQuery_StatsGlobalPage()
 		return false;
 	}
 
-#endif // _GAMECONSOLE
+#endif // _X360
 
 	return true;
 }
@@ -1570,7 +1525,7 @@ bool Leaderboard::SendQuery_StatsGlobalPage()
 //=============================================================================
 bool Leaderboard::HandleQuery_EnumFriends( void )
 {
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 	DevMsg( 1, "HandleQuery_EnumFriends\n" );
 
 	// read the list of XUIDS!
@@ -1617,12 +1572,12 @@ bool Leaderboard::HandleQuery_EnumFriends( void )
 		SendNextRequestInQueue();
 	}
 
-#endif // _GAMECONSOLE
+#endif // _X360
 
 	return true;
 }
 
-#if !defined( _GAMECONSOLE )
+#if !defined( _X360 )
 
 //=============================================================================
 SteamLeaderboard_t Leaderboard::GetLeaderboardHandle( int iMapContext )
@@ -1735,12 +1690,12 @@ void Leaderboard::OnFindLeaderboard( LeaderboardFindResult_t *pFindLeaderboardRe
 	SendNextRequestInQueue();
 }
 
-#endif // !_GAMECONSOLE
+#endif // !_X360
 
 //=============================================================================
 bool Leaderboard::HandleQuery_StatsFriends( void )
 {
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 	DevMsg( 1, "HandleQuery_StatsFriends\n" );
 
 	int iController = m_pendingRequest.iData;	// the controller index from the previous query
@@ -1765,7 +1720,7 @@ bool Leaderboard::HandleQuery_StatsFriends( void )
 	
 	SendNextRequestInQueue();	
 
-#endif // _GAMECONSOLE
+#endif // _X360
 
 	return true;
 }
@@ -1773,7 +1728,7 @@ bool Leaderboard::HandleQuery_StatsFriends( void )
 //=============================================================================
 bool Leaderboard::HandleQuery_PlayerRank( void )
 {
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 	DevMsg( 1, "HandleQuery_PlayerRank\n" );
 
 	XUSER_STATS_READ_RESULTS *pResults = ( XUSER_STATS_READ_RESULTS * )m_bufAsyncReadResults.Base();
@@ -1834,7 +1789,7 @@ bool Leaderboard::HandleQuery_PlayerRank( void )
 
 	ClearAsyncData();
 
-#endif // _GAMECONSOLE
+#endif // _X360
 
 	return true;
 }
@@ -1842,7 +1797,7 @@ bool Leaderboard::HandleQuery_PlayerRank( void )
 //=============================================================================
 bool Leaderboard::HandleQuery_RankOneStats( void )
 {
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 	DevMsg( 1, "HandleQuery_RankOneStats\n" );
 
 	XUSER_STATS_READ_RESULTS *pResults = ( XUSER_STATS_READ_RESULTS * )m_bufAsyncReadResults.Base();
@@ -1862,7 +1817,7 @@ bool Leaderboard::HandleQuery_RankOneStats( void )
 
 	ClearAsyncData();
 
-#endif // _GAMECONSOLE
+#endif // _X360
 
 	return true;
 }
@@ -1870,7 +1825,7 @@ bool Leaderboard::HandleQuery_RankOneStats( void )
 //=============================================================================
 bool Leaderboard::HandleQuery_StatsGlobalPage( void )
 {
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 
 	// Loaded a new page
 	// See if we need to throw out any data to fit this page
@@ -1974,7 +1929,7 @@ bool Leaderboard::HandleQuery_StatsGlobalPage( void )
 
 	ClearAsyncData();
 
-#endif // _GAMECONSOLE
+#endif // _X360
 
 	return true;
 }
@@ -1988,7 +1943,7 @@ void Leaderboard::CancelCurrentSearch( void )
 	m_AsyncQueryQueue.RemoveAll();
 }
 
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 void Leaderboard::AddLeaderboardEntries( XUSER_STATS_READ_RESULTS *pResults )
 {
 	int iRows = pResults->pViews->dwNumRows;
@@ -2115,9 +2070,9 @@ void Leaderboard::AddLeaderboardEntry( XUSER_STATS_ROW *pRow )
 
 	pListItem->SetData( data );
 }
-#endif	// _GAMECONSOLE
+#endif	// _X360
 
-#if !defined( _GAMECONSOLE )
+#if !defined( _X360 )
 
 void Leaderboard::AddLeaderboardEntry( LeaderboardEntry_t *pEntry )
 {
@@ -2184,12 +2139,12 @@ void Leaderboard::AddLeaderboardEntry( LeaderboardEntry_t *pEntry )
 	pListItem->SetData( data );
 }
 
-#endif // !_GAMECONSOLE 
+#endif // !_X360 
 
 //=============================================================================
 void Leaderboard::OnKeyCodePressed( KeyCode code )
 {
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 
 	int iUserSlot = GetJoystickForCode( code );
 	CBaseModPanel::GetSingleton().SetLastActiveUserId( iUserSlot );
@@ -2266,7 +2221,7 @@ void Leaderboard::OnCommand( const char *command )
 		CBaseModPanel::GetSingleton().OpenWindow( WT_GAMESETTINGS, NULL, true, pNewDataSettings );
 		return;
 	}
-#if !defined( _GAMECONSOLE )
+#if !defined( _X360 )
 	else if ( !Q_strcmp( command, "Exit" ) )
 	{
 		NavigateBack();
@@ -2333,7 +2288,7 @@ void Leaderboard::OnCommand( const char *command )
 	}
 }
 
-#if !defined( _GAMECONSOLE )
+#if !defined( _X360 )
 
 //=============================================================================
 void Leaderboard::OpenPlayerFlyout( BaseModHybridButton *button, uint64 playerId, int x, int y )
@@ -2388,12 +2343,12 @@ void Leaderboard::ClosePlayerFlyout( void )
 
 }
 
-#endif // !_GAMECONSOLE
+#endif // !_X360
 
 //=============================================================================
 void Leaderboard::CmdViewGamercard( void )
 {
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	// Warn a player who tries to access a gamer card without multiplayer privileges that they may not do so
 	// shouldn't be able to get into this screen without being connected to live anyway
 	if ( AnyUserConnectedToLIVE() == false )
@@ -2425,13 +2380,13 @@ void Leaderboard::CmdViewGamercard( void )
 		CBaseModPanel::GetSingleton().PlayUISound( UISOUND_ACCEPT );
 		XShowGamerCardUI( iController, data->m_xuid );
 	}
-#endif // _GAMECONSOLE
+#endif // _X360
 }
 
 //=============================================================================
 void Leaderboard::CmdToggleLeaderboardType()
 {
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 	m_Mode = ( m_Mode == LEADERBOARD_FRIENDS ) ? LEADERBOARD_GLOBAL : LEADERBOARD_FRIENDS;
 
 	CBaseModFooterPanel *footer = BaseModUI::CBaseModPanel::GetSingleton().GetFooterPanel();
@@ -2500,7 +2455,7 @@ void Leaderboard::CmdJumpToMe()
 	// if it is in the range, scroll to it, else load the data around us
 
 	// find my xuid
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 	int iUserSlot = CBaseModPanel::GetSingleton().GetLastActiveUserId();
 	int iController = XBX_GetUserId( iUserSlot );
 
@@ -2544,7 +2499,7 @@ void Leaderboard::CmdJumpToMe()
 
 		StartSearching( true );
 	}
-#endif // _GAMECONSOLE
+#endif // _X360
 }
 
 //=============================================================================
@@ -2658,7 +2613,7 @@ ConVar leaderboard_force_rank_show_interval( "leaderboard_force_rank_show_interv
 
 void Leaderboard::SortListItems()
 {
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 	m_pPanelList->SortPanelItems( LeaderboardSortFunc );
 #endif
 
@@ -2670,7 +2625,7 @@ void Leaderboard::SortListItems()
 
 	int iPreviousTime = 0;
 
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 	bool bPreviousHasPlatinum = false;
 #endif
 
@@ -2694,7 +2649,7 @@ void Leaderboard::SortListItems()
 			{
 				pData->m_iRank = iFriendsRank;
 				iFriendsRank++;
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 				if ( pData->m_iTimeInHundredths >= m_iCurrentMapBestTime )
 				{
 					int iTimeInSeconds = pData->m_iTimeInHundredths / 100;
@@ -2712,7 +2667,7 @@ void Leaderboard::SortListItems()
 			if ( i == 0 )
 			{
 				pItem->SetShowRank( true, pData->m_iRank );
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 				bPreviousHasPlatinum = ( pData->m_iAwards == HOLDOUT_MEDAL_PLATINUM );
 #endif
 				iCurrentDisplayRank = pData->m_iRank;
@@ -2748,7 +2703,7 @@ void Leaderboard::SortListItems()
 					}
 				}
 
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 				if ( bPreviousHasPlatinum && m_Mode == LEADERBOARD_GLOBAL )
 				{
 					bool bHasPlatinum = false;
@@ -2771,7 +2726,7 @@ void Leaderboard::SortListItems()
 
 					bPreviousHasPlatinum = bHasPlatinum;
 				}	
-#endif	//_GAMECONSOLE 
+#endif	//_X360 
 			}
 
 			iPreviousTime = pData->m_iTimeInHundredths;
@@ -2789,7 +2744,7 @@ void Leaderboard::OnOpen()
 
 void Leaderboard::UpdateFooter()
 {
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	CBaseModFooterPanel *footer = BaseModUI::CBaseModPanel::GetSingleton().GetFooterPanel();
 	if ( footer )
 	{

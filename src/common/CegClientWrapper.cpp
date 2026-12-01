@@ -1,5 +1,7 @@
 #include "CegClientWrapper.h"
 
+#if defined ( PORTAL2 )
+
 #if defined( CLIENT_DLL ) || defined( GAME_DLL )	// shared
 #include "cbase.h"									// prerequisite for more than one of the below headers
 #include "bspflags.h"								// defines SURF_NOPORTAL and SURF_NOPAINT
@@ -52,3 +54,14 @@ CEG_DEFINE_CONSTANT_FUNCTION( PaintNoPower, NO_POWER );
 #endif // defined( GAME_DLL )
 
 #endif // defined CLIENT_DLL or GAME_DLL
+
+#else
+
+#if defined( CLIENT_DLL ) || defined( GAME_DLL )	// shared
+void Init_GCVs()
+{
+
+}
+#endif
+
+#endif // PORTAL2

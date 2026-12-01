@@ -36,7 +36,7 @@ int C_ASW_T75::GetT75IconTextureID()
 	{
 		// load the portrait textures
 		s_nArmIconTextureID = vgui::surface()->CreateNewTextureID();		
-		vgui::surface()->DrawSetTextureFile( s_nArmIconTextureID, "vgui/swarm/UseIcons/UseIconSentry", true, false);
+		vgui::surface()->DrawSetTextureFile( s_nArmIconTextureID, "vgui/swarm/UseIcons/UseIconTakeAmmoDrop", true, false);
 		s_bLoadedArmIcons = true;
 	}
 
@@ -72,7 +72,7 @@ bool C_ASW_T75::GetUseAction(ASWUseAction &action, C_ASW_Marine *pUser)
 	return true;
 }
 
-void C_ASW_T75::CustomPaint(int ix, int iy, int alpha)
+void C_ASW_T75::CustomPaint(int ix, int iy, int alpha, vgui::Panel *pUseIcon)
 {
 	// TODO: arming interface, sound, etc.	
 }

@@ -44,12 +44,12 @@ public:
 
 	virtual int		SelectSchedule( );
 
-	virtual void	HandleBehaviorEvent( CBaseEntity *pInflictor, BehaviorEvent_t eEvent, int nParm );
+	CBaseEntity *GetCurrentHealTarget();
 
 	enum
 	{
 		SCHED_HEAL_OTHER_MOVE_TO_CANDIDATE = BaseClass::NEXT_SCHEDULE,		
-		SCHED_HEAL_OTHER_DO_HEAL,
+		SCHED_HEAL_WAIT,
 		NEXT_SCHEDULE,
 
 		TASK_HEAL_OTHER_FIND_TARGET = BaseClass::NEXT_TASK,
@@ -68,19 +68,18 @@ public:
 
 	DEFINE_CUSTOM_SCHEDULE_PROVIDER;
 
+	float			m_flHealAmount;
+
 protected:
 	virtual void	GatherCommonConditions( );
 
 private:
-			void	BeginHeal( );
-			void	EndHeal( );
 
 	EHANDLE			m_hHealTargetEnt;	// the entity that the npc is trying to heal
 	float			m_flHealDistance;
 	float			m_flApproachDistance;
 	float			m_flHealConsiderationDistance;
-	float			m_flHealConsiderationDistanceSquared;
-	float			m_flHealAmount;
+	float			m_flHealConsiderationDistanceSquared;	
 	float			m_flDeferUntil;
 	bool			m_bIsHealing;
 

@@ -28,8 +28,9 @@ public:
 	virtual void PerformLayout();
 	virtual void ApplySchemeSettings(vgui::IScheme *pScheme);
 	void OnMouseReleased(vgui::MouseCode code);
-	void SetDetails(const char *szMapName);
+	void SetDetails(const char *szMapName, int nChooserType = -1);
 	void SetSavedCampaignDetails(ASW_Mission_Chooser_Saved_Campaign *pSaved);
+	void SetVoteDisabled( bool bDisabled );
 
 	int m_ChooserType;
 	int m_HostType;
@@ -41,6 +42,7 @@ public:
 	KeyValues * m_MapKeyValues; // keyvalues describing overview parameters
 	bool m_bMouseOver;
 	bool m_bMouseReleased;
+	bool m_bVoteDisabled;
 };
 
 #endif // _INCLUDED_IASW_MISSION_CHOOSER_ENTRY_H

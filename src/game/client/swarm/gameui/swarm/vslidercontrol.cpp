@@ -285,7 +285,7 @@ void SliderControl::ApplySettings( KeyValues* inResourceData )
 	m_prgValue = dynamic_cast< vgui::ProgressBar* >( FindChildByName( "PrgValue" ) );
 	m_defaultMark = dynamic_cast< vgui::Panel* >( FindChildByName( "PnlDefaultMark" ) );
 
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	if( m_button )
 	{
 		if( !HasFocus() && !m_button->HasFocus() )
@@ -293,7 +293,7 @@ void SliderControl::ApplySettings( KeyValues* inResourceData )
 			m_button->NavigateFrom( );
 		}
 	}
-#endif //_GAMECONSOLE
+#endif //_X360
 
 	SetStepSize( inResourceData->GetFloat( "stepSize", 1.0f ) );
 	SetMin( inResourceData->GetFloat( "minValue", 0.0f ) );

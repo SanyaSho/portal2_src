@@ -66,6 +66,8 @@
 #include "ai_waypoint.h"
 #include "particle_parse.h"
 #include "asw_alien_goo_shared.h"
+#include "asw_prop_physics.h"
+#include "asw_weapon_heal_gun_shared.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -78,11 +80,11 @@ int AE_MARINE_UNFREEZE;
 int ACT_MARINE_GETTING_UP;
 int ACT_MARINE_LAYING_ON_FLOOR;
 
-ConVar asw_marine_aim_error_max("asw_marine_aim_error_max", "40.0f", FCVAR_CHEAT, "Maximum firing error angle for AI marines with base accuracy skill\n");
+ConVar asw_marine_aim_error_max("asw_marine_aim_error_max", "20.0f", FCVAR_CHEAT, "Maximum firing error angle for AI marines with base accuracy skill\n");
 ConVar asw_marine_aim_error_min("asw_marine_aim_error_min", "5.0f", FCVAR_CHEAT, "Minimum firing error angle for AI marines with base accuracy skill\n");
 // todo: have this value vary based on marine skill/level/distance
 ConVar asw_marine_aim_error_decay_multiplier("asw_marine_aim_error_decay_multiplier", "0.9f", FCVAR_CHEAT, "Value multiplied per turn to reduce aim error over time\n");
-ConVar asw_marine_ai_mode( "asw_marine_ai_mode", "1", FCVAR_CHEAT, "0 = dumb marines, 1 = new follow, 2 = always new follow, 3 = experimental follow formation that should result in less 'musical chairs'" );
+ConVar asw_blind_follow( "asw_blind_follow", "0", FCVAR_NONE, "Set to 1 to give marines short sight range while following (old school alien swarm style)" );
 ConVar asw_debug_marine_aim( "asw_debug_marine_aim", "0", FCVAR_CHEAT, "Shows debug info on marine aiming" );
 ConVar asw_debug_throw( "asw_debug_throw", "0", FCVAR_CHEAT, "Show node debug info on throw visibility checks" );
 ConVar asw_debug_order_weld( "asw_debug_order_weld", "0", FCVAR_DEVELOPMENTONLY, "Debug lines for ordering marines to offhand weld a door" );
@@ -141,7 +143,7 @@ bool CASW_Marine::FInViewCone( const Vector &vecSpot )
 
 		return ( flDot > m_flFieldOfView );
 	}
-	else if ( asw_marine_ai_mode.GetInt() >= 1 && GetASWOrders() == ASW_ORDER_FOLLOW )
+	else if ( GetASWOrders() == ASW_ORDER_FOLLOW )
 	{
 		Vector vecHead = HeadDirection2D();
 		float flDot = DotProduct( los, vecHead );
@@ -154,32 +156,11 @@ bool CASW_Marine::FInViewCone( const Vector &vecSpot )
 
 float CASW_Marine::GetFollowSightRange()
 {
-	if ( asw_marine_ai_mode.GetInt() >= 1 )
-	{
-		return GetSenses()->GetDistLook();
-	}
-
-	if (ASWGameRules())
-	{
-		switch (ASWGameRules()->GetSkillLevel())
-		{
-		case 1: return 256.0f; break;
-		case 2: return 214.0f; break;
-		case 3: return 171.0f; break;
-		case 4: 
-		default: return 128.0f; break;
-		}
-	}
-	return 128;
+	return GetSenses()->GetDistLook();
 }
 
 float CASW_Marine::GetCloseCombatSightRange()
 {
-	if ( asw_marine_ai_mode.GetInt() >= 1 )
-	{
-		//return 400.0f;
-	}
-
 	if (ASWGameRules())
 	{
 		switch (ASWGameRules()->GetSkillLevel())
@@ -188,6 +169,7 @@ float CASW_Marine::GetCloseCombatSightRange()
 		case 2: return ASW_CLOSE_COMBAT_SIGHT_RANGE_NORMAL; break;
 		case 3: return ASW_CLOSE_COMBAT_SIGHT_RANGE_HARD; break;
 		case 4: 
+		case 5:
 		default: return ASW_CLOSE_COMBAT_SIGHT_RANGE_INSANE; break;
 		}
 	}
@@ -238,7 +220,7 @@ bool CASW_Marine::WeaponLOSCondition(const Vector &ownerPos, const Vector &targe
 			SetCondition(COND_NOT_FACING_ATTACK);
 		return false;		
 	}
-	if ( asw_marine_ai_mode.GetInt() >= 1 && GetASWOrders() == ASW_ORDER_FOLLOW )
+	if ( GetASWOrders() == ASW_ORDER_FOLLOW )
 	{
 		if ( flDot < ASW_FOLLOW_MODE_FOV_DOT )
 			return false;
@@ -314,6 +296,13 @@ int CASW_Marine::SelectSchedule()
 
 	ClearCondition( COND_ASW_NEW_ORDERS );
 
+	if ( HasCondition( COND_PATH_BLOCKED_BY_PHYSICS_PROP ) || HasCondition( COND_COMPLETELY_OUT_OF_AMMO ) )
+	{
+		int iMeleeSchedule = SelectMeleeSchedule();
+		if( iMeleeSchedule != -1 )
+			return iMeleeSchedule;
+	}
+
 	int iOffhandSchedule = SelectOffhandItemSchedule();
 	if ( iOffhandSchedule != -1 )
 		return iOffhandSchedule;
@@ -324,6 +313,10 @@ int CASW_Marine::SelectSchedule()
 
 	if ( m_hUsingEntity.Get() )
 		return SCHED_ASW_USING_OVER_TIME;
+
+	int iHealSchedule = SelectHealSchedule();
+	if( iHealSchedule != -1)
+		return iHealSchedule;
 
 	if ( HasCondition( COND_SQUADMATE_NEEDS_AMMO ) )
 	{
@@ -415,6 +408,21 @@ void CASW_Marine::TaskFail( AI_TaskFailureCode_t code )
 			m_hTakeAmmoDrop = NULL;
 			m_flResetAmmoIgnoreListTime = gpGlobals->curtime + 15.0f;
 		}
+
+		// change orders back to hold/follow
+		m_hAreaToUse = NULL;
+		if ( m_bWasFollowing )
+		{
+			SetASWOrders( ASW_ORDER_FOLLOW );
+		}
+		else
+		{
+			SetASWOrders( ASW_ORDER_HOLD_POSITION, GetHoldingYaw() );
+		}
+	}
+	else if ( IsCurSchedule( SCHED_MELEE_ATTACK_PROP1, false ) )
+	{
+		m_hPhysicsPropTarget = NULL;
 	}
 
 	BaseClass::TaskFail( code );
@@ -680,11 +688,11 @@ int CASW_Marine::SelectTakeAmmoSchedule()
 		{
 			if( m_hTakeAmmo.Get() )
 			{
-				m_hTakeAmmo->ActivateUseIcon( this, false );
+				m_hTakeAmmo->ActivateUseIcon( this, ASW_USE_RELEASE_QUICK );
 			}
 			else
 			{
-				m_hTakeAmmoDrop->ActivateUseIcon( this, false );
+				m_hTakeAmmoDrop->ActivateUseIcon( this, ASW_USE_RELEASE_QUICK );
 			}
 
 			m_hTakeAmmo = NULL;
@@ -705,11 +713,94 @@ int CASW_Marine::SelectTakeAmmoSchedule()
 	return -1;
 }
 
+bool CASW_Marine::OnObstructionPreSteer( AILocalMoveGoal_t *pMoveGoal, float distClear, AIMoveResult_t *pResult )
+{
+	SetPhysicsPropTarget( NULL );
+	if ( pMoveGoal->directTrace.pObstruction )
+	{
+		CASW_Prop_Physics *pPropPhysics = dynamic_cast< CASW_Prop_Physics *>( pMoveGoal->directTrace.pObstruction );
+		if ( pPropPhysics && pPropPhysics->m_takedamage == DAMAGE_YES && pPropPhysics->m_iHealth > 0 )
+		{
+			SetPhysicsPropTarget( pPropPhysics );
+		}
+	}
+
+	return false;
+}
+
+void CASW_Marine::GatherConditions()
+{
+	BaseClass::GatherConditions();
+
+	ClearCondition( COND_PATH_BLOCKED_BY_PHYSICS_PROP );
+	ClearCondition( COND_PROP_DESTROYED );
+	ClearCondition( COND_COMPLETELY_OUT_OF_AMMO );
+
+	if( !GetCurSchedule() )
+		return;
+
+	bool bClearTargets = false;
+
+	if( GetCurSchedule()->GetId() == GetGlobalScheduleId( SCHED_MELEE_ATTACK_PROP1 ) )
+	{
+		if( !GetPhysicsPropTarget() || GetPhysicsPropTarget()->GetHealth() <= 0 )
+		{
+			SetCondition( COND_PROP_DESTROYED );
+			bClearTargets = true;
+		}
+	}
+	else
+	{
+		if( GetPhysicsPropTarget() )
+		{
+			if( GetPhysicsPropTarget()->GetHealth() > 0 )
+			{
+				SetCondition( COND_PATH_BLOCKED_BY_PHYSICS_PROP );
+			}
+			else
+			{
+				bClearTargets = true;
+			}
+		}
+	}
+
+	if( bClearTargets )
+	{
+		if( GetEnemy() == GetPhysicsPropTarget() )
+		{
+			SetEnemy( NULL );
+		}
+
+		SetPhysicsPropTarget( NULL );
+	}
+
+	int iCurSchedule = GetCurSchedule()->GetId();
+	bool bRangedAttackSchedule = false;
+	switch( iCurSchedule )
+	{
+	case SCHED_RANGE_ATTACK1:
+	case SCHED_RANGE_ATTACK2:
+	case SCHED_SPECIAL_ATTACK1:
+	case SCHED_SPECIAL_ATTACK2:
+		{
+			bRangedAttackSchedule = true;
+		}
+		break;
+	};
+
+	if( IsOutOfAmmo() && bRangedAttackSchedule )
+	{
+		SetCondition( COND_COMPLETELY_OUT_OF_AMMO );
+	}
+}
+
 void CASW_Marine::BuildScheduleTestBits()
 {
 	// ammo bag functionality needs to interrupt base class behaviors
 	SetCustomInterruptCondition(COND_SQUADMATE_WANTS_AMMO);
 	SetCustomInterruptCondition(COND_SQUADMATE_NEEDS_AMMO);
+	SetCustomInterruptCondition(COND_PATH_BLOCKED_BY_PHYSICS_PROP);
+	SetCustomInterruptCondition(COND_COMPLETELY_OUT_OF_AMMO);
 }
 
 int CASW_Marine::SelectGiveAmmoSchedule()
@@ -739,6 +830,49 @@ int CASW_Marine::SelectGiveAmmoSchedule()
 	return -1;
 }
 
+bool CASW_Marine::CanHeal() const
+{
+	for ( int iWeapon = 0; iWeapon < ASW_NUM_INVENTORY_SLOTS; iWeapon++ )
+	{
+		CASW_Weapon *pWeapon = GetASWWeapon( iWeapon );
+		if ( pWeapon && pWeapon->Classify() == CLASS_ASW_HEAL_GUN && pWeapon->HasAmmo() )
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
+
+#define MARINE_START_HEAL_THRESHOLD 0.65f
+#define MARINE_STOP_HEAL_THRESHOLD 0.85f
+
+int CASW_Marine::SelectHealSchedule()
+{
+	// iterate over all teammates, looking for most needy target for health
+	CASW_Game_Resource *pGameResource = ASWGameResource();
+	for ( int i=0; i<pGameResource->GetMaxMarineResources(); i++ )
+	{
+		CASW_Marine_Resource* pMarineResource = pGameResource->GetMarineResource(i);
+		if ( !pMarineResource )
+			continue;
+
+		CASW_Marine* pMarine = pMarineResource->GetMarineEntity();
+		if ( !pMarine )
+			continue;
+
+		// see if the current marine can use ammo I have
+		if ( CanHeal() && pMarine->GetHealth() < pMarine->GetMaxHealth() * MARINE_START_HEAL_THRESHOLD )
+		{
+			m_hHealTarget = pMarine;
+			return SCHED_ASW_HEAL_MARINE;
+		}
+	}
+
+	m_hHealTarget = NULL;
+	return -1;
+}
+
 void CASW_Marine::SetASWOrders(ASW_Orders NewOrders, float fHoldingYaw, const Vector *pOrderPos)
 {
 	Vector vecPos = vec3_origin;
@@ -756,7 +890,7 @@ void CASW_Marine::SetASWOrders(ASW_Orders NewOrders, float fHoldingYaw, const Ve
 		else
 		{
 			m_flFieldOfView = ASW_FOLLOW_MODE_FOV_DOT;
-			if ( asw_marine_ai_mode.GetInt() >= 1 )
+			if ( !asw_blind_follow.GetBool() )
 			{
 				SetDistLook( ASW_FOLLOW_MODE_SIGHT_RANGE );
 				SetHeightLook( ASW_FOLLOW_MODE_SIGHT_HEIGHT );
@@ -773,6 +907,7 @@ void CASW_Marine::SetASWOrders(ASW_Orders NewOrders, float fHoldingYaw, const Ve
 		GetSquadFormation()->Remove(this, true);
 		m_hMarineFollowTarget = NULL;
 	}
+	m_bWasFollowing = ( NewOrders == ASW_ORDER_FOLLOW || ( NewOrders != ASW_ORDER_HOLD_POSITION && m_ASWOrders == ASW_ORDER_FOLLOW ) );		// keeps track of follow vs hold, so we can return to the right orders after completing the new ones
 	m_ASWOrders = NewOrders;
 	m_vecMoveToOrderPos = vecPos;
 	if (fHoldingYaw != -1)
@@ -907,7 +1042,8 @@ static bool AdjustOffhandItemDestination( CASW_Marine *pMarine, CASW_Weapon *pWe
 
 		// pick a point to either side of the door and build routes to them
 		Vector vStandPoints[2];
-		const float fkickout = pMarine->BoundingRadius() * 1.1f;
+		float fkickout = pMarine->BoundingRadius() * 1.1f;
+		float flTolerance = pMarine->BoundingRadius() * 1.1f;
 
 		// get the door's transform, and punch its saved "closed position" into the translate row
 		if ( true )
@@ -924,16 +1060,16 @@ static bool AdjustOffhandItemDestination( CASW_Marine *pMarine, CASW_Weapon *pWe
 		}
 
 		CAI_Pathfinder *pathfinder = pMarine->GetPathfinder();
-		CPlainAutoPtr<AI_Waypoint_t> routeFwd(
+		AI_Waypoint_t *routeFwd =
 			pathfinder->BuildRoute( pMarine->GetAbsOrigin(), vStandPoints[0],
-			NULL, fkickout, NAV_GROUND, bits_BUILD_GET_CLOSE   )	);
-		CPlainAutoPtr<AI_Waypoint_t> routeBack(
+			NULL, flTolerance, NAV_GROUND, bits_BUILD_GET_CLOSE );
+		AI_Waypoint_t *routeBack =
 			pathfinder->BuildRoute( pMarine->GetAbsOrigin(), vStandPoints[1],
-			NULL, fkickout, NAV_GROUND, bits_BUILD_GET_CLOSE  ) );
+			NULL, flTolerance, NAV_GROUND, bits_BUILD_GET_CLOSE );
 
 		if ( asw_debug_order_weld.GetBool() ) 
 		{
-			if ( routeFwd.IsValid() )
+			if ( routeFwd )
 			{
 				NDebugOverlay::Circle( vStandPoints[0], QAngle(90, 0, 0), 24, 0, 128, 255, 255, true, 3 );
 			}
@@ -942,7 +1078,7 @@ static bool AdjustOffhandItemDestination( CASW_Marine *pMarine, CASW_Weapon *pWe
 				NDebugOverlay::Circle( vStandPoints[0], QAngle(90, 0, 0), 24, 255, 0, 0, 255, true, 3 );
 			}
 
-			if ( routeBack.IsValid() )
+			if ( routeBack )
 			{
 				NDebugOverlay::Circle( vStandPoints[1], QAngle(90, 0, 0), 24, 0, 255, 128, 255, true, 3 );
 			}
@@ -951,45 +1087,105 @@ static bool AdjustOffhandItemDestination( CASW_Marine *pMarine, CASW_Weapon *pWe
 				NDebugOverlay::Circle( vStandPoints[1], QAngle(90, 0, 0), 24, 255, 0, 0, 255, true, 3 );
 			}
 		}
-		
 
+		if ( !routeBack && !routeFwd )
+		{
+			delete routeFwd;
+			delete routeBack;
+			return false;
+		}
+
+		CASW_Marine *pLeader = static_cast< CASW_Marine* >( pMarine->GetSquadLeader() );
 		float flDists[2];
-		flDists[0] = routeFwd.IsValid()  ? GetWaypointDistToEnd( pMarine->GetAbsOrigin(), routeFwd.Get() ) : FLT_MAX;
-		flDists[1] = routeBack.IsValid() ? GetWaypointDistToEnd( pMarine->GetAbsOrigin(), routeBack.Get()) : FLT_MAX;
+		flDists[0] = routeFwd  ? GetWaypointDistToEnd( pMarine->GetAbsOrigin(), routeFwd ) : FLT_MAX;
+		flDists[1] = routeBack ? GetWaypointDistToEnd( pMarine->GetAbsOrigin(), routeBack ) : FLT_MAX;		
+		bool bUseForwardRoute = ( routeFwd && ( !routeBack || flDists[0] < flDists[1] ) );
+
+		if ( pLeader )
+		{
+			// move to whichever one is closer to our follow leader
+			CAI_Pathfinder *pathfinder = pLeader->GetPathfinder();
+			CPlainAutoPtr<AI_Waypoint_t> leaderRouteFwd(
+				pathfinder->BuildRoute( pLeader->GetAbsOrigin(), vStandPoints[0],
+				NULL, flTolerance, NAV_GROUND, bits_BUILD_GET_CLOSE   )	);
+			CPlainAutoPtr<AI_Waypoint_t> leaderRouteBack(
+				pathfinder->BuildRoute( pLeader->GetAbsOrigin(), vStandPoints[1],
+				NULL, flTolerance, NAV_GROUND, bits_BUILD_GET_CLOSE  ) );
+
+			float flLeaderDists[2];
+			flLeaderDists[0] = leaderRouteFwd.IsValid() ? GetWaypointDistToEnd( pLeader->GetAbsOrigin(), leaderRouteFwd.Get() ) : FLT_MAX;
+			flLeaderDists[1] = leaderRouteBack.IsValid() ? GetWaypointDistToEnd( pLeader->GetAbsOrigin(), leaderRouteBack.Get()) : FLT_MAX;
+
+			if ( leaderRouteFwd.IsValid() || leaderRouteBack.IsValid() )
+			{
+				bool bLeaderUseForwardRoute = ( leaderRouteFwd.IsValid() && ( !leaderRouteBack.IsValid() || flLeaderDists[0] < flLeaderDists[1] ) );
+				if ( bLeaderUseForwardRoute != bUseForwardRoute )
+				{
+					// leader is on an opposite side to the marine, push the point forward a bit more so marine clears the doorway he's running through
+					matrix3x4_t mat = pDoor->EntityToWorldTransform();
+					mat.SetOrigin( pDoor->GetClosedPosition() );
+					float fkickout = pMarine->BoundingRadius() * 2.2f;
+					VectorTransform( Vector(fkickout,0,0),  mat, vStandPoints[0] );
+					VectorTransform( Vector(-fkickout,0,0), mat, vStandPoints[1] );
+
+					delete routeFwd;
+					delete routeBack;
+
+					routeFwd =
+						pathfinder->BuildRoute( pMarine->GetAbsOrigin(), vStandPoints[0],
+						NULL, flTolerance, NAV_GROUND, bits_BUILD_GET_CLOSE );
+					routeBack =
+						pathfinder->BuildRoute( pMarine->GetAbsOrigin(), vStandPoints[1],
+						NULL, flTolerance, NAV_GROUND, bits_BUILD_GET_CLOSE );
+
+					if ( !routeBack && !routeFwd )
+					{
+						delete routeFwd;
+						delete routeBack;
+						return false;
+					}
+
+					flDists[0] = routeFwd  ? GetWaypointDistToEnd( pMarine->GetAbsOrigin(), routeFwd ) : FLT_MAX;
+					flDists[1] = routeBack ? GetWaypointDistToEnd( pMarine->GetAbsOrigin(), routeBack ) : FLT_MAX;	
+
+					if ( ( bLeaderUseForwardRoute && routeFwd ) || ( !bLeaderUseForwardRoute && routeBack ) )
+					{
+						bUseForwardRoute = bLeaderUseForwardRoute;
+					}
+				}
+			}
+		}
 
 		// pick the shorter (or only existing) route
-		if ( routeFwd.IsValid() && ( !routeBack.IsValid() || flDists[0] < flDists[1] ) )
+		if ( bUseForwardRoute )
 		{
 			*vecDestOut =  routeFwd->GetLast()->GetPos(); // vStandPoints[0];
 			if ( asw_debug_order_weld.GetBool() ) 
 			{
-				DebugWaypoint( routeFwd.Get(), 255, 255, 0 );
-				if ( routeBack.IsValid() ) 
+				DebugWaypoint( routeFwd, 255, 255, 0 );
+				if ( routeBack ) 
 				{
 					Msg( "%.3f < %.3f\n", flDists[0], flDists[1] );
-					DebugWaypoint( routeBack.Get(), 0, 255, 0 );
+					DebugWaypoint( routeBack, 0, 255, 0 );
 				}
 			}
-			return true;
 		}
-		else if ( routeBack.IsValid() ) // if it is and we're here, it must be the shorter route
+		else
 		{
 			*vecDestOut =  routeBack->GetLast()->GetPos(); // vStandPoints[1];
 			if ( asw_debug_order_weld.GetBool() ) 
 			{
-				DebugWaypoint( routeBack.Get(), 255, 255, 0 );
-				if ( routeFwd.IsValid() ) 
+				DebugWaypoint( routeBack, 255, 255, 0 );
+				if ( routeFwd ) 
 				{
 					Msg( "%.3f < %.3f\n", flDists[1], flDists[0] );
-					DebugWaypoint( routeFwd.Get(), 0, 255, 0 );
+					DebugWaypoint( routeFwd, 0, 255, 0 );
 				}
 			}
-			return true;
 		}
-		else
-		{
-			return false;
-		}
+		delete routeFwd;
+		delete routeBack;
+		return true;
 	}
 	else
 	{
@@ -1042,12 +1238,18 @@ void CASW_Marine::OrderUseOffhandItem( int iInventorySlot, const Vector &vecDest
 	SetCondition( COND_ASW_NEW_ORDERS );
 }
 
-#define ASW_DEPLOY_RANGE 50.0f
+#define ASW_DEPLOY_RANGE 75.0f
 
 int CASW_Marine::SelectOffhandItemSchedule()
 {
 	if ( m_bWaitingForWeld )
 	{
+		if( gpGlobals->curtime > m_flBeginWeldTime + 5.0f )
+		{
+			FinishedUsingOffhandItem( false );
+			return SCHED_ASW_FOLLOW_WAIT;
+		}
+
 		return SCHED_ASW_FOLLOW_WAIT;
 	}
 
@@ -1067,9 +1269,8 @@ int CASW_Marine::SelectOffhandItemSchedule()
 	if ( pInfo->m_nOffhandOrderType == ASW_OFFHAND_DEPLOY )
 	{
 		// if we're in range of the deploy spot, then use the item
-		if ( m_vecOffhandItemSpot.DistTo( GetAbsOrigin() ) < ASW_DEPLOY_RANGE )
+		if ( ( m_vecOffhandItemSpot - GetAbsOrigin() ).Length2D() < ASW_DEPLOY_RANGE )
 		{
-			Msg( "Calling offhand activate\n" );
 			m_hOffhandItemToUse->OffhandActivate();
 			FinishedUsingOffhandItem( false );
 			if ( m_bWaitingForWeld )
@@ -1079,8 +1280,11 @@ int CASW_Marine::SelectOffhandItemSchedule()
 		}
 		else
 		{
-			// otherwise, move to the deploy spot
-			m_vecMoveToOrderPos = m_vecOffhandItemSpot;
+			// otherwise, move to just in front of the deploy spot
+			Vector dir = GetAbsOrigin() - m_vecOffhandItemSpot;
+			dir.z = 0;
+			dir.NormalizeInPlace();
+			m_vecMoveToOrderPos = m_vecOffhandItemSpot + dir * 50.0f;
 			return SCHED_ASW_MOVE_TO_ORDER_POS;
 		}
 	}
@@ -1284,33 +1488,66 @@ bool CASW_Marine::NeedToUpdateSquad()
 
 bool CASW_Marine::NeedToFollowMove()
 {
-	// always follow, for testing firing while following
-	if ( asw_marine_ai_mode.GetInt() == 2 )
-		return true;
-
 	CASW_Marine * RESTRICT pLeader = GetSquadLeader();
 	if ( !pLeader || pLeader == this )
 		return false;
 
-	if ( asw_marine_ai_mode.GetInt() >= 1 )
+	if( IsOutOfAmmo() && GetEnemy() )
+		return false;
+
+	// only move if we're not near our saved follow point
+	float dist = ( GetAbsOrigin() - GetFollowPos() ).Length2DSqr();
+	return dist > ( ASW_FORMATION_FOLLOW_DISTANCE * ASW_FORMATION_FOLLOW_DISTANCE );
+}
+
+static bool ValidMarineMeleeTarget( CBaseEntity *pEnt )
+{
+	if ( !pEnt )
+		return false;
+
+	// don't punch big scary aliens
+	Class_T entClass = pEnt->Classify();
+	if ( entClass == CLASS_ASW_BOOMER || entClass == CLASS_ASW_SHIELDBUG ||
+			entClass == CLASS_ASW_HARVESTER || entClass == CLASS_ASW_MORTAR_BUG )
+		return false;
+	
+	return true;
+}
+
+int CASW_Marine::SelectMeleeSchedule()
+{
+	if( GetPhysicsPropTarget() )
 	{
-		// only move if we're not near our saved follow point
- 		float dist = ( GetAbsOrigin() - GetFollowPos() ).Length2DSqr();
- 		return dist > ( ASW_FORMATION_FOLLOW_DISTANCE * ASW_FORMATION_FOLLOW_DISTANCE );
+		SetEnemy( GetPhysicsPropTarget() );
+
+		return SCHED_MELEE_ATTACK_PROP1;
 	}
-	else
+	else if( GetEnemy() )
 	{
-		float distSqr = pLeader->GetAbsOrigin().DistToSqr(GetAbsOrigin());
-		bool bShouldMove = (distSqr > ASW_FOLLOW_DISTANCE);
-		if (!bShouldMove && distSqr > ASW_FOLLOW_DISTANCE_NO_LOS)
+		bool bLastManStanding = true;
+
+		CASW_Game_Resource *pGameResource = ASWGameResource();
+		for ( int i = 0; i < pGameResource->GetMaxMarineResources(); i++ )
 		{
-			trace_t	tr;
-			UTIL_TraceLine( EyePosition(), pLeader->WorldSpaceCenter(), MASK_SOLID, this, ASW_COLLISION_GROUP_IGNORE_NPCS, &tr );
-			if (tr.fraction < 1.0f && tr.m_pEnt != pLeader )
-				bShouldMove = true;
+			CASW_Marine_Resource *pMR = pGameResource->GetMarineResource(i);
+			CASW_Marine *pMarine = pMR ? pMR->GetMarineEntity() : NULL;
+			if( pMarine && pMarine != this && pMarine->GetHealth() > 0 )
+			{
+				bLastManStanding = false;
+				break;
+			}
 		}
-		return bShouldMove;
-	}
+
+		if( GetHealth() > GetMaxHealth() * 0.5f || bLastManStanding || GetAbsOrigin().DistToSqr( GetEnemyLKP() ) < Square( 100.0f ) )
+		{
+			if ( ValidMarineMeleeTarget( GetEnemy() ) )
+			{
+				return SCHED_ENGAGE_AND_MELEE_ATTACK1;
+			}
+		}
+	} 
+
+	return -1;
 }
 
 ConVar asw_follow_slow_distance( "asw_follow_slow_distance", "1200.0f", FCVAR_CHEAT, "Marines will follow their leader slowly during combat if he's within this distance" );
@@ -1318,7 +1555,7 @@ ConVar asw_follow_slow_distance( "asw_follow_slow_distance", "1200.0f", FCVAR_CH
 int CASW_Marine::SelectFollowSchedule()
 {
 	// if we don't have anyone to follow, revert to holding position orders
-	if ( !GetSquadLeader() )
+	if ( !GetSquadLeader() && ASWGameRules() && gpGlobals->curtime > ASWGameRules()->m_fMissionStartedTime + 4.0f )
 	{
 		SetASWOrders(ASW_ORDER_HOLD_POSITION, GetAbsAngles()[YAW], &GetAbsOrigin());
 		return SCHED_ASW_HOLD_POSITION;
@@ -1337,6 +1574,15 @@ int CASW_Marine::SelectFollowSchedule()
 		if (pEnemy)		// don't shoot unless we actually have an enemy
 			return SCHED_RANGE_ATTACK1;
 	}	
+
+	if( IsOutOfAmmo() && GetEnemy() )
+	{
+		SetCondition( COND_COMPLETELY_OUT_OF_AMMO );
+
+		int iMeleeSchedule = SelectMeleeSchedule();
+		if( iMeleeSchedule != -1 )
+			return iMeleeSchedule;
+	}
 
 	// check if we're too near another marine
 	//CASW_Marine *pCloseMarine = TooCloseToAnotherMarine();
@@ -1392,6 +1638,7 @@ void CASW_Marine::StartTask(const Task_t *pTask)
 	case TASK_ASW_FACE_HOLDING_YAW:
 	case TASK_ASW_FACE_USING_ITEM:
 		{
+			SetWait( pTask->flTaskData );
 			SetIdealActivity( ACT_IDLE );			
 			break;
 		}
@@ -1399,7 +1646,7 @@ void CASW_Marine::StartTask(const Task_t *pTask)
 		{
 			if ( m_hAreaToUse.Get() && m_hAreaToUse->IsUsable( this ) )
 			{
-				m_hAreaToUse->ActivateUseIcon( this, false );
+				m_hAreaToUse->ActivateUseIcon( this, ASW_USE_RELEASE_QUICK );
 			}
 			TaskComplete();
 			break;
@@ -1415,36 +1662,6 @@ void CASW_Marine::StartTask(const Task_t *pTask)
 			TaskComplete();
 			break;
 		}
-	case TASK_ASW_FACE_RANDOM_WAIT:
-		{
-			SetWait( pTask->flTaskData );
-			if (GetEnemy())
-			{
-				Vector vecEnemyLKP = GetEnemyLKP();			
-				GetMotor()->SetIdealYawToTarget( vecEnemyLKP );
-				m_fRandomFacing = UTIL_VecToYaw(vecEnemyLKP - GetAbsOrigin());
-				//Msg("startask setting random facing to %f enemy\n", m_fRandomFacing);
-				float fTwitch = float(GetHealth()) / float(GetMaxHealth());
-				if (fTwitch < 0.2)
-					fTwitch = 0.2f;
-				m_fNewRandomFacingTime = gpGlobals->curtime + random->RandomFloat(5 * fTwitch, 9.0f * fTwitch);
-			}
-			else
-			{
-				if (gpGlobals->curtime > m_fNewRandomFacingTime)
-				{
-					m_fRandomFacing = random->RandomInt(0, 360);
-					//Msg("starttask random facing randomly set to %f\n", m_fRandomFacing);
-					float fTwitch = float(GetHealth()) / float(GetMaxHealth());
-					if (fTwitch < 0.2)
-						fTwitch = 0.2f;
-					m_fNewRandomFacingTime = gpGlobals->curtime + random->RandomFloat(5 * fTwitch, 9.0f * fTwitch);
-				}
-				GetMotor()->SetIdealYaw( m_fRandomFacing );
-			}
-			SetTurnActivity();
-			break;
-		}
 	case TASK_ASW_FACE_FOLLOW_WAIT:
 		{
 			SetWait( pTask->flTaskData );
@@ -1452,31 +1669,6 @@ void CASW_Marine::StartTask(const Task_t *pTask)
 		}
 	case TASK_ASW_FACE_ENEMY_WITH_ERROR:
 		{
-			Vector vecEnemyLKP = GetEnemyLKP();			
-			if (!FInAimCone( vecEnemyLKP ))
-			{
-				float fAimYaw = CalcIdealYaw(vecEnemyLKP) + m_fMarineAimError;
-				GetMotor()->SetIdealYaw( fAimYaw );
-				//GetMotor()->SetIdealYawToTarget( vecEnemyLKP );
-				// asw
-				//GetMotor()->SetIdealYaw( CalcReasonableFacing( true ) ); // CalcReasonableFacing() is based on previously set ideal yaw
-				float flReasonable = CalcReasonableFacing( true );
-				//NDebugOverlay::YawArrow( GetAbsOrigin() + Vector( 0, 0, 24 ), flReasonable, 64, 16, 128, 128, 255, 0, true, 1.0f );
-				GetMotor()->SetIdealYaw(flReasonable);
-				SetTurnActivity(); 
-			}
-			else
-			{
-				float flReasonableFacing = CalcReasonableFacing( true );
-				//NDebugOverlay::YawArrow( GetAbsOrigin() + Vector( 0, 0, 24 ), flReasonableFacing, 64, 16, 128, 128, 255, 0, true, 1.0f );	// asw
-				if ( fabsf( flReasonableFacing - GetMotor()->GetIdealYaw() ) < 1 )
-					TaskComplete();
-				else
-				{
-					GetMotor()->SetIdealYaw( flReasonableFacing );
-					SetTurnActivity();
-				}
-			}
 			break;
 		}
 	case TASK_ASW_OVERKILL_SHOOT:
@@ -1487,7 +1679,12 @@ void CASW_Marine::StartTask(const Task_t *pTask)
 	case TASK_ASW_GET_PATH_TO_ORDER_POS:
 		{			
 			//NDebugOverlay::Line( GetAbsOrigin(), m_vecMoveToOrderPos, 255, 0, 0, true, 4.0f );
-			AI_NavGoal_t goal(m_vecMoveToOrderPos, ACT_RUN, AIN_HULL_TOLERANCE);			
+			float flTolerance = AIN_HULL_TOLERANCE;
+			if ( m_vecMoveToOrderPos == m_vecOffhandItemSpot )
+			{
+				flTolerance = 100.0f;
+			}
+			AI_NavGoal_t goal(m_vecMoveToOrderPos, ACT_RUN, flTolerance);			
 			GetNavigator()->SetGoal( goal );
 			TaskComplete();
 			break;
@@ -1499,6 +1696,18 @@ void CASW_Marine::StartTask(const Task_t *pTask)
 			else
 			{				
 				AI_NavGoal_t goal( GetFollowPos(), ACT_RUN, 60 ); // AIN_HULL_TOLERANCE
+				GetNavigator()->SetGoal( goal );
+				TaskComplete();
+			}
+		}
+		break;
+	case TASK_ASW_GET_PATH_TO_PROP:
+		{
+			if ( !GetPhysicsPropTarget() )
+				TaskFail("No prop");
+			else
+			{				
+				AI_NavGoal_t goal( GetPhysicsPropTarget()->WorldSpaceCenter(), ACT_RUN, 60 ); // AIN_HULL_TOLERANCE
 				GetNavigator()->SetGoal( goal );
 				TaskComplete();
 			}
@@ -1604,6 +1813,106 @@ void CASW_Marine::StartTask(const Task_t *pTask)
 		TaskComplete();
 		break;
 
+	case TASK_MELEE_ATTACK1:
+		{
+			if( !GetEnemy() )
+			{
+				TaskFail("No enemy!");
+			}
+			else if ( GetAbsOrigin().DistToSqr( GetEnemy()->GetAbsOrigin() ) > Square( 100.0f ) )
+			{
+				if ( GetEnemy() == GetPhysicsPropTarget() )
+				{
+					SetPhysicsPropTarget( NULL );
+				}
+				TaskFail("Melee target too far!");
+			}
+			else
+			{
+				DoAnimationEvent( (PlayerAnimEvent_t) ( PLAYERANIMEVENT_MELEE + ( int ) pTask->flTaskData ) ); // send anim event to clients
+				BaseClass::StartTask(pTask);
+			}
+		}
+		break;
+
+	case TASK_ASW_GET_PATH_TO_HEAL:
+		{
+			if( !m_hHealTarget )
+			{
+				TaskFail( FAIL_NO_GOAL );
+			}
+		}
+		break;
+
+	case TASK_ASW_MOVE_TO_HEAL:
+		{
+			if( !m_hHealTarget )
+			{
+				TaskFail( FAIL_NO_GOAL );
+			}
+		}
+		break;
+
+	case TASK_ASW_SWAP_TO_HEAL_GUN:
+		{
+			CASW_Weapon *pWeapon = GetActiveASWWeapon();
+			if( !pWeapon || pWeapon->Classify() != CLASS_ASW_HEAL_GUN )
+			{
+				for ( int iWeapon = 0; iWeapon < ASW_NUM_INVENTORY_SLOTS; iWeapon++ )
+				{
+					CASW_Weapon *pWeapon = GetASWWeapon( iWeapon );
+					if ( pWeapon && pWeapon->Classify() == CLASS_ASW_HEAL_GUN && pWeapon->HasAmmo() )
+					{
+						Weapon_Switch( pWeapon );
+						break;
+					}
+				}
+			}
+
+			TaskComplete();
+		}
+		break;
+
+	case TASK_ASW_HEAL_MARINE:
+		{
+			CASW_Weapon *pWeapon = GetActiveASWWeapon();
+			if( !pWeapon || pWeapon->Classify() != CLASS_ASW_HEAL_GUN || !pWeapon->HasAmmo() )
+			{
+				TaskComplete();
+			}
+			else
+			{
+				CASW_Weapon_Heal_Gun *pHealgun = static_cast<CASW_Weapon_Heal_Gun*>( pWeapon );
+
+				// if the gun to longer has a target...
+				if ( !pHealgun || !m_hHealTarget || 
+					m_hHealTarget->GetHealth() <= 0 || 
+					m_hHealTarget->GetHealth() >= m_hHealTarget->GetMaxHealth() * MARINE_STOP_HEAL_THRESHOLD ||
+					m_hHealTarget->GetAbsOrigin().DistToSqr( GetAbsOrigin() ) >= Square( CASW_Weapon_Heal_Gun::GetWeaponRange()*0.5 ) )
+				{
+					TaskComplete();
+				}
+				else
+				{
+					bool bHealFailed = false;
+					// facing another direction
+					Vector vecAttach = m_hHealTarget->GetAbsOrigin() - GetAbsOrigin();
+					Vector vecForward;
+
+					AngleVectors( ASWEyeAngles(), &vecForward );
+					if ( DotProduct( vecForward, vecAttach ) < 0.0f )
+					{
+						TaskComplete();
+						bHealFailed = true;
+					}
+
+					if ( !bHealFailed )
+						pHealgun->HealAttach( m_hHealTarget );
+				}
+			}
+		}
+		break;
+
 	default:
 		{
 			return BaseClass::StartTask(pTask);
@@ -1686,6 +1995,12 @@ const Vector &CASW_Marine::GetEnemyLKP() const
 	}
 	else
 	{
+		CASW_Prop_Physics *pPropPhysics = dynamic_cast< CASW_Prop_Physics *>( GetEnemy() );
+		if ( pPropPhysics && pPropPhysics->m_takedamage == DAMAGE_YES && pPropPhysics->m_iHealth > 0 )
+		{
+			return pPropPhysics->GetAbsOrigin();
+		}
+
 		return BaseClass::GetEnemyLKP();
 	}
 }
@@ -1700,6 +2015,8 @@ void CASW_Marine::RunTask( const Task_t *pTask )
 	// check for firing on the move, if our enemy is in range, with LOS and we're facing him
 	if (GetASWOrders() == ASW_ORDER_MOVE_TO || GetASWOrders() == ASW_ORDER_FOLLOW)
 	{
+		bool bMelee = GetCurSchedule()->GetId() == GetGlobalScheduleId( SCHED_MELEE_ATTACK_PROP1 );
+
 		if( !GetEnemy() )
 		{
 			if ( m_flLastGooScanTime + ASW_MARINE_GOO_SCAN_TIME < gpGlobals->curtime )
@@ -1713,56 +2030,73 @@ void CASW_Marine::RunTask( const Task_t *pTask )
 			{
 				SetEnemy( GetAlienGooTarget() );
 			}
+			else if( bMelee && GetPhysicsPropTarget() )
+			{
+				SetEnemy( GetPhysicsPropTarget() );
+			}
+		}
+		else if( !bMelee && GetEnemy() == GetPhysicsPropTarget() )
+		{
+			SetEnemy( NULL );
+			SetPhysicsPropTarget( NULL );
 		}
 
 		CASW_Weapon *pWeapon = GetActiveASWWeapon();
 		bool bOffensiveWeapon = (pWeapon && pWeapon->IsOffensiveWeapon());
-		Vector vecEnemyLKP = GetEnemyLKP();
-		if (bOffensiveWeapon && GetEnemy() && FInAimCone( vecEnemyLKP ) //FacingIdeal()
-			&& GetAbsOrigin().DistTo(GetEnemy()->GetAbsOrigin()) <= GetFollowSightRange() )
-		{
-			// check it's a valid offensive weapon
-			bool bWeaponHasLOS = WeaponLOSCondition( GetAbsOrigin(), GetEnemy()->EyePosition(), true );
-			if (!bWeaponHasLOS)
-				bWeaponHasLOS	= WeaponLOSCondition( GetAbsOrigin(), GetEnemy()->BodyTarget( GetAbsOrigin() ), true );
-			if (bWeaponHasLOS && !HasCondition(COND_ENEMY_TOO_FAR))
-			{
-				m_bWantsToFire = true;
-				m_fMarineAimError *= asw_marine_aim_error_decay_multiplier.GetFloat();
-				if (pTask->iTask != TASK_ASW_OVERKILL_SHOOT)
-					m_vecOverkillPos = vecEnemyLKP;
 
-				m_fRandomFacing = UTIL_VecToYaw(vecEnemyLKP - GetAbsOrigin());
-				float fTwitch = float(GetHealth()) / float(GetMaxHealth());
-				if (fTwitch < 0.2)
-					fTwitch = 0.2f;
-				m_fNewRandomFacingTime = gpGlobals->curtime + random->RandomFloat(5 * fTwitch, 9.0f * fTwitch);
+		if ( GetEnemy() )
+		{
+			Vector vecEnemyLKP = GetEnemyLKP();
+
+			if ( bOffensiveWeapon && !bMelee && FInAimCone( vecEnemyLKP ) && 
+				 GetAbsOrigin().DistTo( GetEnemy()->GetAbsOrigin() ) <= GetFollowSightRange() )
+			{
+				// check it's a valid offensive weapon
+				bool bWeaponHasLOS = WeaponLOSCondition( GetAbsOrigin(), GetEnemy()->EyePosition(), true );
+				if ( !bWeaponHasLOS )
+				{
+					bWeaponHasLOS = WeaponLOSCondition( GetAbsOrigin(), GetEnemy()->BodyTarget( GetAbsOrigin() ), true );
+				}
+
+				if ( bWeaponHasLOS && !HasCondition(COND_ENEMY_TOO_FAR) )
+				{
+					m_bWantsToFire = true;
+					m_fMarineAimError *= asw_marine_aim_error_decay_multiplier.GetFloat();
+					if (pTask->iTask != TASK_ASW_OVERKILL_SHOOT)
+						m_vecOverkillPos = vecEnemyLKP;
+
+					m_fRandomFacing = UTIL_VecToYaw(vecEnemyLKP - GetAbsOrigin());
+					float fTwitch = float(GetHealth()) / float(GetMaxHealth());
+					if (fTwitch < 0.2)
+						fTwitch = 0.2f;
+					m_fNewRandomFacingTime = gpGlobals->curtime + random->RandomFloat(5 * fTwitch, 9.0f * fTwitch);
+				}
+				else if ( asw_debug_marine_aim.GetBool() )
+				{
+					Msg( "Following AI not shooting enemy as we don't have weapon LOS\n" );
+				}
 			}
 			else if ( asw_debug_marine_aim.GetBool() )
 			{
-				Msg( "Following AI not shooting enemy as we don't have weapon LOS\n" );
+				Msg("Following AI not shooting enemy: InAimcone=%d FacingIdeal=%d\n",
+					FInAimCone( vecEnemyLKP ), FacingIdeal());
+
+				Vector los = ( vecEnemyLKP - GetAbsOrigin() );
+
+				// do this in 2D
+				los.z = 0;
+				VectorNormalize( los );
+
+				Vector facingDir = BodyDirection2D( );
+
+				float flDot = DotProduct( los, facingDir );
+				Msg( "  los = %f %f %f (%f)", VectorExpand( los ), UTIL_VecToYaw( los ) );
+				Msg( "  fac = %f %f %f (%f)", VectorExpand( facingDir ), UTIL_VecToYaw( facingDir ) );
+				Msg( "  flDot = %f eye = %f\n", flDot, UTIL_VecToYaw( EyeDirection2D() ) );
+
+				NDebugOverlay::Line( GetAbsOrigin(), GetAbsOrigin() + facingDir * 200, 0, 0, 255, true, 0.1f );
+				NDebugOverlay::Line( GetAbsOrigin(), GetAbsOrigin() + los * 200, 255, 0, 0, true, 0.1f );
 			}
-		}
-		else if ( asw_debug_marine_aim.GetBool() && GetEnemy() )
-		{
-			Msg("Following AI not shooting enemy: InAimcone=%d FacingIdeal=%d\n",
-				FInAimCone( vecEnemyLKP ), FacingIdeal());
-
-			Vector los = ( vecEnemyLKP - GetAbsOrigin() );
-
-			// do this in 2D
-			los.z = 0;
-			VectorNormalize( los );
-
-			Vector facingDir = BodyDirection2D( );
-
-			float flDot = DotProduct( los, facingDir );
-			Msg( "  los = %f %f %f (%f)", VectorExpand( los ), UTIL_VecToYaw( los ) );
-			Msg( "  fac = %f %f %f (%f)", VectorExpand( facingDir ), UTIL_VecToYaw( facingDir ) );
-			Msg( "  flDot = %f eye = %f\n", flDot, UTIL_VecToYaw( EyeDirection2D() ) );
-
-			NDebugOverlay::Line( GetAbsOrigin(), GetAbsOrigin() + facingDir * 200, 0, 0, 255, true, 0.1f );
-			NDebugOverlay::Line( GetAbsOrigin(), GetAbsOrigin() + los * 200, 255, 0, 0, true, 0.1f );
 		}
 	}
 
@@ -1772,6 +2106,11 @@ void CASW_Marine::RunTask( const Task_t *pTask )
 		{
 			GetMotor()->SetIdealYawAndUpdate( m_fHoldingYaw );
 			Scan();
+
+			if ( IsWaitFinished())
+			{
+				TaskComplete();
+			}
 			break;
 		}
 	case TASK_ASW_FACE_USING_ITEM:
@@ -1783,36 +2122,16 @@ void CASW_Marine::RunTask( const Task_t *pTask )
 			}
 			else
 			{
-				Vector diff = m_hUsingEntity.Get()->GetAbsOrigin() - GetAbsOrigin();
-				float fUsingYaw = UTIL_VecToYaw(diff);
+				CASW_Use_Area *pArea = dynamic_cast< CASW_Use_Area* >( m_hUsingEntity->GetBaseEntity() );
+				Vector vecUseTarget = m_hUsingEntity.Get()->GetAbsOrigin();
+				if ( pArea && pArea->GetProp() )
+					vecUseTarget = pArea->GetProp()->GetAbsOrigin();
+					
+				Vector diff = vecUseTarget - GetAbsOrigin();
+				float fUsingYaw = UTIL_VecToYaw( diff );
 				GetMotor()->SetIdealYawAndUpdate( fUsingYaw );
 			}
 			
-			break;
-		}
-	case TASK_ASW_FACE_RANDOM_WAIT:
-		{
-			if (GetEnemy())
-			{
-				Vector vecEnemyLKP = GetEnemyLKP();			
-				GetMotor()->SetIdealYawToTargetAndUpdate( vecEnemyLKP , AI_KEEP_YAW_SPEED );
-
-				m_fRandomFacing = UTIL_VecToYaw(vecEnemyLKP - GetAbsOrigin());
-				//Msg("has enemy, setting facing to %f\n", m_fRandomFacing);
-				float fTwitch = float(GetHealth()) / float(GetMaxHealth());
-				if (fTwitch < 0.2)
-					fTwitch = 0.2f;
-				m_fNewRandomFacingTime = gpGlobals->curtime + random->RandomFloat(5 * fTwitch, 9.0f * fTwitch);
-			}
-			else
-			{
-				GetMotor()->UpdateYaw();
-			}
-
-			if ( IsWaitFinished())
-			{
-				TaskComplete();
-			}
 			break;
 		}
 	case TASK_ASW_FACE_FOLLOW_WAIT:
@@ -1903,28 +2222,7 @@ void CASW_Marine::RunTask( const Task_t *pTask )
 			// If the yaw is locked, this function will not act correctly
 			Assert( GetMotor()->IsYawLocked() == false );
 
-			Vector vecEnemyLKP = GetEnemyLKP();
-			float fAimYaw = CalcIdealYaw(vecEnemyLKP) + m_fMarineAimError;
-			GetMotor()->SetIdealYaw( fAimYaw );
-
-			if (!FInAimCone( vecEnemyLKP ))
-			{
-				GetMotor()->SetIdealYaw( fAimYaw );
-				//GetMotor()->SetIdealYawToTarget( vecEnemyLKP );
-				// asw
-				//GetMotor()->SetIdealYaw( CalcReasonableFacing( true ) ); // CalcReasonableFacing() is based on previously set ideal yaw
-				//float flReasonable = CalcReasonableFacing( true );
-				//NDebugOverlay::YawArrow( GetAbsOrigin() + Vector( 0, 0, 24 ), flReasonable, 64, 16, 128, 128, 255, 0, true, 1.0f );
-			}
-			else
-			{
-				float flReasonableFacing = CalcReasonableFacing( true );
-				//NDebugOverlay::YawArrow( GetAbsOrigin() + Vector( 0, 0, 24 ), flReasonableFacing, 64, 16, 128, 128, 255, 0, true, 1.0f );
-				if ( fabsf( flReasonableFacing - GetMotor()->GetIdealYaw() ) > 1 )
-					GetMotor()->SetIdealYaw( flReasonableFacing );
-			}
-
-			GetMotor()->UpdateYaw();
+			UpdateFacing();
 			
 			if ( FacingIdeal() )
 			{
@@ -2017,6 +2315,121 @@ void CASW_Marine::RunTask( const Task_t *pTask )
 			TaskComplete();
 		}
 		break;
+
+	case TASK_ASW_GET_PATH_TO_HEAL:
+		{
+			if( m_hHealTarget )
+			{
+				AI_NavGoal_t goal( m_hHealTarget->GetAbsOrigin(), ACT_RUN, CASW_Weapon_Heal_Gun::GetWeaponRange() * 0.5f );
+				GetNavigator()->SetGoal( goal );
+			}
+			TaskComplete();
+		}
+		break;
+
+	case TASK_ASW_MOVE_TO_HEAL:
+		{
+			// if target is still valid, move to target
+			if(  m_hHealTarget )
+			{
+				UpdateFacing();
+				bool bTimeExpired = ( pTask->flTaskData != 0 && pTask->flTaskData < gpGlobals->curtime - GetTimeTaskStarted() );
+				bool bArrived = ( ( GetNavigator()->GetGoalPos() - GetAbsOrigin() ).LengthSqr() < Square( CASW_Weapon_Heal_Gun::GetWeaponRange()*0.5f ) );
+				if ( bTimeExpired || GetNavigator()->GetGoalType() == GOALTYPE_NONE || bArrived )
+				{
+					TaskComplete();
+					GetNavigator()->StopMoving();
+				}
+				else if (!GetNavigator()->IsGoalActive())
+				{
+					SetIdealActivity( GetStoppedActivity() );
+				}
+				else
+				{
+					// Check validity of goal type
+					ValidateNavGoal();
+
+					// see if target marine has moved far enough that we need to adjust path
+					const Vector &vecCurrentPos = m_hHealTarget->GetAbsOrigin();
+					if ( ( GetNavigator()->GetGoalPos() - vecCurrentPos ).LengthSqr() > Square( CASW_Weapon_Heal_Gun::GetWeaponRange()*0.5f ) )
+					{
+						if ( GetNavigator()->GetNavType() != NAV_JUMP )
+						{
+							if ( !GetNavigator()->UpdateGoalPos( vecCurrentPos ) )
+							{
+								TaskFail( FAIL_NO_ROUTE );
+							}
+						}
+					}
+				}
+			}
+			else
+			// otherwise, the move task is complete (either we've arrived or the target is invalid)
+			{
+				m_hHealTarget = NULL;
+				TaskComplete();
+			}
+		}
+		break;
+
+	case TASK_ASW_SWAP_TO_HEAL_GUN:
+		{
+			// this is done in StartTask
+		}
+		break;
+
+	case TASK_ASW_HEAL_MARINE:
+		{
+			CASW_Weapon *pWeapon = GetActiveASWWeapon();
+			if( !m_hHealTarget || !pWeapon || pWeapon->Classify() != CLASS_ASW_HEAL_GUN || !pWeapon->HasAmmo() )
+			{
+				TaskComplete();
+			}
+			else
+			{
+				CASW_Weapon_Heal_Gun *pHealgun = static_cast<CASW_Weapon_Heal_Gun*>( pWeapon );
+
+				bool bHealSucceeded = true;
+
+				// if the gun to longer has a target...
+				if ( m_hHealTarget->GetHealth() <= 0 || 
+					m_hHealTarget->GetHealth() >= m_hHealTarget->GetMaxHealth() * MARINE_STOP_HEAL_THRESHOLD )
+				{
+					TaskComplete();
+					bHealSucceeded = false;
+				}
+				else
+				{
+					if ( m_hHealTarget->GetAbsOrigin().DistToSqr( GetAbsOrigin() ) >= Square( CASW_Weapon_Heal_Gun::GetWeaponRange()*0.75 ) )
+					{
+						TaskComplete();
+					}
+					else
+					{
+						// facing another direction
+						Vector vecAttach = m_hHealTarget->GetAbsOrigin() - GetAbsOrigin();
+						Vector vecForward;
+
+						AngleVectors( ASWEyeAngles(), &vecForward );
+						if ( DotProduct( vecForward, vecAttach ) < 0.0f )
+						{
+							TaskComplete();
+						}
+					}
+				}
+
+				if ( !pHealgun || !pHealgun->HasHealAttachTarget() )
+				{
+					bHealSucceeded = false;
+					TaskComplete();
+				}
+
+				if ( bHealSucceeded )
+					pHealgun->PrimaryAttack();
+			}		
+		}
+		break;
+
 	default:
 		{
 		BaseClass::RunTask(pTask);
@@ -2028,32 +2441,6 @@ void CASW_Marine::RunTask( const Task_t *pTask )
 		//Msg("Stopped firing\n");
 	}
 }
-/*
-void CASW_Marine::RunMarineShootingTask()
-{
-	// make us aim at our enemy
-	Vector vecEnemyLKP = GetEnemyLKP();
-
-	// If our enemy was killed, but I'm not done animating, the last known position comes
-	// back as the origin and makes the me face the world origin if my attack schedule
-	// doesn't break when my enemy dies. (sjb)
-	if( vecEnemyLKP != vec3_origin )
-	{
-		if ( ( pTask->iTask == SCHED_ASW_RANGE_ATTACK1 || pTask->iTask == TASK_RELOAD ) && 
-			 ( CapabilitiesGet() & bits_CAP_AIM_GUN ) && 
-			 FInAimCone( vecEnemyLKP ) )
-		{
-			// Arms will aim, so leave body yaw as is
-			GetMotor()->SetIdealYawAndUpdate( GetMotor()->GetIdealYaw(), AI_KEEP_YAW_SPEED );
-		}
-		else
-		{
-			GetMotor()->SetIdealYawToTargetAndUpdate( vecEnemyLKP, AI_KEEP_YAW_SPEED );
-		}
-	}
-
-}
-*/
 
 void CASW_Marine::CheckForAIWeaponSwitch()
 {
@@ -2119,17 +2506,12 @@ void CASW_Marine::RunTaskRangeAttack1( const Task_t *pTask )
 			 ( CapabilitiesGet() & bits_CAP_AIM_GUN ) && 
 			 FInAimCone( vecEnemyLKP ) )
 		{
-			// Arms will aim, so leave body yaw as is
-			//GetMotor()->SetIdealYawAndUpdate( GetMotor()->GetIdealYaw(), AI_KEEP_YAW_SPEED );
-
-			//GetMotor()->SetIdealYawToTargetAndUpdate( vecEnemyLKP, AI_KEEP_YAW_SPEED );
 			GetMotor()->SetIdealYawAndUpdate( fAimYaw, AI_KEEP_YAW_SPEED );
 			if (pTask->iTask != TASK_ASW_OVERKILL_SHOOT)
 				m_fOverkillShootTime = gpGlobals->curtime + ASW_OVERKILL_TIME;
 		}
 		else
 		{
-			//GetMotor()->SetIdealYawToTargetAndUpdate( vecEnemyLKP, AI_KEEP_YAW_SPEED );
 			GetMotor()->SetIdealYawAndUpdate( fAimYaw, AI_KEEP_YAW_SPEED );
 		}
 		if (pTask->iTask != TASK_ASW_OVERKILL_SHOOT)
@@ -2180,23 +2562,30 @@ bool CASW_Marine::SetNewAimError(CBaseEntity *pTarget)
 {
 	if (!pTarget)
 		return false;
+
 	// find our current yaw to the enemy
-	Vector diff = pTarget->GetAbsOrigin() - GetAbsOrigin();
-	diff.z = 0;
-	float angle = VecToYaw(diff);
-	bool bLeft = angle > 180.0f;	// if he to the left or the right of us?
-	if (bLeft)
-		angle -= 180.0f;
-
+	float currentYaw = UTIL_AngleMod( GetLocalAngles().y );
+	Vector	enemyDir = GetEnemy()->WorldSpaceCenter() - WorldSpaceCenter();
+	VectorNormalize( enemyDir );
+	float angleDiff = VecToYaw( enemyDir );
+	angleDiff = UTIL_AngleDiff( angleDiff, currentYaw );
+	
 	//  create some random error amount, within our angle
-	m_fMarineAimError = random->RandomFloat(MIN(asw_marine_aim_error_min.GetFloat(), angle), MIN(asw_marine_aim_error_max.GetFloat(), angle));
-	//if (random->RandomFloat(0, 1) < 0.5f)
-	if (bLeft)
-		m_fMarineAimError *= -1;
+	m_fMarineAimError = random->RandomFloat( asw_marine_aim_error_min.GetFloat(), asw_marine_aim_error_max.GetFloat() );
+	if ( m_fMarineAimError > fabs( angleDiff ) )
+	{
+		m_fMarineAimError = fabs( angleDiff );
+	}
+	
+	if ( angleDiff > 0 )
+	{
+		m_fMarineAimError = -m_fMarineAimError;
+	}
 
-	//m_fMarineAimError = 120;	// extreme for testing
-
-	//Msg("Set marine's aim error to %f\n", m_fMarineAimError);
+	if ( asw_debug_marine_aim.GetBool() )
+	{
+		Msg( "Set marine's aim error to %f\n", m_fMarineAimError );
+	}
 
 	return true;
 }
@@ -2204,9 +2593,6 @@ bool CASW_Marine::SetNewAimError(CBaseEntity *pTarget)
 // adjusts a target point by our aim error angle
 void CASW_Marine::AddAimErrorToTarget(Vector &vecTarget)
 {
-	//vecTarget += GetAbsOrigin();
-
-	//Vector diff = vecTarget - GetAbsOrigin();
 	Vector diff = vecTarget;
 	Vector diff_rotated;
 
@@ -2214,14 +2600,7 @@ void CASW_Marine::AddAimErrorToTarget(Vector &vecTarget)
 	AngleMatrix(QAngle(0, m_fMarineAimError, 0), fRotateMatrix);
 	VectorRotate( diff, fRotateMatrix, diff_rotated);
 	VectorRotate(diff, QAngle(0, m_fMarineAimError, 0), diff_rotated);
-	//Msg("previous ang=%f after ang=%f error=%f\n", VecToYaw(diff), VecToYaw(diff_rotated), m_fMarineAimError);
-
-	//NDebugOverlay::Line( GetAbsOrigin(), vecTarget, 255, 0, 0, true, 0.1f );	
-
-	//vecTarget = GetAbsOrigin() + diff_rotated;
 	vecTarget = diff_rotated;
-
-	//NDebugOverlay::Line( GetAbsOrigin(), vecTarget, 255, 255, 0, true, 0.1f );
 
 	return;
 }
@@ -2320,12 +2699,45 @@ void CASW_Marine::DrawDebugGeometryOverlays()
 	}
 }
 
+ConVar asw_marine_face_last_enemy_time( "asw_marine_face_last_enemy_time", "5.0", FCVAR_CHEAT, "Amount of time that AI marines will face their last enemy after losing it while in follow mode" );
+
 void CASW_Marine::UpdateFacing()
 {
-	if ( GetEnemy() )
+	if ( gpGlobals->curtime > m_flNextYawOffsetTime )
+	{
+		RecalculateAIYawOffset();
+	}
+
+	if ( m_vecFacingPointFromServer.Get() != vec3_origin )
+	{
+		float flAimYaw = UTIL_VecToYaw( m_vecFacingPointFromServer.Get() - GetAbsOrigin() );
+		GetMotor()->SetIdealYawAndUpdate( flAimYaw );
+	}
+	else if ( GetEnemy() )
 	{
 		Vector vecEnemyLKP = GetEnemyLKP();
-		float flAimYaw = CalcIdealYaw( vecEnemyLKP );// + m_fMarineAimError;	// TODO: put aim error back in
+		float flAimYaw = CalcIdealYaw( vecEnemyLKP ) + m_fMarineAimError;
+		GetMotor()->SetIdealYawAndUpdate( flAimYaw );
+
+		m_flLastEnemyYaw = flAimYaw;
+		m_flLastEnemyYawTime = gpGlobals->curtime;
+		m_flAIYawOffset = 0;
+
+		if ( asw_debug_marine_aim.GetBool() )
+		{
+			Vector vecAim;
+			QAngle angAim = QAngle( 0, flAimYaw, 0 );
+			AngleVectors( angAim, &vecAim );
+
+			NDebugOverlay::Line( GetAbsOrigin(), GetAbsOrigin() + vecAim * 50, 255, 255, 0, false, 0.1f );
+			NDebugOverlay::Line( GetAbsOrigin(), vecEnemyLKP, 255, 255, 255, false, 0.1f );
+			Msg( "aim error = %f fAimYaw = %f\n", m_fMarineAimError, flAimYaw );
+		}
+	}
+	else if ( IsCurSchedule( SCHED_ASW_MOVE_TO_ORDER_POS ) )		// face our order destination
+	{
+		Vector vecEnemyLKP = GetEnemyLKP();
+		float flAimYaw = CalcIdealYaw( m_vecMoveToOrderPos );
 		GetMotor()->SetIdealYawAndUpdate( flAimYaw );
 
 		if ( asw_debug_marine_aim.GetBool() )
@@ -2339,9 +2751,42 @@ void CASW_Marine::UpdateFacing()
 			Msg( "aim error = %f fAimYaw = %f\n", m_fMarineAimError, flAimYaw );
 		}
 	}
+	else if ( IsCurSchedule( SCHED_ASW_HEAL_MARINE ) )		// face the marine that we want to heal
+	{
+		if ( m_hHealTarget.Get() )
+		{
+			float flAimYaw = CalcIdealYaw( m_hHealTarget.Get()->GetAbsOrigin() );
+			GetMotor()->SetIdealYawAndUpdate( flAimYaw );
+
+			if ( asw_debug_marine_aim.GetBool() )
+			{
+				Vector vecAim;
+				QAngle angAim = QAngle( 0, flAimYaw, 0 );
+				AngleVectors( angAim, &vecAim );
+
+				NDebugOverlay::Line( GetAbsOrigin(), GetAbsOrigin() + vecAim * 50, 0, 255, 0, false, 0.2f );
+			}
+		}
+	}
 	else if ( GetASWOrders() == ASW_ORDER_FOLLOW )
 	{
-		GetMotor()->SetIdealYawAndUpdate(  GetSquadFormation()->GetYaw( GetSquadFormation()->Find(this) ) );
+		float flAimYaw = GetSquadFormation()->GetYaw( GetSquadFormation()->Find(this) );
+		if ( gpGlobals->curtime < m_flLastEnemyYawTime + asw_marine_face_last_enemy_time.GetFloat() )
+		{
+			flAimYaw = m_flLastEnemyYaw;
+		}
+		flAimYaw += m_flAIYawOffset;
+		GetMotor()->SetIdealYawAndUpdate( flAimYaw );
+		
+		if ( asw_debug_marine_aim.GetBool() )
+		{
+			Vector vecAim;
+			QAngle angAim = QAngle( 0, flAimYaw, 0 );
+			AngleVectors( angAim, &vecAim );
+
+			NDebugOverlay::Line( GetAbsOrigin(), GetAbsOrigin() + vecAim * 50, 255, 255, 0, false, 0.1f );
+			Msg( "aim error = %f fAimYaw = %f m_flAIYawOffset = %f\n", m_fMarineAimError, flAimYaw, m_flAIYawOffset );
+		}
 	}
 // 	else
 // 	{
@@ -2578,14 +3023,13 @@ bool CASW_Marine::FInAimCone( const Vector &vecSpot )
 
 void CASW_Marine::OnWeldStarted()
 {
-	Msg( "Marine now waiting for weld\n" );
 	m_bWaitingForWeld = true;
+	m_flBeginWeldTime = gpGlobals->curtime;
 	SetCondition( COND_ASW_NEW_ORDERS );
 }
 
 void CASW_Marine::OnWeldFinished()
 {
-	Msg( "Marine stopped waiting for weld\n" );
 	m_bWaitingForWeld = false;
 	SetCondition( COND_ASW_NEW_ORDERS );
 }
@@ -2657,6 +3101,43 @@ bool CASW_Marine::FValidateHintType( CAI_Hint *pHint )
 	return BaseClass::FValidateHintType( pHint );
 }
 
+ConVar asw_marine_random_yaw( "asw_marine_random_yaw", "40", FCVAR_NONE, "Min/max angle the marine will change his yaw when idling in follow mode" );
+ConVar asw_marine_yaw_interval_min( "asw_marine_yaw_interval_min", "3", FCVAR_NONE, "Min time between AI marine shifting his yaw" );
+ConVar asw_marine_yaw_interval_max( "asw_marine_yaw_interval_max", "8", FCVAR_NONE, "Max time between AI marine shifting his yaw" );
+ConVar asw_marine_toggle_crouch_chance( "asw_marine_toggle_crouch_chance", "0.4", FCVAR_NONE, "Chance of AI changing between crouched and non-crouched while idling in follow mode" );
+
+void CASW_Marine::RecalculateAIYawOffset()
+{
+	m_flAIYawOffset = RandomFloat( -asw_marine_random_yaw.GetFloat(), asw_marine_random_yaw.GetFloat() );
+	if ( asw_blind_follow.GetBool() )
+	{
+		m_bAICrouch = ( GetASWOrders() == ASW_ORDER_HOLD_POSITION );
+	}
+	else if ( RandomFloat() < asw_marine_toggle_crouch_chance.GetFloat() )
+	{
+		m_bAICrouch = !m_bAICrouch;
+	}
+	m_flNextYawOffsetTime = gpGlobals->curtime + RandomFloat( asw_marine_yaw_interval_min.GetFloat(), asw_marine_yaw_interval_max.GetFloat() );
+}
+
+// disables collision between the marine and certain props that the marine cannot break reliably
+void CASW_Marine::CheckForDisablingAICollision( CBaseEntity *pEntity )
+{
+	if ( !pEntity )
+		return;
+
+	// don't disable collision between the marine and breakable crates
+	const char *szModelName = STRING( pEntity->GetModelName() );
+	if ( !szModelName )
+		return;
+
+	if ( !CanMarineGetStuckOnProp( szModelName ) )
+		return;
+
+	PhysDisableEntityCollisions( this, pEntity );
+	SetPhysicsPropTarget( NULL );
+}
+
 //-----------------------------------------------------------------------------
 // Schedules
 //-----------------------------------------------------------------------------
@@ -2666,6 +3147,9 @@ AI_BEGIN_CUSTOM_NPC( asw_marine, CASW_Marine )
 	DECLARE_CONDITION( COND_ASW_BEGIN_RAPPEL )
 	DECLARE_CONDITION( COND_SQUADMATE_WANTS_AMMO )
 	DECLARE_CONDITION( COND_SQUADMATE_NEEDS_AMMO )
+	DECLARE_CONDITION( COND_PATH_BLOCKED_BY_PHYSICS_PROP )
+	DECLARE_CONDITION( COND_PROP_DESTROYED )
+	DECLARE_CONDITION( COND_COMPLETELY_OUT_OF_AMMO )
 
 	DECLARE_TASK( TASK_ASW_FACE_HOLDING_YAW )
 	DECLARE_TASK( TASK_ASW_FACE_USING_ITEM )
@@ -2674,7 +3158,7 @@ AI_BEGIN_CUSTOM_NPC( asw_marine, CASW_Marine )
 	DECLARE_TASK( TASK_ASW_OVERKILL_SHOOT )
 	DECLARE_TASK( TASK_ASW_GET_PATH_TO_ORDER_POS )
 	DECLARE_TASK( TASK_ASW_GET_PATH_TO_FOLLOW_TARGET )
-	DECLARE_TASK( TASK_ASW_FACE_RANDOM_WAIT )
+	DECLARE_TASK( TASK_ASW_GET_PATH_TO_PROP )
 	DECLARE_TASK( TASK_ASW_FACE_FOLLOW_WAIT )
 	DECLARE_TASK( TASK_ASW_GET_BACK_OFF_PATH )
 	DECLARE_TASK( TASK_ASW_WAIT_FOR_FOLLOW_MOVEMENT )
@@ -2687,6 +3171,10 @@ AI_BEGIN_CUSTOM_NPC( asw_marine, CASW_Marine )
 	DECLARE_TASK( TASK_ASW_MOVE_TO_GIVE_AMMO )
 	DECLARE_TASK( TASK_ASW_SWAP_TO_AMMO_BAG )
 	DECLARE_TASK( TASK_ASW_GIVE_AMMO_TO_MARINE )
+	DECLARE_TASK( TASK_ASW_GET_PATH_TO_HEAL )
+	DECLARE_TASK( TASK_ASW_MOVE_TO_HEAL )
+	DECLARE_TASK( TASK_ASW_SWAP_TO_HEAL_GUN )
+	DECLARE_TASK( TASK_ASW_HEAL_MARINE )
 
 	DECLARE_ANIMEVENT( AE_MARINE_KICK )
 	DECLARE_ANIMEVENT( AE_MARINE_UNFREEZE )
@@ -2701,7 +3189,7 @@ AI_BEGIN_CUSTOM_NPC( asw_marine, CASW_Marine )
 		"	Tasks"
 		"		TASK_STOP_MOVING			0"
 		//"		TASK_SET_ACTIVITY			ACTIVITY:ACT_IDLE"
-		"		TASK_ASW_FACE_HOLDING_YAW		0"	
+		"		TASK_ASW_FACE_HOLDING_YAW		2"	
 		""
 		"	Interrupts"
 		"		COND_NEW_ENEMY"
@@ -2806,11 +3294,11 @@ AI_BEGIN_CUSTOM_NPC( asw_marine, CASW_Marine )
 		SCHED_ASW_MOVE_TO_ORDER_POS,
 
 		"	Tasks"		
-		"		TASK_SET_FAIL_SCHEDULE			SCHEDULE:SCHED_ASW_HOLD_POSITION"
+		"		TASK_SET_FAIL_SCHEDULE			SCHEDULE:SCHED_ASW_FOLLOW_WAIT"
 		"		TASK_ASW_GET_PATH_TO_ORDER_POS		0"
 		"		TASK_ASW_CHATTER_CONFIRM		0.4"
 		"		TASK_RUN_PATH					0"	
-		"		TASK_WAIT_FOR_MOVEMENT			0"
+		"		TASK_ASW_WAIT_FOR_MOVEMENT			0"
 		"		TASK_STOP_MOVING				1"		
 		""
 		"	Interrupts"
@@ -2847,7 +3335,6 @@ AI_BEGIN_CUSTOM_NPC( asw_marine, CASW_Marine )
 		"	Tasks"
 		"		TASK_STOP_MOVING			0"
 		"		TASK_ASW_FACE_FOLLOW_WAIT	0.3"
-		//"		TASK_ASW_FACE_RANDOM_WAIT	0.3"
 		""
 		"	Interrupts"
 		"		COND_NEW_ENEMY"
@@ -2958,6 +3445,81 @@ AI_BEGIN_CUSTOM_NPC( asw_marine, CASW_Marine )
 		"	Interrupts"
 		""
 	);
+
+	//===============================================
+	//===============================================
+	DEFINE_SCHEDULE
+		(
+		SCHED_ASW_HEAL_MARINE,
+
+		"	Tasks"
+		"		TASK_ASW_GET_PATH_TO_HEAL			0"
+		"		TASK_ASW_MOVE_TO_HEAL				0"
+		"		TASK_ASW_SWAP_TO_HEAL_GUN			0"
+		"		TASK_ASW_HEAL_MARINE				0"
+		""
+		"	Interrupts"
+		""
+		);
+
+	//=========================================================
+	//=========================================================
+	DEFINE_SCHEDULE
+		(
+		SCHED_MELEE_ATTACK_PROP1,
+
+		"	Tasks"
+		"		TASK_STOP_MOVING		0"
+		"		TASK_ASW_GET_PATH_TO_PROP		40"	// 40 = attack distance
+		"		TASK_RUN_PATH			 0"
+		"		TASK_WAIT_FOR_MOVEMENT	0"
+		"		TASK_FACE_ENEMY			0"
+		"		TASK_ANNOUNCE_ATTACK	1"	// 1 = primary attack
+		"		TASK_MELEE_ATTACK1		1"
+		"		TASK_FACE_ENEMY			0"
+		"		TASK_ANNOUNCE_ATTACK	1"	// 1 = primary attack
+		"		TASK_MELEE_ATTACK1		2"
+		"		TASK_FACE_ENEMY			0"
+		"		TASK_ANNOUNCE_ATTACK	1"	// 1 = primary attack
+		"		TASK_MELEE_ATTACK1		3"
+		""
+		"	Interrupts"
+		//"		COND_NEW_ENEMY"
+		"		COND_PROP_DESTROYED"
+		"		COND_LIGHT_DAMAGE"
+		"		COND_HEAVY_DAMAGE"
+		"		COND_ENEMY_OCCLUDED"
+		);
+
+	//=========================================================
+	//=========================================================
+	DEFINE_SCHEDULE
+		(
+		SCHED_ENGAGE_AND_MELEE_ATTACK1,
+
+		"	Tasks"
+		"		TASK_STOP_MOVING		0"
+		"		TASK_GET_CHASE_PATH_TO_ENEMY		40"	// 40 = attack distance
+		"		TASK_RUN_PATH			 0"	
+		"		TASK_WAIT_FOR_MOVEMENT	0"
+		"		TASK_FACE_ENEMY			0"
+		"		TASK_ANNOUNCE_ATTACK	1"	// 1 = primary attack
+		"		TASK_MELEE_ATTACK1		1"
+		"		TASK_FACE_ENEMY			0"
+		"		TASK_ANNOUNCE_ATTACK	1"	// 1 = primary attack
+		"		TASK_MELEE_ATTACK1		2"
+		"		TASK_FACE_ENEMY			0"
+		"		TASK_ANNOUNCE_ATTACK	1"	// 1 = primary attack
+		"		TASK_MELEE_ATTACK1		3"
+		""
+		"	Interrupts"
+		"		COND_NEW_ENEMY"
+		"		COND_ENEMY_DEAD"
+		"		COND_LIGHT_DAMAGE"
+		"		COND_HEAVY_DAMAGE"
+		"		COND_ENEMY_OCCLUDED"
+		);
+
 AI_END_CUSTOM_NPC()
 
 //	DECLARE_TASK( TASK_ASW_TRACK_AND_FIRE )

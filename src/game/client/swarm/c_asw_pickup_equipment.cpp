@@ -13,7 +13,6 @@ END_RECV_TABLE()
 
 C_ASW_Pickup_Weapon_Medkit::C_ASW_Pickup_Weapon_Medkit()
 {	
-	Q_snprintf(m_szUseIconText, sizeof(m_szUseIconText), "#asw_take_medkit");
 }
 
 //---------
@@ -25,9 +24,7 @@ END_RECV_TABLE()
 
 C_ASW_Pickup_Weapon_Sentry::C_ASW_Pickup_Weapon_Sentry()
 {
-	Q_snprintf(m_szUseIconText, sizeof(m_szUseIconText), "#asw_take_sentry_case");
 
-	//m_fAmbientLight = 0.5f;
 }
 
 //---------
@@ -39,9 +36,7 @@ END_RECV_TABLE()
 
 C_ASW_Pickup_Weapon_Sentry_Flamer::C_ASW_Pickup_Weapon_Sentry_Flamer()
 {
-	Q_snprintf(m_szUseIconText, sizeof(m_szUseIconText), "#asw_take_flamer_sentry_case");
 
-	//m_fAmbientLight = 0.5f;
 }
 
 //---------
@@ -53,9 +48,6 @@ END_RECV_TABLE()
 
 C_ASW_Pickup_Weapon_Sentry_Cannon::C_ASW_Pickup_Weapon_Sentry_Cannon()
 {
-	Q_snprintf(m_szUseIconText, sizeof(m_szUseIconText), "#asw_take_cannon_sentry_case");
-
-	//m_fAmbientLight = 0.5f;
 }
 
 //---------
@@ -67,9 +59,6 @@ END_RECV_TABLE()
 
 C_ASW_Pickup_Weapon_Sentry_Freeze::C_ASW_Pickup_Weapon_Sentry_Freeze()
 {
-	Q_snprintf(m_szUseIconText, sizeof(m_szUseIconText), "#asw_take_freeze_sentry_case");
-
-	//m_fAmbientLight = 0.5f;
 }
 
 //---------
@@ -81,9 +70,6 @@ END_RECV_TABLE()
 
 C_ASW_Pickup_Weapon_Tesla_Trap::C_ASW_Pickup_Weapon_Tesla_Trap()
 {
-	Q_snprintf(m_szUseIconText, sizeof(m_szUseIconText), "#asw_take_tesla_trap");
-
-	//m_fAmbientLight = 0.5f;
 }
 
 //---------
@@ -95,9 +81,6 @@ END_RECV_TABLE()
 
 C_ASW_Pickup_Weapon_Ammo_Bag::C_ASW_Pickup_Weapon_Ammo_Bag()
 {
-	Q_snprintf(m_szUseIconText, sizeof(m_szUseIconText), "#asw_take_ammo_bag");
-
-	//m_fAmbientLight = 0.5f;
 }
 
 //---------
@@ -109,9 +92,6 @@ END_RECV_TABLE()
 
 C_ASW_Pickup_Weapon_Ammo_Satchel::C_ASW_Pickup_Weapon_Ammo_Satchel()
 {
-	Q_snprintf(m_szUseIconText, sizeof(m_szUseIconText), "#asw_take_ammo_satchel");
-
-	//m_fAmbientLight = 0.5f;
 }
 
 //---------
@@ -123,9 +103,6 @@ END_RECV_TABLE()
 
 C_ASW_Pickup_Weapon_Medical_Satchel::C_ASW_Pickup_Weapon_Medical_Satchel()
 {
-	Q_snprintf(m_szUseIconText, sizeof(m_szUseIconText), "#asw_take_med_satchel");
-
-	//m_fAmbientLight = 0.5f;
 }
 
 //---------
@@ -137,7 +114,6 @@ END_RECV_TABLE()
 
 C_ASW_Pickup_Weapon_Stim::C_ASW_Pickup_Weapon_Stim()
 {
-	Q_snprintf(m_szUseIconText, sizeof(m_szUseIconText), "#asw_take_stim_pack");
 }
 
 //---------
@@ -149,7 +125,6 @@ END_RECV_TABLE()
 
 C_ASW_Pickup_Weapon_Flares::C_ASW_Pickup_Weapon_Flares()
 {	
-	Q_snprintf(m_szUseIconText, sizeof(m_szUseIconText), "#asw_take_flares");
 }
 
 //---------
@@ -161,7 +136,6 @@ END_RECV_TABLE()
 
 C_ASW_Pickup_Weapon_Mines::C_ASW_Pickup_Weapon_Mines()
 {
-	Q_snprintf(m_szUseIconText, sizeof(m_szUseIconText), "#asw_take_mines");
 }
 
 //---------
@@ -173,7 +147,6 @@ END_RECV_TABLE()
 
 C_ASW_Pickup_Weapon_T75::C_ASW_Pickup_Weapon_T75()
 {
-	Q_snprintf(m_szUseIconText, sizeof(m_szUseIconText), "#asw_take_t75");
 }
 
 //---------
@@ -185,7 +158,6 @@ END_RECV_TABLE()
 
 C_ASW_Pickup_Weapon_Heal_Grenade::C_ASW_Pickup_Weapon_Heal_Grenade()
 {
-	Q_snprintf(m_szUseIconText, sizeof(m_szUseIconText), "#asw_take_heal_grenade");
 }
 
 //---------
@@ -197,7 +169,6 @@ END_RECV_TABLE()
 
 C_ASW_Pickup_Weapon_Buff_Grenade::C_ASW_Pickup_Weapon_Buff_Grenade()
 {
-	Q_snprintf(m_szUseIconText, sizeof(m_szUseIconText), "#asw_take_damage_amp");
 }
 
 //---------
@@ -209,7 +180,6 @@ END_RECV_TABLE()
 
 C_ASW_Pickup_Hornet_Barrage::C_ASW_Pickup_Hornet_Barrage()
 {
-	Q_snprintf(m_szUseIconText, sizeof(m_szUseIconText), "#asw_take_hornet_barrage");
 }
 
 //---------
@@ -221,7 +191,6 @@ END_RECV_TABLE()
 
 C_ASW_Pickup_Weapon_Flashlight::C_ASW_Pickup_Weapon_Flashlight()
 {
-	Q_snprintf(m_szUseIconText, sizeof(m_szUseIconText), "#asw_take_flashlight");
 }
 
 //---------
@@ -233,5 +202,4 @@ END_RECV_TABLE()
 
 C_ASW_Pickup_Weapon_Welder::C_ASW_Pickup_Weapon_Welder()
 {
-	Q_snprintf(m_szUseIconText, sizeof(m_szUseIconText), "#asw_take_welder");
 }

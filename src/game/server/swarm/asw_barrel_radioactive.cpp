@@ -5,6 +5,7 @@
 #include "asw_marine.h"
 #include "soundenvelope.h"
 #include "cvisibilitymonitor.h"
+#include "particle_parse.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -13,7 +14,6 @@
 
 
 LINK_ENTITY_TO_CLASS( asw_barrel_radioactive, CASW_Barrel_Radioactive );
-PRECACHE_REGISTER( asw_barrel_radioactive );
 
 BEGIN_DATADESC( CASW_Barrel_Radioactive )	
 	DEFINE_SOUNDPATCH( m_pRadSound ),
@@ -38,6 +38,7 @@ void CASW_Barrel_Radioactive::Spawn()
 	SetModelName( AllocPooledString( ASW_RADIOACTIVE_BARREL_MODEL_NAME ) );
 	Precache();
 	SetModel( ASW_RADIOACTIVE_BARREL_MODEL_NAME );
+
 	AddSpawnFlags(SF_PHYSPROP_AIMTARGET);
 	BaseClass::Spawn();
 	m_nSkin = 1;
@@ -52,7 +53,8 @@ void CASW_Barrel_Radioactive::Precache()
 {
 	PrecacheScriptSound( "Misc.Geiger" );
 	PrecacheModel( ASW_RADIOACTIVE_BARREL_MODEL_NAME );
-	SetModel( ASW_RADIOACTIVE_BARREL_MODEL_NAME );
+	PrecacheParticleSystem( "barrel_rad_gas_cloud" );
+	PrecacheParticleSystem( "barrel_rad_gas_jet" );
 
 	BaseClass::Precache();
 }
@@ -60,16 +62,19 @@ void CASW_Barrel_Radioactive::Precache()
 int CASW_Barrel_Radioactive::OnTakeDamage( const CTakeDamageInfo &info )
 {
 	int saveFlags = m_takedamage;
-	// don't burst open if kicked by a marine
-	if (info.GetAttacker() && info.GetAttacker()->Classify() == CLASS_ASW_MARINE
-		&& (info.GetDamageType() & (DMG_CLUB | DMG_SLASH)))
+	// don't burst open if melee'd
+	if  ( info.GetDamageType() & ( DMG_CLUB | DMG_SLASH ) )
+	{
 		m_takedamage = DAMAGE_EVENTS_ONLY;
+	}
 
 	if (info.GetAttacker() && info.GetAttacker()->Classify() == CLASS_ASW_MARINE)
 	{
-		CASW_Marine* pMarine = dynamic_cast<CASW_Marine*>(info.GetAttacker());
-		if (pMarine)
+		CASW_Marine* pMarine = assert_cast<CASW_Marine*>(info.GetAttacker());
+		if ( pMarine )
+		{
 			pMarine->HurtJunkItem(this, info);
+		}
 	}
 		
 	// skip the breakable prop's complex damage handling and just hurt us
@@ -98,6 +103,19 @@ void CASW_Barrel_Radioactive::Burst( const CTakeDamageInfo &info )
 	m_bBurst = true;
 	
 	// spawn a jet in the direction of the damage
+	QAngle ang(0,0,0);
+	float shotheight = info.GetDamagePosition().z - GetAbsOrigin().z;
+	shotheight = clamp(shotheight, 5, 51);
+	Vector dir = info.GetDamagePosition() - WorldSpaceCenter();
+	dir.z = 0;
+	VectorNormalize(dir);
+	ang[YAW] = UTIL_VecToYaw(dir);
+	DispatchParticleEffect( "barrel_rad_gas_jet", WorldSpaceCenter()/*GetAbsOrigin()+Vector(0,0,shotheight)*/, ang, PATTACH_CUSTOMORIGIN_FOLLOW, this );
+	
+	// also spawn our big cloud marking out the area of radiation
+	DispatchParticleEffect( "barrel_rad_gas_cloud", WorldSpaceCenter(), QAngle( 0, 0, 0 ), PATTACH_CUSTOMORIGIN_FOLLOW, this );
+
+	/*
 	CASW_Emitter* pEmitter = (CASW_Emitter*) CreateEntityByName("asw_emitter");
 	if (pEmitter)
 	{
@@ -127,6 +145,7 @@ void CASW_Barrel_Radioactive::Burst( const CTakeDamageInfo &info )
 		pEmitter->Spawn();
 		m_hRadCloud = pEmitter;
 	}
+	*/
 	StartRadLoopSound();
 
 	// create a volume to HURT people

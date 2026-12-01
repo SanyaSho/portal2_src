@@ -17,10 +17,14 @@
 #include "ixboxsystem.h"
 #include "matchmaking/imatchframework.h"
 
+class COptionsDialog;
+
 // must supply some non-trivial time to let the movie startup smoothly
 // the attract screen also uses this so it doesn't pop in either
 #define TRANSITION_TO_MOVIE_DELAY_TIME	0.5f	// how long to wait before starting the fade
-#define TRANSITION_TO_MOVIE_FADE_TIME	0.7f	// how fast to fade
+#define TRANSITION_TO_MOVIE_FADE_TIME	1.2f	// how fast to fade
+
+class IVTFTexture;
 
 namespace BaseModUI 
 {
@@ -68,6 +72,7 @@ namespace BaseModUI
 		WT_LEADERBOARD,
 		WT_ADDONASSOCIATION,
 		WT_GETLEGACYDATA,
+		WT_JUKEBOX,
 		WT_WINDOW_COUNT // WT_WINDOW_COUNT must be last in the list!
 	};
 
@@ -173,7 +178,7 @@ namespace BaseModUI
 
 		void SafeNavigateTo( Panel *pExpectedFrom, Panel *pDesiredTo, bool bAllowStealFocus );
 
-#if defined( _GAMECONSOLE ) && defined( _DEMO )
+#if defined( _X360 ) && defined( _DEMO )
 		void OnDemoTimeout();
 #endif
 
@@ -195,18 +200,6 @@ namespace BaseModUI
 		void OnEngineLevelLoadingSession( KeyValues *pEvent );
 		bool ActivateBackgroundEffects();
 
-		// Background movie playback
-		bool			InitBackgroundMovie( void );
-		void			CalculateMovieParameters( void );
-		bool			RenderBackgroundMovie( float *pflFadeDelta );	// Render and update our BIK movie in the background
-		void			ShutdownBackgroundMovie( void );
-
-		BIKMaterial_t	m_BIKHandle;
-		IMaterial		*m_pMovieMaterial;
-		float			m_flU0, m_flV0, m_flU1, m_flV1;
-		float			m_flMovieFadeInTime;					// Time to be fully faded in
-		bool			m_bMovieFailed;
-
 		static CBaseModPanel* m_CFactoryBasePanel;
 
 		vgui::DHANDLE< CBaseModFrame > m_Frames[WT_WINDOW_COUNT];
@@ -221,7 +214,7 @@ namespace BaseModUI
 
 		int	m_iBackgroundImageID;
 		int	m_iFadeToBackgroundImageID;
-		int m_iMovieTransitionImage;
+		float m_flMovieFadeInTime;
 
 		int m_DelayActivation;
 		int m_ExitingFrameCount;
@@ -233,11 +226,19 @@ namespace BaseModUI
 
 		CUtlString m_backgroundMusic;
 		int m_nBackgroundMusicGUID;
-		bool m_bFadeMusicUp;
 
 		int m_iProductImageID;
 		int m_nProductImageWide;
 		int m_nProductImageTall;
+
+		char m_szFadeFilename[ MAX_PATH ];
+		IMaterial *m_pBackgroundMaterial;
+		KeyValues *m_pVMTKeyValues;
+
+		void PrepareStartupGraphic();
+		void ReleaseStartupGraphic();
+		void DrawStartupGraphic( float flNormalizedAlpha );
+		IVTFTexture			*m_pBackgroundTexture;
 	};
 };
 

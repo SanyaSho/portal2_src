@@ -15,16 +15,20 @@ BEGIN_DATADESC( CASW_Objective_Escape )
 	DEFINE_INPUTFUNC( FIELD_VOID, "MarineInEscapeArea", InputMarineInEscapeArea ),
 END_DATADESC()
 
+CUtlVector<CASW_Objective_Escape*> g_aEscapeObjectives;
+
 
 // dummy objectives are complete automatically
 CASW_Objective_Escape::CASW_Objective_Escape() : CASW_Objective()
 {
 	m_hTrigger = NULL;
+	g_aEscapeObjectives.AddToTail( this );
 }
 
 
 CASW_Objective_Escape::~CASW_Objective_Escape()
 {
+	g_aEscapeObjectives.FindAndRemove( this );
 }
 
 void CASW_Objective_Escape::InputMarineInEscapeArea( inputdata_t &inputdata )

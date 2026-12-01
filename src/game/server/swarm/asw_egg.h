@@ -21,8 +21,8 @@ public:
 	Class_T		Classify( void ) { return (Class_T) CLASS_ASW_EGG; }
 	void	AnimThink( void );
 	void	SetupParasiteThink();
-	virtual int				ShouldTransmit( const CCheckTransmitInfo *pInfo );
-	int UpdateTransmitState();
+// 	virtual int				ShouldTransmit( const CCheckTransmitInfo *pInfo );
+// 	int UpdateTransmitState();
 	virtual bool CreateVPhysics();
 	virtual void ReachedEndOfSequence();
 
@@ -41,6 +41,7 @@ public:
 	bool m_bMadeParasiteVisible;
 	bool m_bFixedJumpDirection;
 	float m_fNextMarineCheckTime;
+	bool m_bSmallOpenRadius;
 	CNetworkVar( float, m_fEggAwake );	// controls green lines on the outside
 
 	void ParasiteDied(CASW_Parasite* pParasite);
@@ -51,10 +52,13 @@ public:
 	// damage related
 	virtual int OnTakeDamage( const CTakeDamageInfo &info );
 	virtual void Event_Killed( const CTakeDamageInfo &info );
-	virtual void ASW_Ignite( float flFlameLifetime, float flSize, CBaseEntity *pAttacker );
+	virtual void ASW_Ignite( float flFlameLifetime, float flSize, CBaseEntity *pAttacker, CBaseEntity *pDamagingWeapon = NULL );
 	virtual void Ignite( float flFlameLifetime, bool bNPCOnly = true, float flSize = 0.0f, bool bCalledByLevelDesigner = false );
+	virtual void TraceAttack( const CTakeDamageInfo &info, const Vector &vecDir, trace_t *ptr );
+	virtual void Bleed( const CTakeDamageInfo &info, const Vector &vecPos, const Vector &vecDir, trace_t *ptr );
 	
 	EHANDLE m_hBurner;
+	EHANDLE m_hBurnerWeapon;
 	CNetworkVar(bool, m_bOnFire);
 
 	static float s_fNextSpottedChatterTime;

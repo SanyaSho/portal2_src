@@ -42,11 +42,12 @@ public:
 	int TranslateSchedule( int scheduleType );
 	bool OverrideMoveFacing( const AILocalMoveGoal_t &move, float flInterval );
 	void SetTurnActivity();	
-	virtual void ASW_Ignite( float flFlameLifetime, float flSize, CBaseEntity *pAttacker );
+	virtual void ASW_Ignite( float flFlameLifetime, float flSize, CBaseEntity *pAttacker, CBaseEntity *pDamagingWeapon = NULL );
 	virtual bool ShouldDefend();
 	float m_fNextHeadhitAttack;
 	float m_fLastHurtTime;
 	bool m_bLastShouldDefend;
+	int m_nExtraHeath;
 
 	virtual Activity NPC_TranslateActivity( Activity baseAct );
 	
@@ -90,6 +91,8 @@ public:
 		COND_SHIELDBUG_CHANGE_DEFEND = BaseClass::NEXT_CONDITION,
 		NEXT_CONDITION,
 	};
+
+	bool m_bHasBeenHurt;
 
 protected:
 	DEFINE_CUSTOM_AI;

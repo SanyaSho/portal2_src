@@ -38,7 +38,7 @@ BEGIN_PREDICTION_DATA( CASW_Weapon_PRifle )
 	
 END_PREDICTION_DATA()
 
-LINK_ENTITY_TO_CLASS( asw_weapon_prifle, CASW_Weapon_PRifle );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_weapon_prifle, ASW_Weapon_PRifle );
 PRECACHE_WEAPON_REGISTER(asw_weapon_prifle);
 
 #ifndef CLIENT_DLL
@@ -83,8 +83,10 @@ float CASW_Weapon_PRifle::GetWeaponDamage()
 	//float flDamage = 7.0f;
 	float flDamage = GetWeaponInfo()->m_flBaseDamage;
 
-	if (GetMarine())
-		flDamage = MarineSkills()->GetSkillBasedValueByMarine(GetMarine(), ASW_MARINE_SKILL_ACCURACY, ASW_MARINE_SUBSKILL_ACCURACY_PRIFLE_DMG);
+	if ( GetMarine() )
+	{
+		flDamage += MarineSkills()->GetSkillBasedValueByMarine(GetMarine(), ASW_MARINE_SKILL_ACCURACY, ASW_MARINE_SUBSKILL_ACCURACY_PRIFLE_DMG);
+	}
 
 	//CALL_ATTRIB_HOOK_FLOAT( flDamage, mod_damage_done );
 
@@ -171,6 +173,8 @@ void CASW_Weapon_PRifle::SecondaryAttack()
 	CPASFilter filter( data.m_vOrigin );
 	filter.SetIgnorePredictionCull(true);
 	DispatchParticleEffect( "muzzleflash_grenadelauncher_main", PATTACH_POINT_FOLLOW, this, "muzzle", false, -1, &filter );
+
+	pMarine->OnWeaponFired( this, 1 );
 #endif
 
 	// Can shoot again immediately

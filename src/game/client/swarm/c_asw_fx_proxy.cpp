@@ -9,6 +9,7 @@
 #include "c_asw_physics_prop_statue.h"
 #include "c_asw_mesh_emitter_entity.h"
 #include "c_asw_egg.h"
+#include "c_asw_buzzer.h"
 #include "c_asw_marine.h"
 #include "c_asw_clientragdoll.h"
 
@@ -146,7 +147,7 @@ void CASW_Model_FX_Proxy::OnBind( C_BaseEntity *pEnt )
 	{
 		bShockBig	= pAlien->m_bElectroStunned;
 		bOnFire		= pAlien->m_bOnFire;
-		flFrozen	= pAlien->GetFrozenAmount();
+		flFrozen	= pAlien->GetMoveType() == MOVETYPE_NONE ? 0.0f : pAlien->GetFrozenAmount();
 		//Msg( " alien %d shock = %d fire = %d frozen = %f\n", pAlien->entindex(), bShockBig, bOnFire, flFrozen );
 		UpdateEffects( bShockBig, bOnFire, flFrozen );
 		return;
@@ -171,6 +172,16 @@ void CASW_Model_FX_Proxy::OnBind( C_BaseEntity *pEnt )
 		return;
 	}
 
+	C_ASW_Buzzer *pBuzzer = dynamic_cast<C_ASW_Buzzer*>( pEnt );
+	if ( pBuzzer )
+	{
+		bShockBig	= pBuzzer->m_bElectroStunned;
+		bOnFire		= pBuzzer->m_bOnFire;
+		flFrozen	= pBuzzer->GetMoveType() == MOVETYPE_NONE ? 0.0f : pBuzzer->GetFrozenAmount();
+		UpdateEffects( bShockBig, bOnFire, flFrozen );
+		return;
+	}
+
 	C_ASW_ClientRagdoll *pRagDoll = dynamic_cast<C_ASW_ClientRagdoll*>( pEnt );
 	if ( pRagDoll )
 	{
@@ -179,6 +190,16 @@ void CASW_Model_FX_Proxy::OnBind( C_BaseEntity *pEnt )
 		UpdateEffects( bShockBig, bOnFire, false );
 		return;
 	}
+
+	/*
+	C_BaseAnimating *pBaseAnimating = dynamic_cast<C_BaseAnimating*>( pEnt );
+	if ( pBaseAnimating )
+	{
+		flFrozen	= pBaseAnimating->GetFrozenAmount();
+		UpdateEffects( false, false, flFrozen );
+		return;
+	}
+	*/
 
 	m_pDetailBlendFactor->SetFloatValue( 0.0f );
 }
@@ -213,9 +234,9 @@ void CASW_Model_FX_Proxy::UpdateEffects( bool bShockBig, bool bOnFire, float flF
 			m_pFXTexture = materials->FindTexture( "effects/TiledFire/fire_tiled", TEXTURE_GROUP_MODEL );//
 			if ( m_pFXTexture )
 			{
-				m_pDetailBlendFactor->SetFloatValue( 0.45f );
+				m_pDetailBlendFactor->SetFloatValue( 0.3f );
 				m_pDetailMaterial->SetTextureValue( m_pFXTexture );
-				TextureTransform( 16, 5.0f );
+				TextureTransform( 24, 6.0f );
 			}
 		}
 	}

@@ -44,6 +44,7 @@ public:
 	bool m_bShootable;
 	bool m_bCanCloseToWeld;
 	bool m_bRecommendedSeal;
+	bool m_bWasWeldedByMarine;
 	float m_fLastMomentFlipDamage;
 	Vector m_vecClosedPosition;
 

@@ -32,8 +32,11 @@ IMPLEMENT_SERVERCLASS_ST(CASW_Sentry_Base, DT_ASW_Sentry_Base)
 	SendPropBool(SENDINFO(m_bAssembled)),
 	SendPropBool(SENDINFO(m_bIsInUse)),
 	SendPropFloat(SENDINFO(m_fAssembleProgress)),
+	SendPropFloat(SENDINFO(m_fAssembleCompleteTime)),
 	SendPropInt(SENDINFO(m_iAmmo)),	
+	SendPropInt(SENDINFO(m_iMaxAmmo)),	
 	SendPropBool(SENDINFO(m_bSkillMarineHelping)),
+	SendPropInt(SENDINFO(m_nGunType)),
 END_SEND_TABLE()
 
 BEGIN_DATADESC( CASW_Sentry_Base )
@@ -42,15 +45,13 @@ BEGIN_DATADESC( CASW_Sentry_Base )
 	DEFINE_FIELD( m_bAssembled, FIELD_BOOLEAN ),
 	DEFINE_FIELD( m_bIsInUse, FIELD_BOOLEAN ),
 	DEFINE_FIELD( m_fAssembleProgress, FIELD_FLOAT ),
+	DEFINE_FIELD( m_fAssembleCompleteTime, FIELD_TIME ),
 	DEFINE_FIELD( m_hDeployer, FIELD_EHANDLE ),
 END_DATADESC()
 
 
 CASW_Sentry_Base::CASW_Sentry_Base()
 {
-	m_bAssembled = false;
-	m_bIsInUse = false;
-	m_fAssembleProgress = 0;
 	m_iAmmo = -1;
 	m_fSkillMarineHelping = 0;
 	m_bSkillMarineHelping = false;
@@ -104,6 +105,7 @@ void CASW_Sentry_Base::Spawn( void )
 	{
 		m_iAmmo = GetBaseAmmoForGunType( GetGunType() );
 	}
+	m_iMaxAmmo = m_iAmmo;
 }
 
 void CASW_Sentry_Base::PlayDeploySound()
@@ -150,21 +152,28 @@ void CASW_Sentry_Base::AnimThink( void )
 }
 
 // player has used this item
-void CASW_Sentry_Base::ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton )
+void CASW_Sentry_Base::ActivateUseIcon( CASW_Marine* pMarine, int nHoldType )
 {
-	if (!m_bIsInUse && !m_bAssembled)
+	if (!m_bIsInUse && !m_bAssembled && nHoldType != ASW_USE_HOLD_RELEASE_FULL)
 	{
 		pMarine->StartUsing(this);
 		pMarine->GetMarineSpeech()->Chatter(CHATTER_USE);
 	}
 	else if (m_bAssembled && GetSentryTop())
 	{
-		if ( bHeldButton )
+		if ( nHoldType == ASW_USE_HOLD_START )
 		{
+			pMarine->StartUsing(this);
+			pMarine->GetMarineSpeech()->Chatter(CHATTER_USE);
+		}
+		else if ( nHoldType == ASW_USE_HOLD_RELEASE_FULL )
+		{
+			pMarine->StopUsing();
+
 			if ( !m_bAlreadyTaken )
-			{
+			{			
 				//Msg( "Disassembling sentry gun!\n" );
-				IGameEvent * event = gameeventmanager->CreateEvent( "sentry_rotated" );
+				IGameEvent * event = gameeventmanager->CreateEvent( "sentry_dismantled" );
 				if ( event )
 				{
 					CBasePlayer *pPlayer = pMarine->GetCommander();
@@ -189,8 +198,10 @@ void CASW_Sentry_Base::ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton )
 			//		 Create a new sentry gun weapon with our ammo amount and give it to the marine
 			//		 Destroy ourselves
 		}
-		else
+		else if ( nHoldType == ASW_USE_RELEASE_QUICK )
 		{
+			pMarine->StopUsing();
+
 			pMarine->GetMarineSpeech()->Chatter(CHATTER_USE);
 
 			IGameEvent * event = gameeventmanager->CreateEvent( "sentry_rotated" );
@@ -217,9 +228,9 @@ void CASW_Sentry_Base::MarineUsing(CASW_Marine* pMarine, float deltatime)
 	{
 		// check if any techs nearby have engineering skill to speed this up
 		float fSkillScale = MarineSkills()->GetHighestSkillValueNearby(pMarine->GetAbsOrigin(), ENGINEERING_AURA_RADIUS,
-				false, false, false, true, ASW_MARINE_SKILL_ENGINEERING, ASW_MARINE_SUBSKILL_ENGINEERING_SENTRY);
+				ASW_MARINE_SKILL_ENGINEERING, ASW_MARINE_SUBSKILL_ENGINEERING_SENTRY);
 		CASW_Marine *pSkillMarine = MarineSkills()->GetLastSkillMarine();		
-		if (pSkillMarine && pSkillMarine->GetMarineResource())
+		if ( fSkillScale> 0.0f && pSkillMarine && pSkillMarine->GetMarineResource())
 		{
 			pSkillMarine->m_fUsingEngineeringAura = gpGlobals->curtime;
 			m_fSkillMarineHelping = gpGlobals->curtime;
@@ -238,6 +249,7 @@ void CASW_Sentry_Base::MarineUsing(CASW_Marine* pMarine, float deltatime)
 			
 			pMarine->StopUsing();
 			m_bAssembled = true;
+			m_fAssembleCompleteTime = gpGlobals->curtime;
 			pMarine->GetMarineSpeech()->Chatter(CHATTER_SENTRY);
 			// spawn top half and activate it
 			CASW_Sentry_Top * RESTRICT  pSentryTop = dynamic_cast<CASW_Sentry_Top*>( CreateEntityByName( GetEntityNameForGunType( GetGunType() ) ) );	
@@ -325,18 +337,21 @@ void CASW_Sentry_Base::OnFiredShots( int nNumShots )
 		int nThreeQuarterAmmo = GetBaseAmmoForGunType( GetGunType() ) * 0.75f;
 		int nLowAmmo = GetBaseAmmoForGunType( GetGunType() ) / 5;
 
-		if ( m_iAmmo > 0 && m_iAmmo <= 0 )
+		if ( m_iAmmo <= 0 )
 		{
 			GetSentryTop()->OnOutOfAmmo();
 		}
-		else if ( m_iAmmo > nLowAmmo && m_iAmmo <= nLowAmmo )
+		else if ( m_iAmmo <= nLowAmmo )
 		{
 			GetSentryTop()->OnLowAmmo();
 		}
-		else if ( m_iAmmo > nThreeQuarterAmmo && m_iAmmo <= nThreeQuarterAmmo )
+		else if ( m_iAmmo <= nThreeQuarterAmmo )
 		{
 			GetSentryTop()->OnUsedQuarterAmmo();
 		}
+
+		if( m_hDeployer )
+			m_hDeployer->OnWeaponFired( GetSentryTop(), nNumShots );
 	}
 
 	if ( !asw_sentry_infinite_ammo.GetBool() )
@@ -345,9 +360,16 @@ void CASW_Sentry_Base::OnFiredShots( int nNumShots )
 
 int CASW_Sentry_Base::OnTakeDamage( const CTakeDamageInfo &info )
 {
-	int r = BaseClass::OnTakeDamage(info);
-	
-	return r;
+	// no friendly fire damage 
+	CBaseEntity *pAttacker = info.GetAttacker();
+	if ( pAttacker && pAttacker->Classify() == CLASS_ASW_MARINE )
+	{
+		return 0;
+	}
+	else
+	{
+		return BaseClass::OnTakeDamage(info);
+	}
 }
 
 // explode if we die
@@ -445,7 +467,7 @@ CASW_Sentry_Base::GunType_t CASW_Sentry_Base::GetGunType( void ) const
 	}
 	else
 	{
-		return m_nGunType;
+		return (GunType_t) m_nGunType.Get();
 	}
 }
 
@@ -454,7 +476,7 @@ CASW_Sentry_Base::GunType_t CASW_Sentry_Base::GetGunType( void ) const
 const CASW_Sentry_Base::SentryGunTypeInfo_t CASW_Sentry_Base::sm_gunTypeToInfo[CASW_Sentry_Base::kGUNTYPE_MAX] =
 {
 	SentryGunTypeInfo_t("asw_sentry_top_machinegun", "asw_weapon_sentry", 450), // kAUTOGUN
-	SentryGunTypeInfo_t("asw_sentry_top_cannon", "asw_weapon_sentry_cannon",	  15), // kCANNON
+	SentryGunTypeInfo_t("asw_sentry_top_cannon", "asw_weapon_sentry_cannon",	  25), // kCANNON
 	SentryGunTypeInfo_t("asw_sentry_top_flamer", "asw_weapon_sentry_flamer",  800), // kFLAME (ammo is stored as milliseconds of fire)
 	SentryGunTypeInfo_t("asw_sentry_top_icer", "asw_weapon_sentry_freeze",    800), // kICE
 };

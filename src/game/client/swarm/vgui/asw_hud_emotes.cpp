@@ -21,6 +21,7 @@
 #include "c_asw_sentry_base.h"
 #include "c_asw_game_resource.h"
 #include "c_asw_door.h"
+#include "c_asw_use_area.h"
 
 #include "ConVar.h"
 #include "tier0/vprof.h"
@@ -63,7 +64,10 @@ public:
 	CPanelAnimationVarAliasType( int, m_nAnimeTexture,		"AnimeEmoteTexture",	"vgui/swarm/Emotes/EmoteAnime", "textureid" );
 	CPanelAnimationVarAliasType( int, m_nQuestionTexture,	"QuestionTexture",	"vgui/swarm/Emotes/EmoteQuestion", "textureid" );
 	CPanelAnimationVarAliasType( int, m_nWrenchTexture,		"WrenchTexture",	"vgui/swarm/ClassIcons/EngineerIcon", "textureid" );
-	
+	CPanelAnimationVarAliasType( int, m_nSentryUpTexture,	"SentryUpTexture",	"vgui/swarm/ClassIcons/SentryBuild", "textureid" );
+	CPanelAnimationVarAliasType( int, m_nSentryDnTexture,	"SentryDnTexture",	"vgui/swarm/ClassIcons/SentryDismantle", "textureid" );
+	CPanelAnimationVarAliasType( int, m_nHackTexture,		"HackTexture",	"vgui/swarm/ClassIcons/HackIcon", "textureid" );
+	CPanelAnimationVarAliasType( int, m_nWeldTexture,		"WeldTexture",	"vgui/swarm/ClassIcons/WeldIcon", "textureid" );
 };	
 
 DECLARE_HUDELEMENT( CASWHudEmotes );
@@ -137,14 +141,27 @@ void CASWHudEmotes::PaintEmotesFor(C_ASW_Marine* pMarine)
 	if (pMarine->bClientEmoteQuestion)
 		PaintEmote(pMarine, pMarine->fEmoteQuestionTime, m_nQuestionTexture);
 
+	bool bBuildingSentry = false;
+	bool bWelding = false;
+
 	// paint wrench over a sentry gun if a marine is setting one up within an engineer's aura
 	C_BaseEntity *pUsing = pMarine->m_hUsingEntity.Get();
 	if (pUsing)
 	{
 		C_ASW_Sentry_Base* pSentry = dynamic_cast<C_ASW_Sentry_Base*>(pUsing);
-		if (pSentry && pSentry->m_bSkillMarineHelping)
+		if ( pSentry )
 		{
-			PaintEmote(pSentry, 1.0f, m_nWrenchTexture, 0.5f);
+			if ( pSentry->IsAssembled() )
+				PaintEmote(pMarine, 1.5f, m_nSentryDnTexture, 0.9f);
+			else
+				PaintEmote(pMarine, 1.5f, m_nSentryUpTexture, 0.9f);
+
+			if ( pSentry->m_bSkillMarineHelping )
+			{
+				PaintEmote(pSentry, 1.0f, m_nWrenchTexture, 0.4f);
+			}
+
+			bBuildingSentry = true;
 		}
 	}
 
@@ -152,21 +169,44 @@ void CASWHudEmotes::PaintEmotesFor(C_ASW_Marine* pMarine)
 	if (pMarine->GetMarineResource())
 	{
 		C_ASW_Door *pDoor = pMarine->GetMarineResource()->m_hWeldingDoor.Get();
-		if (pDoor && pDoor->m_bSkillMarineHelping)
+		if ( pDoor )
 		{
-			PaintEmote(pDoor, 1.0f, m_nWrenchTexture, 0.5f);			
+			bWelding = true;
+			if ( pDoor->m_bSkillMarineHelping )
+				PaintEmote(pDoor, 1.0f, m_nWrenchTexture, 0.4f);	
+
+			PaintEmote(pMarine, 1.5f, m_nWeldTexture, 0.75f);
 		}
 	}
 	
-
 	// paint wrench over an engineer if he's boosting a sentry/weld
 	if (pMarine->GetMarineResource())
 	{
-		if (pMarine->GetMarineResource()->m_bUsingEngineeringAura)
+		if ( pMarine->GetMarineResource()->m_bUsingEngineeringAura && !bBuildingSentry && !bWelding )
 		{
-			PaintEmote(pMarine, 1.0f, m_nWrenchTexture, 0.5f);
+			PaintEmote(pMarine, 0.9f, m_nWrenchTexture, 0.4f);
 		}
 	}
+
+	bool bDrawHackIcon = false;
+
+	if ( pMarine->IsInhabited() )
+	{
+		if ( pMarine->IsHacking() )
+			bDrawHackIcon = true;
+	}
+	else
+	{
+		if ( pUsing )
+		{
+			C_ASW_Use_Area *pArea = static_cast< C_ASW_Use_Area* >( pUsing );
+			if ( pArea->Classify() == CLASS_ASW_BUTTON_PANEL )
+				bDrawHackIcon = true;
+		}
+	}
+
+	if ( bDrawHackIcon )
+		PaintEmote(pMarine, 1.0f, m_nHackTexture, 0.75f);
 }
 
 void CASWHudEmotes::PaintEmote(C_BaseEntity* pEnt, float fTime, int iTexture, float fEmoteScale)

@@ -30,6 +30,8 @@ public:
 	vgui::Panel* GetHighlightedEntry();
 
 	void SetHighlight( int nEntryIndex );
+	bool ChangeScrollValue( int nChange );
+	bool MouseOverScrollbar( void ) const;
 
 	MESSAGE_FUNC_INT( OnSliderMoved, "ScrollBarSliderMoved", position );
 	
@@ -51,7 +53,11 @@ public:
 	bool m_bShowScrollBar;
 	bool m_bShowArrows;
 	bool m_bHighlightOnMouseOver;
+	bool m_bAutoScrollChange;
 	int m_nEntryWide;
+
+	float m_fScrollVelocity;
+	float m_fScrollChange;
 };
 
 #endif // _INCLUDED_NB_HORIZ_LIST_H

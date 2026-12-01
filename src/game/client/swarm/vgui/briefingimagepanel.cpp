@@ -35,7 +35,8 @@ BriefingImagePanel::BriefingImagePanel(Panel *parent, const char *name) : ImageP
 // 	else
 // 		SetImage("swarm/BriefingPlant");
 
-	SetImage( "lobby/swarm_background01" );
+	// set to something small as this image is hidden
+	SetImage( "swarm/missionpics/addonmissionpic" );
 
 	SetShouldScaleImage(true);
 	SetPos(0,0);

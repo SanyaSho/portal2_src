@@ -12,6 +12,7 @@
 #define ASW_NUM_DEBRIEF_PARAS 3
 
 class C_ASW_Debrief_Stats;
+class CNB_Island;
 
 // shows debrief text after successfully completing a mission
 
@@ -26,10 +27,10 @@ public:
 	void UpdateStrings();
 	void LayoutStrings();
 	
-	vgui::Label* m_pTitle;
+	CNB_Island* m_pBackground;
 	vgui::Label* m_pPara[ASW_NUM_DEBRIEF_PARAS];	
 	CHandle<C_ASW_Debrief_Stats> m_hDebriefStats;
-	float m_fNextStringUpdateTime;
+	bool m_bStringUpdated;
 
 	bool m_bMissionSuccess;
 };

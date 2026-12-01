@@ -69,6 +69,7 @@ m_LastItemAdded( 0 )
 	m_ScrVerticalScroll = new ScrollBar( this, "ScrVerticalScroll", true );
 	m_ScrVerticalScroll->AddActionSignalTarget(this);
 	m_ScrVerticalScroll->SetVisible( false );
+	m_ScrVerticalScroll->UseImages( "scroll_up", "scroll_down", "scroll_line", "scroll_box" );
 
 	m_LblDownArrow = new Label( this, "LblDownArrow", "#GameUI_Icons_DOWN_ARROW" );
 	m_LblUpArrow = new Label( this, "LblUpArrow", "#GameUI_Icons_UP_ARROW" );
@@ -122,13 +123,13 @@ void GenericPanelList::OnKeyCodePressed( KeyCode code )
 				// if we are at the bottom of the list, navigate to the next control
 				if( m_CurrentSelectedItem == m_PanelItems[m_PanelItems.Count() - 1] )
 				{
-#ifdef _GAMECONSOLE
+#ifdef _X360
 					if( GetNavDown() != 0 )
 					{
 						BaseClass::OnKeyCodePressed( code );
 					}
 					else if ( m_bWrap )
-#endif // _GAMECONSOLE
+#endif // _X360
 					{
 						SelectPanelItem( 0, GenericPanelList::SD_DOWN );
 					}
@@ -170,13 +171,13 @@ void GenericPanelList::OnKeyCodePressed( KeyCode code )
 				// if we are at the top of the list, navigate to the next control
 				if( m_CurrentSelectedItem == m_PanelItems[0] )
 				{
-#ifdef _GAMECONSOLE
+#ifdef _X360
 					if( GetNavUp() != 0 )
 					{
 						BaseClass::OnKeyCodePressed( code );
 					}
 					else if ( m_bWrap )
-#endif // _GAMECONSOLE
+#endif // _X360
 					{
 						SelectPanelItem( m_PanelItems.Count() - 1, GenericPanelList::SD_UP );
 					}
@@ -467,7 +468,7 @@ void GenericPanelList::SortPanelItems( int (__cdecl *pfnCompare)( vgui::Panel* c
 	InvalidateLayout( true );
 
 	unsigned short nCurrentlySelectedIndex = 0;
-	if ( IsGameConsole() && m_CurrentSelectedItem && GetPanelItemIndex( m_CurrentSelectedItem, nCurrentlySelectedIndex ) )
+	if ( IsX360() && m_CurrentSelectedItem && GetPanelItemIndex( m_CurrentSelectedItem, nCurrentlySelectedIndex ) )
 	{
 		ScrollToPanelItem( nCurrentlySelectedIndex );
 	}
@@ -497,7 +498,7 @@ void GenericPanelList::PerformLayout()
 	int nextItemY = 0, visibleCount = 0;
 	int itemWide = GetWide() - ( m_PanelItemBorder * 2 );
 	
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	int firstVisi = GetFirstVisibleItemNumber();
 	if( firstVisi > 0 )
 	{
@@ -516,8 +517,6 @@ void GenericPanelList::PerformLayout()
 	int nTotalContentHeight = 0;
 	for( int i = 0; i < m_PanelItems.Count(); ++i )
 	{
-		nextItemY += m_PanelItemBorder;
-
 		m_PanelItems[i]->SetPos( m_PanelItemBorder, nextItemY );
 		m_PanelItems[i]->SetWide( itemWide );
 
@@ -527,6 +526,8 @@ void GenericPanelList::PerformLayout()
 		nTotalContentHeight += m_PanelItemBorder + m_PanelItems[i]->GetTall();
 		nextItemY = itemY + m_PanelItems[i]->GetTall();
 		++visibleCount;
+
+		nextItemY += m_PanelItemBorder;
 	}
 
 	m_ScrVerticalScroll->SetPos( GetWide( ) - m_ScrVerticalScroll->GetWide(), 0 );
@@ -556,12 +557,12 @@ void GenericPanelList::PerformLayout()
 	UpdateArrows();
 	UpdatePanels();
 
-#ifdef _GAMECONSOLE 
+#ifdef _X360 
 	if( m_CurrentSelectedItem != NULL && ( HasFocus() || m_CurrentSelectedItem->HasFocus() ) )
 	{
 		m_CurrentSelectedItem->NavigateTo();
 	}
-#endif // _GAMECONSOLE
+#endif // _X360
 }
 
 //=============================================================================
@@ -612,7 +613,7 @@ void GenericPanelList::ApplySettings( KeyValues* inResourceData )
 	m_PanelItemBorder =  scheme()->GetProportionalScaledValueEx( GetScheme(), inResourceData->GetInt( "panelBorder", 4 ) );
 
 	// Never show arrows on PC.  Show arrows on 360 unless specified not to in .res file.
-	bool isArrowVisible = IsGameConsole() ? ( inResourceData->GetInt( "arrowsVisible", 1 ) == 1 ) : false;
+	bool isArrowVisible = IsX360() ? ( inResourceData->GetInt( "arrowsVisible", 1 ) == 1 ) : false;
 	SetScrollArrowsVisible( isArrowVisible );
 
 	m_bWrap = inResourceData->GetInt( "NoWrap", 0 ) == 0;
@@ -639,27 +640,28 @@ void GenericPanelList::UpdateArrows()
 			m_LblDownArrow->SetText( "#GameUI_Icons_DOWN_ARROW_HIGHLIGHT" );
 		}
 
-		// Update the scroll progress
-		wchar_t localizedScrollProgress[128]; 
-		char buffer[64];
-		wchar_t wFirstInView[64];
-		wchar_t wLastInView[64];
-		wchar_t wTotalAchievements[64];
-		int nLabelCount = GetPanelItemCount();
-		int nLabelFirst = GetFirstVisibleItemNumber();
-		int nLabelLast = GetLastVisibleItemNumber();
-
-		// Construct achievement progress string
-		itoa( nLabelCount, buffer, 10 );
-		V_UTF8ToUnicode( buffer, wTotalAchievements, sizeof( wTotalAchievements ) );
-		itoa( nLabelFirst + 1, buffer, 10 );
-		V_UTF8ToUnicode( buffer, wFirstInView, sizeof( wFirstInView ) );
-		itoa( nLabelLast + 1, buffer, 10 );
-		V_UTF8ToUnicode( buffer, wLastInView, sizeof( wLastInView ) );
-
-		g_pVGuiLocalize->ConstructString( localizedScrollProgress, sizeof( localizedScrollProgress ), g_pVGuiLocalize->Find( "#L4D360UI_Scroll_Progress" ), 3, wFirstInView, wLastInView, wTotalAchievements );
-		m_LblScrollProgress->SetText( localizedScrollProgress );
 	}
+
+	// Update the scroll progress
+	wchar_t localizedScrollProgress[128]; 
+	char buffer[64];
+	wchar_t wFirstInView[64];
+	wchar_t wLastInView[64];
+	wchar_t wTotalAchievements[64];
+	int nLabelCount = GetPanelItemCount();
+	int nLabelFirst = GetFirstVisibleItemNumber();
+	int nLabelLast = GetLastVisibleItemNumber();
+
+	// Construct achievement progress string
+	itoa( nLabelCount, buffer, 10 );
+	V_UTF8ToUnicode( buffer, wTotalAchievements, sizeof( wTotalAchievements ) );
+	itoa( ( nLabelCount == 0 ) ? 0 : nLabelFirst + 1, buffer, 10 );
+	V_UTF8ToUnicode( buffer, wFirstInView, sizeof( wFirstInView ) );
+	itoa( ( nLabelCount == 0 ) ? 0 : nLabelLast + 1, buffer, 10 );
+	V_UTF8ToUnicode( buffer, wLastInView, sizeof( wLastInView ) );
+
+	g_pVGuiLocalize->ConstructString( localizedScrollProgress, sizeof( localizedScrollProgress ), g_pVGuiLocalize->Find( "#L4D360UI_Scroll_Progress" ), 3, wFirstInView, wLastInView, wTotalAchievements );
+	m_LblScrollProgress->SetText( localizedScrollProgress );
 }
 
 void GenericPanelList::UpdatePanels()
@@ -683,7 +685,7 @@ void GenericPanelList::UpdatePanels()
 		{
 			if( i < firstVisi || i > lastVisi )
 			{
-				panel->SetVisible( IsGameConsole() && ( m_ItemSelectionModeMask & GenericPanelList::ISM_PERITEM ) );
+				panel->SetVisible( IsX360() && ( m_ItemSelectionModeMask & GenericPanelList::ISM_PERITEM ) );
 				if ( m_ItemSelectionModeMask & ISM_ALPHA_INVISIBLE )
 					panel->SetAlpha( 0 );
 			}
@@ -763,7 +765,7 @@ void GenericPanelList::NavigateToChild( Panel *pNavigateTo )
 	return BaseClass::NavigateToChild( pNavigateTo );
 }
 
-#ifndef _GAMECONSOLE
+#ifndef _X360
 void GenericPanelList::NavigateTo()
 {
 	for( int i = 0; i != m_PanelItems.Count(); ++i )
@@ -783,7 +785,7 @@ void GenericPanelList::NavigateFrom()
 #endif
 
 
-#ifdef _GAMECONSOLE
+#ifdef _X360
 //=============================================================================
 void GenericPanelList::NavigateTo()
 {
@@ -920,7 +922,7 @@ void GenericPanelList::NavigateFrom()
 	BaseClass::NavigateFrom();
 }
 
-#endif // _GAMECONSOLE
+#endif // _X360
 
 //=============================================================================
 void GenericPanelList::Sort( GPL_LHS_less_RHS* sortFunction )

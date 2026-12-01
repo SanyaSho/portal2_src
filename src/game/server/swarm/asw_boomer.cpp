@@ -14,6 +14,9 @@
 #include "te_effect_dispatch.h"
 #include "asw_ai_behavior.h"
 #include "props_shared.h"
+#include "asw_player.h"
+#include "asw_achievements.h"
+#include "asw_marine_resource.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -32,6 +35,7 @@ END_DATADESC()
 ConVar asw_boomer_health( "asw_boomer_health", "800", FCVAR_CHEAT );
 ConVar asw_boomer_inflate_speed( "asw_boomer_inflate_speed", "6.0f", FCVAR_CHEAT );
 ConVar asw_boomer_inflate_debug( "asw_boomer_inflate_debug", "1.0f", FCVAR_CHEAT );
+extern ConVar asw_alien_debug_death_style;
 
 extern ConVar asw_debug_alien_damage;
 
@@ -54,6 +58,8 @@ CASW_Boomer::CASW_Boomer()
 //-----------------------------------------------------------------------------
 void CASW_Boomer::Spawn( void )
 {
+	SetHullType( HULL_LARGE );
+
 	BaseClass::Spawn();
 
 	SetHullType( HULL_LARGE );
@@ -143,6 +149,27 @@ void CASW_Boomer::DeathSound( const CTakeDamageInfo &info )
 
 }
 
+int CASW_Boomer::OnTakeDamage_Alive( const CTakeDamageInfo &info )
+{
+	CTakeDamageInfo infoNew( info );
+
+	if ( infoNew.GetAttacker() && info.GetAttacker()->Classify() == CLASS_ASW_MARINE )
+	{
+		EHANDLE hAttacker = infoNew.GetAttacker();
+		if ( m_hMarineAttackers.Find( hAttacker ) == m_hMarineAttackers.InvalidIndex() )
+		{
+			m_hMarineAttackers.AddToTail( hAttacker );
+		}
+
+		if ( infoNew.GetAttacker()->WorldSpaceCenter().DistTo( WorldSpaceCenter() ) < 40 )
+		{
+			// Stuck inside! Kill it good!
+			infoNew.ScaleDamage( 8 );
+		}
+	}
+	return BaseClass::OnTakeDamage_Alive( infoNew );
+}
+
 //-----------------------------------------------------------------------------
 // Purpose:	
 // Input:	
@@ -160,10 +187,40 @@ void CASW_Boomer::Event_Killed( const CTakeDamageInfo &info )
 	}
 	else
 	{
-		m_nDeathStyle = kDIE_BREAKABLE;
+		if ( m_bOnFire )
+		{
+			m_nDeathStyle = kDIE_FANCY;
+		}
+		else
+		{
+			m_nDeathStyle = kDIE_BREAKABLE;
+		}
+
+		for ( int i = 0; i < m_hMarineAttackers.Count(); i++ )
+		{
+			CASW_Marine *pMarine = dynamic_cast<CASW_Marine*>( m_hMarineAttackers[i].Get() );
+			if ( pMarine && pMarine->IsInhabited() && pMarine->GetCommander() )
+			{
+				//pMarine->GetCommander()->AwardAchievement( ACHIEVEMENT_ASW_BOOMER_KILL_EARLY );
+				if ( pMarine->GetMarineResource() )
+				{
+					pMarine->GetMarineResource()->m_bKilledBoomerEarly = true;
+				}
+			}
+		}
 	}
+
+	if ( asw_alien_debug_death_style.GetBool() )
+		Msg( "CASW_Boomer::Event_Killed: m_nDeathStyle = %d\n", m_nDeathStyle );
 }
 
+bool CASW_Boomer::CanDoFancyDeath()
+{
+	if ( m_bInflated )
+		return false;
+	else
+		return BaseClass::CanDoFancyDeath();
+}
 
 //-----------------------------------------------------------------------------
 // Purpose:	
@@ -183,11 +240,6 @@ bool CASW_Boomer::CorpseGib( const CTakeDamageInfo &info )
 	data.m_flScale = RemapVal( m_iHealth, 0, 3, 0.5f, 2 );
 	data.m_nColor = m_nSkin;
 	data.m_fFlags = IsOnFire() ? ASW_GIBFLAG_ON_FIRE : 0;
-
-	//DispatchEffect( "DroneGib", data );
-
-	//CSoundEnt::InsertSound( SOUND_PHYSICS_DANGER, GetAbsOrigin(), 256, 0.5f, this );	
-	//EmitSound( "ASW_Drone.Death" );
 
 	return true;
 }
@@ -255,19 +307,13 @@ bool CASW_Boomer::CreateBehaviors()
 	m_ExplodeBehavior.KeyValue( "attach_count", "12" );
 	m_ExplodeBehavior.KeyValue( "damage", "55" );
 	m_ExplodeBehavior.KeyValue( "radius", "240" );
-	// TODO: self.AddBehaviorEvent( "AE_BOOMER_PULLPIN", BEHAVIOR_EVENT_EXPLODE );
 	AddBehavior( &m_ExplodeBehavior );
 	m_ExplodeBehavior.Init();
-
-
-	// TODO:
-	//self.AddBehaviorEvent( "AE_BOOMER_MELEE_HIT1", BEHAVIOR_EVENT_MELEE1_HULL_ATTACK );
 
 	m_MeleeBehavior.KeyValue( "range", "140" );
 	m_MeleeBehavior.KeyValue( "min_damage", "4" );
 	m_MeleeBehavior.KeyValue( "max_damage", "6" );
 	m_MeleeBehavior.KeyValue( "force", "4" );
-	m_MeleeBehavior.KeyValue( "attack_hit_sound", "ASW_Drone.Attack" );
 	AddBehavior( &m_MeleeBehavior );
 	m_MeleeBehavior.Init();
 
@@ -277,99 +323,6 @@ bool CASW_Boomer::CreateBehaviors()
 
 	return BaseClass::CreateBehaviors();
 }
-
-void CASW_Boomer::StudioFrameAdvance()
-{
-	// blend in and out the inflating pose
-	/*
-	int iPose = LookupPoseParameter( "inflating" );
-	if (iPose != -1)
-	{
-		float f = GetPoseParameter(iPose);
-		if ( m_bInflating )
-		{		
-			if ( f < 100.0f )
-			{
-				if ( asw_boomer_inflate_debug.GetBool() )
-				{
-					Msg("Transitioning to m_bInflating %f\n", f);
-				}
-				SetPoseParameter( iPose, MIN( f + gpGlobals->frametime * asw_boomer_inflate_speed.GetFloat(), 1.0f ) );
-			}
-		}
-		else
-		{
-			if ( f > 0 )
-			{
-				if ( asw_boomer_inflate_debug.GetBool() )
-				{
-					Msg("Transitioning to not inflating %f\n", f);
-				}
-				SetPoseParameter( iPose, MAX( f - gpGlobals->frametime * asw_boomer_inflate_speed.GetFloat(), 0.0f ) );
-			}
-		}
-	}
-	*/
-	BaseClass::StudioFrameAdvance();
-}
-
-/*
-
-function Precache( )
-{
-	self.PrecacheSoundScript( "ASW_Drone.Attack" );
-	
-	self.AddAnimEvent( "AE_BOOMER_PULLPIN" );
-	self.AddAnimEvent( "AE_BOOMER_MELEE_HIT1" );
-}
-
-
-//---------------------------------------------------------------------------------------------
-// Purpose:
-//---------------------------------------------------------------------------------------------
-function SetupAI() 
-{
-	local BehaviorParms;
-
-	BehaviorParms = {};
-	BehaviorParms.schedule_chance <- "40";
-	BehaviorParms.schedule_chance_rate <- "1";
-	BehaviorParms.range <- "200";
-	BehaviorParms.max_projectiles <- "8";
-	BehaviorParms.max_buildup_time <- "3";
-	BehaviorParms.min_velocity <- "150";
-	BehaviorParms.max_velocity <- "250";
-	BehaviorParms.attach_name <- "sack_";
-	BehaviorParms.attach_count <- "12";
-	BehaviorParms.damage <- "15";
-	BehaviorParms.radius <- "180";
-	self.AddBehavior( "behavior_explode", BehaviorParms );
-	self.AddBehaviorEvent( "AE_BOOMER_PULLPIN", BEHAVIOR_EVENT_EXPLODE );
-	
-	BehaviorParms = {};
-	self.AddBehavior( "behavior_protect", BehaviorParms );
-	
-	BehaviorParms = {};
-	BehaviorParms.range <- "140";
-	BehaviorParms.min_damage <- "4";
-	BehaviorParms.max_damage <- "6";
-	BehaviorParms.force <- "4";
-	BehaviorParms.attack_hit_sound <- "ASW_Drone.Attack";
-	self.AddBehavior( "behavior_melee", BehaviorParms );
-	self.AddBehaviorEvent( "AE_BOOMER_MELEE_HIT1", BEHAVIOR_EVENT_MELEE1_HULL_ATTACK );
-
-	BehaviorParms = {};
-	BehaviorParms.chase_distance <- "600";
-	self.AddBehavior( "behavior_chase_enemy", BehaviorParms );
-
-	BehaviorParms = {};
-	self.AddBehavior( "behavior_wander", BehaviorParms );
-
-	BehaviorParms = {};
-	self.AddBehavior( "behavior_idle", BehaviorParms );
-}
-
-*/
 
 Activity CASW_Boomer::NPC_TranslateActivity( Activity baseAct )
 {

@@ -6,6 +6,7 @@
 #include "c_asw_buzzer.h"
 #include "c_asw_generic_emitter_entity.h"
 #include "c_asw_fx.h"
+#include "c_asw_player.h"
 #include "baseparticleentity.h"
 #include "asw_util_shared.h"
 
@@ -23,17 +24,29 @@ END_RECV_TABLE()
 
 
 C_ASW_Buzzer::C_ASW_Buzzer()
+	//: m_GlowObject( this )
 {
 	//m_fAmbientLight = 0.02f;
 	m_bClientOnFire = false;
 	m_fNextElectroStunEffect = 0;
 	m_pBurningEffect = NULL;
+
+	//m_GlowObject.SetColor( Vector( 0.3f, 0.6f, 0.1f ) );
+	//m_GlowObject.SetAlpha( 0.55f );
+	//m_GlowObject.SetRenderFlags( false, false );
+	//m_GlowObject.SetFullBloomRender( true );
 }
 
 C_ASW_Buzzer::~C_ASW_Buzzer()
 {
 	m_bOnFire = false;
 	UpdateFireEmitters();
+
+	if ( m_pTrailEffect )
+	{
+		ParticleProp()->StopEmissionAndDestroyImmediately( m_pTrailEffect );
+		m_pTrailEffect = NULL;
+	}
 }
 
 //-----------------------------------------------------------------------------
@@ -43,7 +56,7 @@ void C_ASW_Buzzer::OnDataChanged( DataUpdateType_t type )
 {
 	BaseClass::OnDataChanged( type );
 
-	if (( m_nEnginePitch1 < 0 ) )
+	if (( m_nEnginePitch1 <= 0 ) )
 	{
 		SoundShutdown();
 	}
@@ -57,6 +70,11 @@ void C_ASW_Buzzer::OnDataChanged( DataUpdateType_t type )
 	{
 		// We want to think every frame.
 		SetNextClientThink( CLIENT_THINK_ALWAYS );
+
+		if ( !m_pTrailEffect )
+		{
+			m_pTrailEffect = this->ParticleProp()->Create( "buzzer_trail", PATTACH_ABSORIGIN_FOLLOW );
+		}
 	}
 }
 
@@ -76,6 +94,12 @@ void C_ASW_Buzzer::UpdateOnRemove( void )
 	SoundShutdown();
 	m_bOnFire = false;
 	UpdateFireEmitters();
+
+	if ( m_pTrailEffect )
+	{
+		ParticleProp()->StopEmission( m_pTrailEffect, false, true, false );
+		m_pTrailEffect = NULL;
+	}
 }
 
 
@@ -84,7 +108,7 @@ void C_ASW_Buzzer::UpdateOnRemove( void )
 //-----------------------------------------------------------------------------
 void C_ASW_Buzzer::SoundInit( void )
 {
-	if (( m_nEnginePitch1 < 0 ) )
+	if (( m_nEnginePitch1 <= 0 ) )
 		return;
 
 	// play an engine start sound!!
@@ -147,6 +171,16 @@ void C_ASW_Buzzer::ClientThink()
 		FX_ElectroStun(this);
 		m_fNextElectroStunEffect = gpGlobals->curtime + RandomFloat( 0.2, 0.7 );
 	}
+
+	//C_ASW_Player *pPlayer = C_ASW_Player::GetLocalASWPlayer();
+	//if ( pPlayer && pPlayer->IsSniperScopeActive() )
+	//{
+	//	m_GlowObject.SetRenderFlags( true, true );
+	//}
+	//else
+	//{
+	//	m_GlowObject.SetRenderFlags( false, false );
+	//}
 }
 
 int C_ASW_Buzzer::DrawModel( int flags, const RenderableInstance_t &instance )

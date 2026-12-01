@@ -186,6 +186,7 @@ public:
 	int		m_iAttributeEffects;
 
 	EHANDLE m_hCreatorWeapon;
+	Class_T m_CreatorWeaponClass;
 
 protected:
 	virtual void DoExplosion(bool bHitwall);

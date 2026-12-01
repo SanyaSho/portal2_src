@@ -33,7 +33,7 @@
 
 // a test ASW drone, based on the antlion
 
-ConVar asw_drone_antlion_speedboost( "asw_drone_antlion_speedboost", "1.0",0 , "boost speed for the alien drones" );
+
 
 CASW_Drone_Antlion::CASW_Drone_Antlion( void ) : CNPC_Antlion()
 {

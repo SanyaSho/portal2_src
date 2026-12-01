@@ -3011,9 +3011,11 @@ unsigned int CL_GetStartupIndex()
 //-----------------------------------------------------------------------------
 void CL_GetStartupImage( char *pOutBuffer, int nOutBufferSize )
 {
-	const AspectRatioInfo_t &aspectRatioInfo = materials->GetAspectRatioInfo();
-	int nWhich = CL_GetStartupIndex();
-	V_snprintf( pOutBuffer, nOutBufferSize, "console/portal2_product_%d%s", nWhich, ( aspectRatioInfo.m_bIsWidescreen ? "_widescreen" : "" ) );
+	//const AspectRatioInfo_t &aspectRatioInfo = materials->GetAspectRatioInfo();
+	//int nWhich = CL_GetStartupIndex();
+	//V_snprintf( pOutBuffer, nOutBufferSize, "console/portal2_product_%d%s", nWhich, ( aspectRatioInfo.m_bIsWidescreen ? "_widescreen" : "" ) );
+
+	V_snprintf( pOutBuffer, nOutBufferSize, "console/startup_loading" );
 }
 
 //-----------------------------------------------------------------------------

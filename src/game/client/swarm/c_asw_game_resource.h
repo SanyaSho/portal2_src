@@ -4,6 +4,7 @@
 
 #include "c_baseentity.h"	
 #include "asw_shareddefs.h"
+#include "asw_marine_skills.h"
 
 class C_ASW_Objective;
 class C_ASW_Marine_Resource;
@@ -41,6 +42,9 @@ public:
 
 	C_ASW_Scanner_Info* GetScannerInfo();
 	CNetworkHandle (C_ASW_Scanner_Info, m_hScannerInfo);
+
+	bool IsOfflineGame() const { return m_bOfflineGame || ( gpGlobals->maxClients == 1 ); }
+	CNetworkVar( bool, m_bOfflineGame );
 		
 	int IsCampaignGame() { return m_iCampaignGame; }
 	CNetworkVar(int, m_iCampaignGame);	// is this a campaign game?  -1 = unknown, 0 = single mission, 1 = campaign
@@ -66,19 +70,15 @@ public:
 	bool AreAllOtherPlayersReady(int iPlayerEntIndex);
 	
 	// skills
-	int GetMarineSkill(int iProfileIndex, int iSkill);
-	int GetMarineSkill(C_ASW_Marine_Resource *m, int iSkill);
-	int GetMaxSkillPoints(CASW_Marine_Profile* pProfile, int iSkillIndex);
-	CNetworkArray(int, m_iSkillClass1, ASW_NUM_MARINE_PROFILES);
-	CNetworkArray(int, m_iSkillClass2, ASW_NUM_MARINE_PROFILES);
-	CNetworkArray(int, m_iSkillClass3, ASW_NUM_MARINE_PROFILES);
-	CNetworkArray(int, m_iSkillAccuracy, ASW_NUM_MARINE_PROFILES);
-	CNetworkArray(int, m_iSkillGrenades, ASW_NUM_MARINE_PROFILES);
-	CNetworkArray(int, m_iSkillHealth, ASW_NUM_MARINE_PROFILES);
-	CNetworkArray(int, m_iSkillMelee, ASW_NUM_MARINE_PROFILES);
-	CNetworkArray(int, m_iSkillReloading, ASW_NUM_MARINE_PROFILES);
-	CNetworkArray(int, m_iSkillAgility, ASW_NUM_MARINE_PROFILES);
-	CNetworkArray(int, m_iSkillSpare, ASW_NUM_MARINE_PROFILES);
+	int GetSlotForSkill( int nProfileIndex, ASW_Skill nSkillIndex );
+	int GetMarineSkill( int iProfileIndex, int nSkillSlot );
+	int GetMarineSkill( C_ASW_Marine_Resource *m, int nSkillSlot );
+	CNetworkArray(int, m_iSkillSlot0, ASW_NUM_MARINE_PROFILES);
+	CNetworkArray(int, m_iSkillSlot1, ASW_NUM_MARINE_PROFILES);
+	CNetworkArray(int, m_iSkillSlot2, ASW_NUM_MARINE_PROFILES);
+	CNetworkArray(int, m_iSkillSlot3, ASW_NUM_MARINE_PROFILES);
+	CNetworkArray(int, m_iSkillSlot4, ASW_NUM_MARINE_PROFILES);
+	CNetworkArray(int, m_iSkillSlotSpare, ASW_NUM_MARINE_PROFILES);
 
 	int m_iKickVotes[ASW_MAX_READY_PLAYERS];
 	int m_iLeaderVotes[ASW_MAX_READY_PLAYERS];
@@ -148,6 +148,11 @@ public:
 	float m_fMapGenerationProgress;
 	char	m_szMapGenerationStatus[ 128 ];
 	int m_iRandomMapSeed;							// if set clients, will begin generating a random map based on this seed
+
+	int GetNextCampaignMissionIndex() { return m_iNextCampaignMission.Get(); }
+	CNetworkVar( int, m_iNextCampaignMission );
+
+	CNetworkVar( int, m_nDifficultySuggestion );
 
 protected:
 	CMarineToCrosshairInfo m_marineToCrosshairInfo;

@@ -21,11 +21,14 @@ public:
 	C_ASW_Campaign_Save();
 	virtual ~C_ASW_Campaign_Save();
 
+	virtual void OnDataChanged( DataUpdateType_t updateType );
+
 	// savegame version (current is 0)
 	CNetworkVar(int, m_iVersion);
 
 	// the campaign this save game is meant for	
 	char		m_CampaignName[255];
+	char		m_szPreviousCampaignName[255];
 
 	// the mission ID of the location the squad is current in
 	CNetworkVar(int, m_iCurrentPosition);
@@ -38,6 +41,9 @@ public:
 
 	CNetworkVar(float, m_fVoteEndTime);
 	CNetworkArray(int, m_NumVotes, ASW_MAX_MISSIONS_PER_CAMPAIGN);	// number of votes each mission has
+
+	bool UsingFixedSkillPoints() { return m_bFixedSkillPoints.Get(); }
+	CNetworkVar(bool, m_bFixedSkillPoints);
 
 	CNetworkArray(bool, m_bMarineWounded, ASW_NUM_MARINE_PROFILES);
 	CNetworkArray(bool, m_bMarineDead, ASW_NUM_MARINE_PROFILES);

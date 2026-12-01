@@ -19,6 +19,10 @@ ObjectiveTitlePanel::ObjectiveTitlePanel(Panel *parent, const char *name) : Pane
 {	
 	m_pListBox = dynamic_cast<ObjectiveListBox*>(parent);
 
+	m_pCheckbox = new vgui::ImagePanel( this, "Checkbox" );
+	m_pCheckbox->SetShouldScaleImage( true );
+	m_pCheckbox->SetMouseInputEnabled( false );
+
 	// create a blank imagepanel for the objective pic
 	m_ObjectiveImagePanel = new vgui::ImagePanel(this, "ObjectiveTitlePanelImage");
 	m_ObjectiveImagePanel->SetImage("swarm/MissionPics/UnknownMissionPic");
@@ -46,19 +50,20 @@ ObjectiveTitlePanel::~ObjectiveTitlePanel()
 // a single panel showing a marine
 void ObjectiveTitlePanel::PerformLayout()
 {
-	int width = ScreenWidth();
 	int height = ScreenHeight();	
 	int iLineTall = vgui::surface()->GetFontTall(m_hFont);
 	int iPadding = 7.0f * (ScreenHeight() / 768.0f);	// 10 pixels of padding
 
-	m_ObjectiveLabel->SetSize(width * 0.23, iLineTall);
-	m_ObjectiveLabel->SetPos(width * 0.01f, iPadding);
+	m_pCheckbox->SetBounds( YRES( 3 ), YRES( 3 ), YRES( 10 ), YRES( 10 ) ); 
+
+	m_ObjectiveLabel->SetSize( YRES( 140 ), iLineTall);
+	m_ObjectiveLabel->SetPos( YRES( 15 ), iPadding);
 	int image_high = height * 0.23;
 	int image_wide = image_high * (1.25f);	// 4:3 ratio
-	if (image_wide > width * 0.23)
-		image_wide = width * 0.23;
+	//if (image_wide > width * 0.23)
+		//image_wide = width * 0.23;
 	m_ObjectiveImagePanel->SetSize(image_wide, image_high);
-	m_ObjectiveImagePanel->SetPos(width * 0.125 - (image_wide * 0.5f), iLineTall + iPadding * 2);
+	m_ObjectiveImagePanel->SetPos( YRES( 80 ) - (image_wide * 0.5f), iLineTall + iPadding * 2);
 
 	int text_wide = 0;
 	int text_tall = 0;
@@ -97,7 +102,7 @@ void ObjectiveTitlePanel::OnThink()
 	else
 		m_ObjectiveLabel->SetFgColor(m_BlueColor);
 
-	// check for setting the text or image
+	// check for setcting the text or image
 	if (m_hObjective.Get())
 	{
 		UpdateElements();	
@@ -111,6 +116,23 @@ void ObjectiveTitlePanel::UpdateElements()
 	wchar_t buffer[256];
 	wchar_t buffer2[256];
 	const wchar_t* pTitle = buffer2;
+
+	if ( m_hObjective->IsObjectiveDummy() )
+	{
+		m_pCheckbox->SetVisible( false );
+	}
+	else
+	{
+		m_pCheckbox->SetVisible( true );
+		if ( m_hObjective->IsObjectiveComplete() )
+		{
+			m_pCheckbox->SetImage("swarm/HUD/TickBoxTicked");
+		}
+		else
+		{
+			m_pCheckbox->SetImage("swarm/HUD/TickBoxEmpty");
+		}
+	}
 	m_ObjectiveLabel->GetText(buffer, 255);
 	if (m_hObjective->IsObjectiveDummy())
 		pTitle = m_hObjective->GetObjectiveTitle();		
@@ -126,8 +148,8 @@ void ObjectiveTitlePanel::UpdateElements()
 		if (!pLocal)
 			pLocal = L"";
 		g_pVGuiLocalize->ConstructString( buffer2, sizeof(buffer2),
-			pLocal, 2,
-				wnumber, m_hObjective->GetObjectiveTitle());		
+			pLocal, 1,
+				m_hObjective->GetObjectiveTitle());		
 	}
 	if (Q_wcscmp(buffer, pTitle))
 	{
@@ -189,7 +211,7 @@ void ObjectiveTitlePanel::ApplySchemeSettings(vgui::IScheme *pScheme)
 
 	int iLineTall = vgui::surface()->GetFontTall(m_hFont);	
 	int iPadding = 7.0f * (ScreenHeight() / 768.0f);	// 10 pixels of padding
-	SetSize(ScreenWidth() * 0.25, iLineTall + iPadding * 2);
+	SetSize( YRES( 160 ), iLineTall + iPadding * 2);
 }
 
 void ObjectiveTitlePanel::SetSelected(bool bSelected)

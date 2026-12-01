@@ -44,28 +44,8 @@ CASW_Ranger::CASW_Ranger()
 	m_pszAlienModelName = "models/aliens/mortar3/mortar3.mdl";
 }
 
-//-----------------------------------------------------------------------------
-// Purpose:	
-// Input:	
-// Output:	
-//-----------------------------------------------------------------------------
-void CASW_Ranger::Spawn( void )
+void CASW_Ranger::SetupRangerShot( CASW_AlienShot &shot )
 {
-	BaseClass::Spawn();
-
-	SetHullType( HULL_MEDIUMBIG );
-	SetHealthByDifficultyLevel();
-	SetBloodColor( BLOOD_COLOR_GREEN );
-	CapabilitiesAdd( bits_CAP_MOVE_GROUND | bits_CAP_INNATE_MELEE_ATTACK1 | bits_CAP_INNATE_RANGE_ATTACK1 );
-
-	SetIdealState( NPC_STATE_ALERT );
-
-	m_bNeverRagdoll = true;
-
-	//
-	// Firing patterns
-	// 
-	CASW_AlienShot shot;
 	shot.m_flSize = 4;
 	shot.m_flDamage_direct = 12;
 	shot.m_flDamage_splash = 0;
@@ -81,6 +61,31 @@ void CASW_Ranger::Spawn( void )
 	shot.m_strParticles_trail = "ranger_projectile_main_trail";
 	shot.m_strParticles_hit = "ranger_projectile_hit";
 	CreateShot( "shot1", &shot );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:	
+// Input:	
+// Output:	
+//-----------------------------------------------------------------------------
+void CASW_Ranger::Spawn( void )
+{
+	SetHullType( HULL_MEDIUMBIG );
+
+	BaseClass::Spawn();
+
+	SetHullType( HULL_MEDIUMBIG );
+	SetHealthByDifficultyLevel();
+	SetBloodColor( BLOOD_COLOR_GREEN );
+	CapabilitiesAdd( bits_CAP_MOVE_GROUND | bits_CAP_INNATE_MELEE_ATTACK1 | bits_CAP_INNATE_RANGE_ATTACK1 );
+
+	SetIdealState( NPC_STATE_ALERT );
+
+	m_bNeverRagdoll = true;
+
+	//
+	// Firing patterns
+	// 
 
 	// 3 shots
 	CASW_AlienVolley volley;
@@ -122,13 +127,13 @@ void CASW_Ranger::Spawn( void )
 //-----------------------------------------------------------------------------
 void CASW_Ranger::Precache( void )
 {
-	BaseClass::Precache();	
+	BaseClass::Precache();
 
-	PrecacheModel( "models/aliens/drone_gibs/droneGib1.mdl" );
-	PrecacheModel( "models/aliens/drone_gibs/droneGib2.mdl" );
-	PrecacheModel( "models/aliens/drone_gibs/droneGib5.mdl" );
-	PrecacheModel( "models/aliens/drone_gibs/droneGib7.mdl" );
-	PrecacheModel( "models/aliens/drone_gibs/droneGib9.mdl" );
+	PrecacheModel( "models/aliens/rangerSpit/rangerspit.mdl" );
+
+	// precache shot model and fx, add shot to list
+	CASW_AlienShot shot;
+	SetupRangerShot( shot );
 }
 
 

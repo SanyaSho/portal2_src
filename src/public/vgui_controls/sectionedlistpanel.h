@@ -202,6 +202,10 @@ public:
 	void MoveSelectionDown( void );
 	void MoveSelectionUp( void );
 
+//#ifdef SWARM_DLL
+	ScrollBar* GetScrollBar() { return m_pScrollBar; }
+//#endif
+
 protected:
 	virtual void PerformLayout();
 	virtual void ApplySchemeSettings(IScheme *pScheme);

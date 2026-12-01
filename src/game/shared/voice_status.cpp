@@ -30,7 +30,10 @@
 #include "cdll_int.h"
 #include <vgui/ipanel.h>
 #include "con_nprint.h"
+
+#if defined(PORTAL2)
 #include "c_portal_gamestats.h"
+#endif
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -491,7 +494,7 @@ void CVoiceStatus::UpdateSpeakerStatus(int entindex, int iSsSlot, bool bTalking)
 		}
 		else 
 		{
-#if !defined( _GAMECONSOLE ) && !defined( NO_STEAM )
+#if defined( PORTAL2 ) && !defined( _GAMECONSOLE ) && !defined( NO_STEAM )
 			if ( m_flTalkTime[ iClient ] > 0.0f )
 			{
 				g_PortalGameStats.Event_MicUsage( entindex, m_flTalkTime[ iClient ], gpGlobals->curtime - m_flTalkTime[ iClient ] );

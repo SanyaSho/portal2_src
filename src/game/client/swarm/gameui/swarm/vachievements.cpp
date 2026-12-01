@@ -6,7 +6,7 @@
 
 #include "EngineInterface.h"
 #include "VGenericPanelList.h"
-#include "IAchievementMgr.h"
+//#include "IAchievementMgr.h"
 #include "KeyValues.h"
 #include "VFooterPanel.h"
 #include "fmtstr.h"
@@ -22,17 +22,20 @@
 #include "vgui_controls/TextImage.h"
 
 #include "FileSystem.h"
-
+#include "cdll_util.h"
+#include "vgui/ISurface.h"
 #include "VAchievements.h"
+//#include "asw_achievements.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
 // TODO: this is a temporary merge workaround until achievment interfaces get merged properly
 // REMOVE THIS BLOCK AFTER ACHIEVEMENTS GET MERGED
-#define IAchievementMgr IAchievementMgr_TempMerge_CrashCrash
-#define achievementmgr ( ( IAchievementMgr_TempMerge_CrashCrash * ) NULL )
+//#define IAchievementMgr IAchievementMgr_TempMerge_CrashCrash
+//#define achievementmgr ( ( IAchievementMgr_TempMerge_CrashCrash * ) NULL )
 // -- END TODO
+//#define achievementmgr ASWAchievementManager()
 
 using namespace vgui;
 using namespace BaseModUI;
@@ -51,6 +54,8 @@ AchievementListItem::AchievementListItem( IAchievement *pAchievement ) : BaseCla
 	m_ImgAchievementIcon = new ImagePanel( this, "ImgAchievementIcon" );
 	m_LblHowTo = new Label( this, "LblHowTo", "" );
 	m_PrgProgress = new ContinuousProgressBar(this, "PrgProgress" );
+	//m_PrgProgress->SetImage( "progressbar", PROGRESS_TEXTURE_FG );
+	//m_PrgProgress->SetImage( "progressbar_bg", PROGRESS_TEXTURE_BG );
 	m_LblCurrProgress = new Label( this, "LblCurrProgress", "0" );
 	m_LblGamerscore = new Label( this, "LblGamerScore", "" );
 
@@ -58,13 +63,13 @@ AchievementListItem::AchievementListItem( IAchievement *pAchievement ) : BaseCla
 
 	m_bShowingDetails = false;
 
-	SetAchievement( pAchievement );
-	SetAchievementName( ACHIEVEMENT_LOCALIZED_NAME( pAchievement ) );
-	SetAchievementHowTo( ACHIEVEMENT_LOCALIZED_DESC( pAchievement ) );
-	SetAchievementIcon( pAchievement->GetIconPath() );
-	SetAchievementGoal( pAchievement->GetGoal() );
-	SetGamerScore( pAchievement->GetPointValue() );
-	SetAchievementProgress( pAchievement->GetGoal() );	
+	//SetAchievement( pAchievement );
+	//SetAchievementName( ACHIEVEMENT_LOCALIZED_NAME( pAchievement ) );
+	//SetAchievementHowTo( ACHIEVEMENT_LOCALIZED_DESC( pAchievement ) );
+	//SetAchievementIcon( pAchievement->GetIconPath() );
+	//SetAchievementGoal( pAchievement->GetGoal() );
+	//SetGamerScore( pAchievement->GetPointValue() );
+	//SetAchievementProgress( pAchievement->GetGoal() );	
 }
 
 //=============================================================================
@@ -94,7 +99,7 @@ void AchievementListItem::SetAchievementHowTo( const wchar_t* howTo )
 void AchievementListItem::SetAchievementIcon(const char* iconName)
 {
 	m_ImgAchievementIcon->SetShouldScaleImage(true);
-	m_ImgAchievementIcon->SetImage(iconName);
+	m_ImgAchievementIcon->SetImage( iconName ? iconName : "vgui/white" );
 	m_ImgAchievementIcon->SetVisible(true);
 }
 
@@ -140,14 +145,14 @@ void AchievementListItem::SetGamerScore(int score)
 {
 	m_GamerScore = score;
 
-	wchar_t buffer[10];
+	wchar_t buffer[64];
 	wchar_t num[5];
 
-	V_snwprintf( num, ARRAYSIZE(num), L"%d", m_GamerScore );
+	V_snwprintf( num, sizeof(num), L"%d", m_GamerScore );
 	g_pVGuiLocalize->ConstructString( buffer, sizeof( buffer ), g_pVGuiLocalize->FindSafe( "#L4D360UI_Gamerscore_Progress" ), 1, num );
 
 	m_LblGamerscore->SetText( buffer );
-	m_LblGamerscore->SetVisible( IsGameConsole() && (score>0) );
+	m_LblGamerscore->SetVisible( IsX360() && (score>0) );
 }
 
 //=============================================================================
@@ -179,7 +184,7 @@ void AchievementListItem::ApplySchemeSettings(IScheme *pScheme)
 {
 	BaseClass::ApplySchemeSettings(pScheme);
 
-#ifndef _GAMECONSOLE
+#ifndef _X360
 	if ( !m_pAchievement )
 		return;
 
@@ -194,15 +199,21 @@ void AchievementListItem::ApplySchemeSettings(IScheme *pScheme)
 
 	m_iOriginalTall = GetTall();
 
-	SetBgColor(pScheme->GetColor( "Button.BgColor", Color( 32, 32, 32, 255 ) ) );
+	KeyValues *pListItem = g_pPreloadedAchievementListItemLayout->FindKey( "AchievementListItem" );
+	if ( pListItem )
+	{
+		SetBgColor( pListItem->GetColor( "BackgroundColor" ) );
+	}
 
-	SetAchievementName( ACHIEVEMENT_LOCALIZED_NAME( m_pAchievement ) );
-	SetAchievementHowTo( ACHIEVEMENT_LOCALIZED_DESC( m_pAchievement ) );
-	SetAchievementIcon( m_pAchievement->GetIconPath() );
-	SetAchievementGoal( m_pAchievement->GetGoal() );
-	SetGamerScore( m_pAchievement->GetPointValue() );
-	SetAchievementProgress( m_pAchievement->IsAchieved() ? m_pAchievement->GetGoal() : m_pAchievement->GetCount() );
+	//SetAchievementName( ACHIEVEMENT_LOCALIZED_NAME( m_pAchievement ) );
+	//SetAchievementHowTo( ACHIEVEMENT_LOCALIZED_DESC( m_pAchievement ) );
+	//SetAchievementIcon( m_pAchievement->GetIconPath() );
+	//SetAchievementGoal( m_pAchievement->GetGoal() );
+	//SetGamerScore( m_pAchievement->GetPointValue() );
+	//SetAchievementProgress( m_pAchievement->IsAchieved() ? m_pAchievement->GetGoal() : m_pAchievement->GetCount() );
 
+	// TODO:
+	/*
 	int iNumComponents = m_pAchievement->GetNumComponents();
 	if ( iNumComponents > 0 )
 	{
@@ -265,6 +276,7 @@ void AchievementListItem::ApplySchemeSettings(IScheme *pScheme)
 			SetControlString( "LblDetails", "#GameUI_ShowDetails" );
 		}
 	}
+	*/
 #else	
 	SetBgColor(pScheme->GetColor( "Button.BgColor", Color( 32, 32, 32, 255 ) ) );
 #endif
@@ -282,7 +294,9 @@ void AchievementListItem::PerformLayout( void )
 {
 	BaseClass::PerformLayout();
 
-#ifndef _GAMECONSOLE
+#ifndef _X360
+	// TODO:
+	/*
 	uint64 iComponentBits = m_pAchievement->GetComponentBits();
 
 	for ( int i=0;i<m_pAchievement->GetNumComponents(); i++ )
@@ -320,17 +334,20 @@ void AchievementListItem::PerformLayout( void )
 			}
 		}
 	}
+	*/
 #endif
 }
 
 //=============================================================================
 void AchievementListItem::OnCommand( const char *command )
 {
-#ifndef _GAMECONSOLE
+#ifndef _X360
 	if ( !Q_strcmp( command, "toggle_details" ) )
 	{
 		m_bShowingDetails = !m_bShowingDetails;
 
+		// TODO:
+		/*
 		uint64 iComponentBits = m_pAchievement->GetComponentBits();
 
 		int iNumRows = 0;
@@ -375,6 +392,7 @@ void AchievementListItem::OnCommand( const char *command )
 			SetControlString( "BtnDetails", "+" );
 			SetControlString( "LblDetails", "#GameUI_ShowDetails" );
 		}
+		*/
 
 		InvalidateLayout();
 	}
@@ -452,7 +470,7 @@ BaseClass(parent, panelName, false, true)
 	m_iStartingUserSlot = CBaseModPanel::GetSingleton().GetLastActiveUserId();
 
 	memset( m_wAchievementsTitle, 0, sizeof( m_wAchievementsTitle ) );
-	if ( IsGameConsole() )
+	if ( IsX360() )
 	{
 		// Set the name of the dialog, adding the handle of the initiating user
 		const wchar_t *pwcTemplate = g_pVGuiLocalize->Find("#L4D360UI_My_Achievements_User");
@@ -475,7 +493,7 @@ BaseClass(parent, panelName, false, true)
 	m_GplAchievements->SetScrollBarVisible( IsPC() );
 	m_GplAchievements->SetBgColor( Color( 0, 0, 0, 0 ) );
 
-	if ( IsGameConsole() )
+	if ( IsX360() )
 	{
 		m_GplAwards = new AchievementGenericPanelList( this, "GplAwards", GenericPanelList::ISM_ELEVATOR, m_iStartingUserSlot );
 		m_GplAwards->ShowScrollProgress( true );
@@ -488,6 +506,8 @@ BaseClass(parent, panelName, false, true)
 	}
 
 	m_pProgressBar = new ContinuousProgressBar( this, "ProTotalProgress" );
+	//m_pProgressBar->SetImage( "progressbar", PROGRESS_TEXTURE_FG );
+	//m_pProgressBar->SetImage( "progressbar_bg", PROGRESS_TEXTURE_BG );
 
 	SetUpperGarnishEnabled(true);
 	SetLowerGarnishEnabled( true );
@@ -529,78 +549,78 @@ void Achievements::Activate()
 	//
 	// Add the "Achieved" ones
 	//
-	for(int i = 0; i < achievementmgr->GetAchievementCount(); i++)
-	{
-		IAchievement* achievement = achievementmgr->GetAchievementByDisplayOrder( i, m_iStartingUserSlot );
-
-		if ( achievement && achievement->IsAchieved() )
-		{
-			AchievementListItem *panelItem = new AchievementListItem( achievement );
-			if ( panelItem )
-			{
-				m_GplAchievements->AddPanelItem( panelItem, true );
-			}
-
-			gamerScore += achievement->GetPointValue();
-			++m_iAchCompleteCount;
-		}
-	}
+	//for(int i = 0; i < achievementmgr->GetAchievementCount(); i++)
+	//{
+	//	IAchievement* achievement = achievementmgr->GetAchievementByDisplayOrder( i, m_iStartingUserSlot );
+	//
+	//	if ( achievement && achievement->IsAchieved() )
+	//	{
+	//		AchievementListItem *panelItem = new AchievementListItem( achievement );
+	//		if ( panelItem )
+	//		{
+	//			m_GplAchievements->AddPanelItem( panelItem, true );
+	//		}
+	//
+	//		gamerScore += achievement->GetPointValue();
+	//		++m_iAchCompleteCount;
+	//	}
+	//}
 
 	//
 	// Add the "Unattained" ones
 	//
-	for(int i = 0; i < achievementmgr->GetAchievementCount(); i++)
-	{
-		IAchievement* achievement = achievementmgr->GetAchievementByDisplayOrder( i, m_iStartingUserSlot );
-
-		if ( achievement && !achievement->IsAchieved() )
-		{
-			AchievementListItem *panelItem = new AchievementListItem( achievement );
-			if ( panelItem )
-			{
-				m_GplAchievements->AddPanelItem( panelItem, true );
-			}
-
-			++incompleteCount;
-		}
-	} 
+	//for(int i = 0; i < achievementmgr->GetAchievementCount(); i++)
+	//{
+	//	IAchievement* achievement = achievementmgr->GetAchievementByDisplayOrder( i, m_iStartingUserSlot );
+	//
+	//	if ( achievement && !achievement->IsAchieved() )
+	//	{
+	//		AchievementListItem *panelItem = new AchievementListItem( achievement );
+	//		if ( panelItem )
+	//		{
+	//			m_GplAchievements->AddPanelItem( panelItem, true );
+	//		}
+	//
+	//		++incompleteCount;
+	//	}
+	//} 
 
 	// Populate the awards list.
 	int awardIncompleteCount= 0;
-	if ( IsGameConsole() )
+	if ( IsX360() )
 	{
 		m_GplAwards->RemoveAllPanelItems();
 
-		for ( int i = 0; i < achievementmgr->GetAchievementCount( true ); i++ )
-		{
-			IAchievement* achievement = achievementmgr->GetAwardByDisplayOrder( i, m_iStartingUserSlot );
-			if ( achievement && achievement->IsAchieved() )
-			{
-				AchievementListItem *panelItem = new AchievementListItem( achievement );
-				if ( panelItem )
-				{
-					m_GplAchievements->AddPanelItem( panelItem, true );
-				}
+		//for ( int i = 0; i < achievementmgr->GetAchievementCount(); i++ )
+		//{
+		//	IAchievement* achievement = achievementmgr->GetAchievementByIndex( i, m_iStartingUserSlot );
+		//	if ( achievement && achievement->IsAchieved() )
+		//	{
+		//		AchievementListItem *panelItem = new AchievementListItem( achievement );
+		//		if ( panelItem )
+		//		{
+		//			m_GplAchievements->AddPanelItem( panelItem, true );
+		//		}
+		//
+		//		gamerScore += achievement->GetPointValue();
+		//		++m_iAwardCompleteCount;
+		//	}
+		//}
 
-				gamerScore += achievement->GetPointValue();
-				++m_iAwardCompleteCount;
-			}
-		}
-
-		for( int i = 0; i < achievementmgr->GetAchievementCount( true ); i++ )
-		{
-			IAchievement* achievement = achievementmgr->GetAwardByDisplayOrder( i, m_iStartingUserSlot );
-			if ( achievement && !achievement->IsAchieved() )
-			{
-				AchievementListItem *panelItem = new AchievementListItem( achievement );
-				if ( panelItem )
-				{
-					m_GplAchievements->AddPanelItem( panelItem, true );
-				}
-
-				++awardIncompleteCount;
-			}
-		} 
+		//for( int i = 0; i < achievementmgr->GetAchievementCount(); i++ )
+		//{
+		//	IAchievement* achievement = achievementmgr->GetAchievementByIndex( i, m_iStartingUserSlot );
+		//	if ( achievement && !achievement->IsAchieved() )
+		//	{
+		//		AchievementListItem *panelItem = new AchievementListItem( achievement );
+		//		if ( panelItem )
+		//		{
+		//			m_GplAchievements->AddPanelItem( panelItem, true );
+		//		}
+		//
+		//		++awardIncompleteCount;
+		//	}
+		//} 
 	}
 	if ( m_GplAwards )
 	{
@@ -617,7 +637,7 @@ void Achievements::Activate()
 	wchar_t wGamerscore[64];
 
 	// Construct achievement progress string
-	itoa( achievementmgr->GetAchievementCount(), buffer, 10 );
+	//itoa( achievementmgr->GetAchievementCount(), buffer, 10 );
 	V_UTF8ToUnicode( buffer, wTotalAchievements, sizeof( wNumAchieved ) );
 	itoa( m_iAchCompleteCount, buffer, 10 );
 	V_UTF8ToUnicode( buffer, wNumAchieved, sizeof( wTotalAchievements ) );
@@ -627,7 +647,7 @@ void Achievements::Activate()
 	// Construct gamerscore progress string
 	itoa( gamerScore, buffer, 10 );
 	V_UTF8ToUnicode( buffer, wGamerscore, sizeof( wGamerscore ) );
-	g_pVGuiLocalize->ConstructString( localizedGamerscoreProgress, sizeof( localizedGamerscoreProgress ), g_pVGuiLocalize->Find( "#L4D360UI_Gamerscore_Progress" ), 2, wGamerscore );
+	g_pVGuiLocalize->ConstructString( localizedGamerscoreProgress, sizeof( localizedGamerscoreProgress ), g_pVGuiLocalize->Find( "#L4D360UI_Gamerscore_Progress" ), 1, wGamerscore );
 	m_LblGamerscore->SetText( localizedGamerscoreProgress );
 
 	// Focus on the first item in the list
@@ -635,7 +655,7 @@ void Achievements::Activate()
 	m_GplAchievements->SelectPanelItem( 0 );
 
 	// Set the progress bar
-	m_flTotalProgress = static_cast<float>(m_iAchCompleteCount) / static_cast<float>(achievementmgr->GetAchievementCount());
+	//m_flTotalProgress = static_cast<float>(m_iAchCompleteCount) / static_cast<float>(achievementmgr->GetAchievementCount());
 
 	UpdateFooter();
 
@@ -724,13 +744,13 @@ void Achievements::ToggleDisplayType( bool bDisplayType )
 	wchar_t wNumAchieved[64];
 	wchar_t wTotalAchievements[64];
 
-	itoa( achievementmgr->GetAchievementCount(m_bShowingAssets), buffer, 10 );
+	//itoa( achievementmgr->GetAchievementCount(), buffer, 10 );
 	V_UTF8ToUnicode( buffer, wTotalAchievements, sizeof( wNumAchieved ) );
 	itoa( m_bShowingAssets ? m_iAwardCompleteCount : m_iAchCompleteCount, buffer, 10 );
 	V_UTF8ToUnicode( buffer, wNumAchieved, sizeof( wTotalAchievements ) );
 	g_pVGuiLocalize->ConstructString( m_wAchievementsProgress, sizeof( m_wAchievementsProgress ), g_pVGuiLocalize->Find( "#L4D360UI_Achievement_Progress" ), 2, wNumAchieved, wTotalAchievements );
 	m_LblComplete->SetText( m_wAchievementsProgress );
-	m_flTotalProgress = static_cast<float>(m_bShowingAssets ? m_iAwardCompleteCount : m_iAchCompleteCount) / static_cast<float>(achievementmgr->GetAchievementCount(m_bShowingAssets));
+	//m_flTotalProgress = static_cast<float>(m_bShowingAssets ? m_iAwardCompleteCount : m_iAchCompleteCount) / static_cast<float>(achievementmgr->GetAchievementCount());
 	m_pProgressBar->SetProgress( m_flTotalProgress );
 
 	UpdateFooter();
@@ -745,13 +765,13 @@ void Achievements::ApplySchemeSettings(vgui::IScheme *pScheme)
 	SetupAsDialogStyle();
 
 	m_pProgressBar->SetProgress( m_flTotalProgress );
-	if ( IsGameConsole() )
+	if ( IsX360() )
 	{
 		m_pProgressBar->SetVisible( false );
 	}
 }
 
-#ifdef _GAMECONSOLE
+#ifdef _X360
 void Achievements::NavigateTo()
 {
 	BaseClass::NavigateTo();
@@ -770,14 +790,57 @@ void Achievements::NavigateFrom()
 	BaseClass::NavigateFrom();
 
 }
-#endif // _GAMECONSOLE
+#endif // _X360
 
 //=============================================================================
 void Achievements::PaintBackground()
 {
 	if ( IsPC() )
 	{
-		BaseClass::DrawDialogBackground( "#L4D360UI_My_Achievements", NULL, "#L4D360UI_My_Achievements_Desc", NULL );
+		//BaseClass::DrawDialogBackground( "#L4D360UI_My_Achievements", NULL, "#L4D360UI_My_Achievements_Desc", NULL );
+
+		int wide, tall;
+		GetSize( wide, tall );
+
+		vgui::surface()->DrawSetColor( Color( 0, 0, 0, 192 ) );
+		vgui::surface()->DrawFilledRect( 0, 0, wide, tall * 0.5f );
+
+		vgui::surface()->DrawSetColor( Color( 0, 0, 0, 250 ) );
+		vgui::surface()->DrawFilledRect( 0, tall * 0.5f, wide, tall );
+
+		int y = YRES( 75 );
+		tall = YRES( 330 );
+		int iHalfWide = wide * 0.5f;
+
+		float flAlpha = 200.0f / 255.0f;
+
+		// fill bar background
+		vgui::surface()->DrawSetColor( Color( 0, 0, 0, 255 * flAlpha ) );
+		vgui::surface()->DrawFilledRect( 0, y, wide, y + tall );
+
+		vgui::surface()->DrawSetColor( Color( 53, 86, 117, 255 * flAlpha ) );
+		//vgui::surface()->DrawFilledRect( 0, YRES( 4 ), wide, tall - YRES( 4 ) );
+
+		int nBarPosY = y + YRES( 4 );
+		int nBarHeight = tall - YRES( 8 );
+		vgui::surface()->DrawFilledRectFade( iHalfWide, nBarPosY, wide, nBarPosY + nBarHeight, 255, 0, true );
+		vgui::surface()->DrawFilledRectFade( 0, nBarPosY, iHalfWide, nBarPosY + nBarHeight, 0, 255, true );
+/*
+		nBarPosY = y + tall - YRES( 2 );
+		vgui::surface()->DrawFilledRectFade( iHalfWide, nBarPosY, wide, nBarPosY + nBarHeight, 255, 0, true );
+		vgui::surface()->DrawFilledRectFade( 0, nBarPosY, iHalfWide, nBarPosY + nBarHeight, 0, 255, true );
+*/
+		
+		// draw highlights
+		nBarHeight = YRES( 2 );
+		nBarPosY = y;
+		vgui::surface()->DrawSetColor( Color( 97, 210, 255, 255 * flAlpha ) );
+		vgui::surface()->DrawFilledRectFade( iHalfWide, nBarPosY, wide, nBarPosY + nBarHeight, 255, 0, true );
+		vgui::surface()->DrawFilledRectFade( 0, nBarPosY, iHalfWide, nBarPosY + nBarHeight, 0, 255, true );
+
+		nBarPosY = y + tall - YRES( 2 );
+		vgui::surface()->DrawFilledRectFade( iHalfWide, nBarPosY, wide, nBarPosY + nBarHeight, 255, 0, true );
+		vgui::surface()->DrawFilledRectFade( 0, nBarPosY, iHalfWide, nBarPosY + nBarHeight, 0, 255, true );
 	}
 	else
 	{

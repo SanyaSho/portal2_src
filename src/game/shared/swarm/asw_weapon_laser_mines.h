@@ -35,8 +35,7 @@ public:
 
 	void	PrimaryAttack();
 	bool	OffhandActivate();
-
-	virtual void UpdateOnRemove();
+	virtual void DelayedAttack();
 
 	virtual const Vector& GetBulletSpread( void )
 	{
@@ -44,8 +43,6 @@ public:
 		cone = Vector(0,0,0);
 		return cone;
 	}
-
-	virtual bool ShouldFlareAutoaim() { return true; }
 
 	#ifndef CLIENT_DLL
 		DECLARE_DATADESC();

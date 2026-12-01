@@ -57,6 +57,8 @@ void ObjectiveIcons::OnThink()
 {
 	BaseClass::OnThink();
 
+	// this is no longer being used
+	/*
 	if (m_bHaveQueued)
 	{
 		if (m_pIcon[0] && m_pIcon[0]->GetAlpha() <= 0)
@@ -91,11 +93,12 @@ void ObjectiveIcons::OnThink()
 					vgui::GetAnimationController()->RunAnimationCommand(this, "alpha", 255, 0, 0.3f, vgui::AnimationController::INTERPOLATOR_LINEAR);
 
 					CLocalPlayerFilter filter;
-					C_BaseEntity::EmitSound( filter, -1 /*SOUND_FROM_LOCAL_PLAYER*/, "ASWInterface.MissionBoxes" );
+					C_BaseEntity::EmitSound( filter, -1, "ASWInterface.MissionBoxes" );
 				}
 			}
 		}
 	}
+	*/
 }
 
 void ObjectiveIcons::ApplySchemeSettings(vgui::IScheme *pScheme)

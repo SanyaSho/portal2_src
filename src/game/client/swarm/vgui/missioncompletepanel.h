@@ -16,6 +16,10 @@ class BriefingPropertySheet;
 class CExperienceReport;
 class StatsReport;
 class BriefingStartButton;
+class CNB_Header_Footer;
+class CNB_Button;
+class CMission_Complete_Message;
+class CNB_Vote_Panel;
 namespace vgui
 {
 	class IScheme;
@@ -35,7 +39,7 @@ public:
 	MissionCompletePanel(vgui::Panel *parent, const char *name, bool bSuccess);
 	virtual ~MissionCompletePanel();
 
-	virtual void Think();
+	virtual void OnThink();
 	//virtual void OnScreenSizeChanged(int iOldWide, int iOldTall);
 	virtual void PerformLayout();
 	void ApplySchemeSettings( vgui::IScheme *scheme );
@@ -44,23 +48,31 @@ public:
 
 	vgui::Panel* m_pMainElements;	// all the main elements of debrief are put into this subpanel to keep it behind the win screen
 
-	vgui::Panel *m_pFooter;
-	vgui::ImagePanel* m_pBackDrop;
-	vgui::ImagePanel* m_pResultImage;	// success/fail
+	CNB_Header_Footer *m_pHeaderFooter;	
+	CNB_Header_Footer *m_pFailedHeaderFooter;	
+	CMission_Complete_Message* m_pResultImage;	// success/fail
 	vgui::Label* m_pFailAdvice;	// strat advice
-	RestartMissionButton* m_pRestartButton;
-	ReturnCampaignMapButton* m_pCampaignMapButton;
-	BriefingStartButton* m_pReadyButton;
+	vgui::Label * m_pMissionName;
+	vgui::ImagePanel* m_pIconForwardArrow;	// arrow to the left of the fail hint
+	CNB_Button *m_pRestartButton;
+	vgui::ImagePanel	*m_pReadyCheckImage;
+	CNB_Button *m_pReadyButton;
+	CNB_Button *m_pContinueButton;
+	CNB_Button *m_pNextButton;
 	StatsReport* m_pStatsPanel;
 	vgui::HFont m_LargeFont;
+	CNB_Vote_Panel *m_pVotePanel;
 	bool m_bSuccess;
 	int m_iStage;
 	float m_fNextStageTime;
+	bool m_bViewedStatsPage;
 
 	BriefingPropertySheet *m_PropertySheet;
 	CExperienceReport *m_pExperienceReport;
 
-	vgui::Button *m_pTab[ ASW_MAX_MISSION_COMPLETE_TABS ];
+	void UpdateVisibleButtons();
+
+	CNB_Button *m_pTab[ ASW_MAX_MISSION_COMPLETE_TABS ];
 
 	enum
 	{
@@ -71,6 +83,18 @@ public:
 	};
 
 	bool m_bSetAlpha;
+
+	void OnWeaponUnlocked( const char *pszWeaponClass );
+	void ShowQueuedUnlockPanels();
+	void OnSuggestDifficulty( bool bIncrease );
+	vgui::DHANDLE<vgui::Panel> m_hSubScreen;
+
+	bool m_bCreditsSeen;
+	float m_flForceVisibleButtonsTime;
+
+	bool m_bShowQueuedUnlocks;
+	void UpdateQueuedUnlocks();
+	CUtlVector<const char*> m_aUnlockedWeapons;
 };
 
 

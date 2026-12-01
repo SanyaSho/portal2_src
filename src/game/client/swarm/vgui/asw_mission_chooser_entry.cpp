@@ -41,6 +41,7 @@ CASW_Mission_Chooser_Entry::CASW_Mission_Chooser_Entry( vgui::Panel *pParent, co
 	Q_snprintf(m_szMapName, sizeof(m_szMapName), "INVALID");
 	m_pDeleteButton = NULL;
 	m_bMouseReleased = false;
+	m_bVoteDisabled = false;
 
 	if (iChooserType == ASW_CHOOSER_SAVED_CAMPAIGN && iHostType != ASW_HOST_TYPE_CALLVOTE)
 	{
@@ -62,10 +63,12 @@ void CASW_Mission_Chooser_Entry::OnThink()
 		m_bMouseOver = bCursorOver;
 		if (m_bMouseOver)
 		{
-			if (m_szMapName[0] != '\0')
+			if ( m_szMapName[0] != '\0' && !m_bVoteDisabled )
+			{
 				SetBgColor(Color(75,84,106,255));
+			}
 		}
-		else
+		else if ( !m_bVoteDisabled )
 		{
 			SetBgColor(Color(0,0,0,0));
 		}
@@ -76,11 +79,15 @@ void CASW_Mission_Chooser_Entry::OnThink()
 	}
 }
 
-void CASW_Mission_Chooser_Entry::SetDetails(const char *szMapName)
+void CASW_Mission_Chooser_Entry::SetDetails(const char *szMapName, int nChooserType)
 {
-	if (m_ChooserType == ASW_CHOOSER_SINGLE_MISSION)
+	if ( nChooserType != -1 )
 	{
-		if (stricmp(szMapName, m_szMapName))
+		m_ChooserType = nChooserType;
+	}
+	if ( m_ChooserType == ASW_CHOOSER_SINGLE_MISSION )
+	{
+		if ( Q_stricmp( szMapName, m_szMapName ) )
 		{			
 			Q_snprintf(m_szMapName, sizeof(m_szMapName), "%s", szMapName);
 
@@ -116,10 +123,11 @@ void CASW_Mission_Chooser_Entry::SetDetails(const char *szMapName)
 					bNoOverview = true;
 				}
 			}
+			SetVoteDisabled( bNoOverview );
 			if (bNoOverview)
 			{
 				m_pNameLabel->SetText(stripped);
-				m_pDescriptionLabel->SetText("");
+				m_pDescriptionLabel->SetText( "#asw_mission_not_installed" );
 				if (m_pImagePanel)
 				{
 					//Msg("setting image for %s to unknown pic\n", m_szMapName);
@@ -153,11 +161,12 @@ void CASW_Mission_Chooser_Entry::SetDetails(const char *szMapName)
 				m_pDescriptionLabel->InvalidateLayout();
 				m_pDescriptionLabel->GetTextImage()->RecalculateNewLinePositions();
 			}
+			InvalidateLayout( true, true );
 		}
 	}
-	else if (m_ChooserType == ASW_CHOOSER_CAMPAIGN)
+	else if ( m_ChooserType == ASW_CHOOSER_CAMPAIGN )
 	{
-		if (stricmp(szMapName, m_szMapName))
+		if ( Q_stricmp( szMapName, m_szMapName ) )
 		{
 			Q_snprintf(m_szMapName, sizeof(m_szMapName), "%s", szMapName);
 
@@ -185,8 +194,9 @@ void CASW_Mission_Chooser_Entry::SetDetails(const char *szMapName)
 			
 			if ( !m_MapKeyValues->LoadFromFile( g_pFullFileSystem, tempfile, "GAME" ) )
 			{
+				SetVoteDisabled( true );
 				m_pNameLabel->SetText(stripped);
-				m_pDescriptionLabel->SetText("");				
+				m_pDescriptionLabel->SetText("#asw_campaign_not_installed");				
 				if (m_pImagePanel)
 				{
 					m_pImagePanel->SetImage("swarm/MissionPics/UnknownMissionPic");
@@ -195,6 +205,7 @@ void CASW_Mission_Chooser_Entry::SetDetails(const char *szMapName)
 			}
 			else
 			{
+				SetVoteDisabled( false );
 				const char *szTitle = m_MapKeyValues->GetString("CampaignName");
 				if (szTitle[0] == '\0')
 					m_pNameLabel->SetText(stripped);
@@ -207,7 +218,7 @@ void CASW_Mission_Chooser_Entry::SetDetails(const char *szMapName)
 					if (szTexture[0] == '\0')
 						m_pImagePanel->SetImage("swarm/MissionPics/UnknownMissionPic");
 					else
-						m_pImagePanel->SetImage(&szTexture[5]);					
+						m_pImagePanel->SetImage( szTexture );
 					m_pImagePanel->SetVisible(true);
 				}
 				m_pDescriptionLabel->InvalidateLayout();
@@ -306,7 +317,7 @@ void CASW_Mission_Chooser_Entry::ApplySchemeSettings(vgui::IScheme *pScheme)
 	BaseClass::ApplySchemeSettings(pScheme);
 	m_pNameLabel->SetContentAlignment(vgui::Label::a_northwest);
 	m_pNameLabel->InvalidateLayout();
-	m_pNameLabel->SetFgColor(Color(255,255,255,255));
+
 	m_pDescriptionLabel->SetContentAlignment(vgui::Label::a_northwest);
 	m_pDescriptionLabel->InvalidateLayout();
 	vgui::HFont defaultfont = pScheme->GetFont( "MissionChooserFont", IsProportional() );
@@ -314,10 +325,22 @@ void CASW_Mission_Chooser_Entry::ApplySchemeSettings(vgui::IScheme *pScheme)
 	m_pDescriptionLabel->SetFont(defaultfont);
 	m_iLabelHeight = vgui::surface()->GetFontTall(defaultfont);
 	m_pDescriptionLabel->SetFgColor(Color(160,160,160,255));
+
 	m_pNameLabel->SetBgColor( Color( 0, 0, 0, 0 ) );
 	m_pDescriptionLabel->SetBgColor( Color( 0, 0, 0, 0 ) );
-
-	SetBgColor(Color(0,0,0,0));
+	
+	if ( m_bVoteDisabled )
+	{
+		m_pNameLabel->SetFgColor(Color(128,128,128,255));
+		m_pDescriptionLabel->SetFgColor(Color(128,128,128,255));
+		SetBgColor(Color(64,64,64,64));
+	}
+	else
+	{
+		m_pNameLabel->SetFgColor(Color(255,255,255,255));
+		m_pDescriptionLabel->SetFgColor(Color(160,160,160,255));
+		SetBgColor(Color(0,0,0,0));
+	}
 
 	m_pDescriptionLabel->InvalidateLayout();
 	m_pDescriptionLabel->GetTextImage()->RecalculateNewLinePositions();
@@ -326,7 +349,7 @@ void CASW_Mission_Chooser_Entry::ApplySchemeSettings(vgui::IScheme *pScheme)
 void CASW_Mission_Chooser_Entry::OnMouseReleased(vgui::MouseCode code)
 {
 	// hack to stop us catching the release event after clicking the main menu
-	if ( !m_bMouseReleased )
+	if ( !m_bMouseReleased || m_bVoteDisabled )
 		return;
 
 	if (m_pDeleteButton && m_pDeleteButton->IsCursorOver())
@@ -373,5 +396,14 @@ void CASW_Mission_Chooser_Entry::OnCommand(const char* command)
 		{
 			pList->OnEntryClicked(this);
 		}
+	}
+}
+
+void CASW_Mission_Chooser_Entry::SetVoteDisabled( bool bDisabled )
+{
+	if ( m_bVoteDisabled != bDisabled )
+	{
+		m_bVoteDisabled = bDisabled;
+		InvalidateLayout( true, true );
 	}
 }

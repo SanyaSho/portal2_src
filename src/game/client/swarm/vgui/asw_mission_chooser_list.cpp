@@ -30,6 +30,7 @@ CASW_Mission_Chooser_List::CASW_Mission_Chooser_List( vgui::Panel *pParent, cons
 	m_pShowAllCheck = NULL;
 	m_pServerOptions = NULL;
 	m_iMaxPages = 0;
+	m_nCampaignIndex = -1;
 
 	m_pCancelButton = new vgui::Button(this, "CancelButton", "#asw_chooser_close", this, "Cancel");
 
@@ -53,6 +54,10 @@ CASW_Mission_Chooser_List::CASW_Mission_Chooser_List( vgui::Panel *pParent, cons
 	{
 		m_pEntry[i] = new CASW_Mission_Chooser_Entry(this, "ChooserEntry", m_ChooserType, m_HostType);
 		m_pEntry[i]->SetVisible(false);
+	}
+	for ( int i = m_iNumSlots; i < ASW_SAVES_PER_PAGE; i++ )
+	{
+		m_pEntry[i] = NULL;
 	}
 
 	m_pNextPageButton = new vgui::Button(this, "NextPage", "#asw_button_next", this, "Next");
@@ -82,9 +87,28 @@ CASW_Mission_Chooser_List::~CASW_Mission_Chooser_List()
 	
 }
 
+void CASW_Mission_Chooser_List::ChangeToShowingMissionsWithinCampaign( int nCampaignIndex )
+{
+	m_nCampaignIndex = nCampaignIndex;
+	m_iNumSlots = ASW_MISSIONS_PER_PAGE;
+	m_ChooserType = ASW_CHOOSER_SINGLE_MISSION;
+	m_iPage = 0;
+	for (int i=0;i<m_iNumSlots;i++)
+	{
+		if ( !m_pEntry[i] )
+		{
+			m_pEntry[i] = new CASW_Mission_Chooser_Entry(this, "ChooserEntry", m_ChooserType, m_HostType);
+			m_pEntry[i]->SetVisible(false);
+		}
+	}
+	m_pTitleLabel->SetText( "#asw_select_single_mission" );	// TODO: better string
+	m_pMissionSource->FindMissionsInCampaign( m_nCampaignIndex, m_iPage * ASW_MISSIONS_PER_PAGE, m_iNumSlots );
+	InvalidateLayout( true );
+}
+
 void CASW_Mission_Chooser_List::OnButtonChecked()
 {
-	if (m_ChooserType == ASW_CHOOSER_SINGLE_MISSION)
+	if ( m_ChooserType == ASW_CHOOSER_SINGLE_MISSION && m_nCampaignIndex == -1 )
 	{
 		m_iPage = 0;
 		m_pMissionSource->FindMissions(m_iPage * ASW_MISSIONS_PER_PAGE, m_iNumSlots, !m_pShowAllCheck || !m_pShowAllCheck->IsSelected());
@@ -129,8 +153,17 @@ void CASW_Mission_Chooser_List::OnCommand(const char* command)
 	if (!stricmp(command, "Next"))
 	{
 		m_iPage++;
-		if (m_ChooserType == ASW_CHOOSER_SINGLE_MISSION)
-			m_pMissionSource->FindMissions(m_iPage * ASW_MISSIONS_PER_PAGE, m_iNumSlots, !m_pShowAllCheck || !m_pShowAllCheck->IsSelected());
+		if ( m_ChooserType == ASW_CHOOSER_SINGLE_MISSION )
+		{
+			if ( m_nCampaignIndex == -1 )
+			{
+				m_pMissionSource->FindMissions(m_iPage * ASW_MISSIONS_PER_PAGE, m_iNumSlots, !m_pShowAllCheck || !m_pShowAllCheck->IsSelected());
+			}
+			else
+			{
+				m_pMissionSource->FindMissionsInCampaign( m_nCampaignIndex, m_iPage * ASW_MISSIONS_PER_PAGE, m_iNumSlots );
+			}
+		}
 		else if (m_ChooserType == ASW_CHOOSER_CAMPAIGN)
 			m_pMissionSource->FindCampaigns(m_iPage * ASW_CAMPAIGNS_PER_PAGE, m_iNumSlots);
 		else if (m_ChooserType == ASW_CHOOSER_SAVED_CAMPAIGN)
@@ -142,8 +175,17 @@ void CASW_Mission_Chooser_List::OnCommand(const char* command)
 		if (m_iPage > 0)
 		{
 			m_iPage--;
-			if (m_ChooserType == ASW_CHOOSER_SINGLE_MISSION)
-				m_pMissionSource->FindMissions(m_iPage * ASW_MISSIONS_PER_PAGE, m_iNumSlots, !m_pShowAllCheck || !m_pShowAllCheck->IsSelected());
+			if ( m_ChooserType == ASW_CHOOSER_SINGLE_MISSION )
+			{
+				if ( m_nCampaignIndex == -1 )
+				{
+					m_pMissionSource->FindMissions(m_iPage * ASW_MISSIONS_PER_PAGE, m_iNumSlots, !m_pShowAllCheck || !m_pShowAllCheck->IsSelected());
+				}
+				else
+				{
+					m_pMissionSource->FindMissionsInCampaign( m_nCampaignIndex, m_iPage * ASW_MISSIONS_PER_PAGE, m_iNumSlots );
+				}
+			}
 			else if (m_ChooserType == ASW_CHOOSER_CAMPAIGN)
 				m_pMissionSource->FindCampaigns(m_iPage * ASW_CAMPAIGNS_PER_PAGE, m_iNumSlots);
 			else if (m_ChooserType == ASW_CHOOSER_SAVED_CAMPAIGN)
@@ -278,7 +320,14 @@ void CASW_Mission_Chooser_List::UpdateDetails()
 		ASW_Mission_Chooser_Mission* missions = NULL;
 		if (m_ChooserType == ASW_CHOOSER_SINGLE_MISSION)
 		{
-			m_pMissionSource->FindMissions(m_iPage * ASW_MISSIONS_PER_PAGE, m_iNumSlots, !m_pShowAllCheck || !m_pShowAllCheck->IsSelected());	// update the list with current missions found
+			if ( m_nCampaignIndex == -1 )
+			{
+				m_pMissionSource->FindMissions(m_iPage * ASW_MISSIONS_PER_PAGE, m_iNumSlots, !m_pShowAllCheck || !m_pShowAllCheck->IsSelected());	// update the list with current missions found
+			}
+			else
+			{
+				m_pMissionSource->FindMissionsInCampaign( m_nCampaignIndex, m_iPage * ASW_MISSIONS_PER_PAGE, m_iNumSlots );
+			}
 			UpdateNumPages();
 			missions = m_pMissionSource->GetMissions();
 		}
@@ -291,7 +340,7 @@ void CASW_Mission_Chooser_List::UpdateDetails()
 		
 		for (int i=0;i<m_iNumSlots;i++)
 		{
-			m_pEntry[i]->SetDetails(missions[i].m_szMissionName);
+			m_pEntry[i]->SetDetails(missions[i].m_szMissionName, m_ChooserType);
 			m_pEntry[i]->SetVisible(true);
 		}
 	}
@@ -374,19 +423,24 @@ void CASW_Mission_Chooser_List::OnEntryClicked(CASW_Mission_Chooser_Entry *pClic
 		}
 		else if (m_ChooserType == ASW_CHOOSER_CAMPAIGN)
 		{
-			ASW_Mission_Chooser_Mission* campaigns = m_pMissionSource->GetCampaigns();
-			char stripped[64];
-			V_StripExtension(campaigns[iChosen].m_szMissionName, stripped, sizeof(stripped));
-			Q_snprintf(buffer, sizeof(buffer), "asw_vote_campaign %s", stripped);
-			engine->ClientCmd(buffer);
-			CloseSelf();
+			ChangeToShowingMissionsWithinCampaign( iChosen + m_iPage * ASW_CAMPAIGNS_PER_PAGE );
 		}
 		else if (m_ChooserType == ASW_CHOOSER_SINGLE_MISSION)
 		{
-			ASW_Mission_Chooser_Mission* missions = m_pMissionSource->GetMissions();
-			char stripped[64];
-			V_StripExtension(missions[iChosen].m_szMissionName, stripped, sizeof(stripped));
-			Q_snprintf(buffer, sizeof(buffer), "asw_vote_mission %s", stripped);
+			if ( m_nCampaignIndex == -1 )
+			{
+				ASW_Mission_Chooser_Mission* missions = m_pMissionSource->GetMissions();
+				char stripped[64];
+				V_StripExtension(missions[iChosen].m_szMissionName, stripped, sizeof(stripped));
+				Q_snprintf(buffer, sizeof(buffer), "asw_vote_mission %s", stripped);
+			}
+			else
+			{
+				ASW_Mission_Chooser_Mission* missions = m_pMissionSource->GetMissions();
+				char stripped[64];
+				V_StripExtension(missions[iChosen].m_szMissionName, stripped, sizeof(stripped));
+				Q_snprintf(buffer, sizeof(buffer), "asw_vote_campaign %d %s", m_nCampaignIndex, stripped);
+			}
 			engine->ClientCmd(buffer);
 			CloseSelf();
 		}

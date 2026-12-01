@@ -80,6 +80,10 @@
 #include "weapon_portalgun.h"
 #endif
 
+#ifdef SWARM_DLL
+#include "CegClientWrapper.h"
+#endif
+
 #ifdef HL2_DLL
 #include "combine_mine.h"
 #include "weapon_physcannon.h"

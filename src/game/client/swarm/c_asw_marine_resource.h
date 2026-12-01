@@ -30,12 +30,12 @@ public:
 	C_ASW_Player* GetCommander();
 	int GetCommanderIndex() { return m_iCommanderIndex; }
 
+	void GetDisplayName( char *pchDisplayName, int nMaxBytes );
 	void GetDisplayName( wchar_t *pwchDisplayName, int nMaxBytes );
 
 	int m_iWeaponsInSlots[ ASW_MAX_EQUIP_SLOTS ];	// index of equipment selected in loadout for primary inventory slot
 
 	// stats
-	int m_iShotsFired;
 	float m_fDamageTaken;
 	int m_iAliensKilled;
 

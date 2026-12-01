@@ -127,7 +127,7 @@ void CASW_Flare_Projectile::Spawn( void )
 	SetModel( FLARE_MODEL );
 	UTIL_SetSize( this, Vector( -2, -2, -2 ), Vector( 2, 2, 2 ) );
 	SetSolid( SOLID_BBOX );
-	AddSolidFlags( FSOLID_NOT_SOLID );
+	//AddSolidFlags( FSOLID_NOT_SOLID );
 
 	SetMoveType( MOVETYPE_FLYGRAVITY, MOVECOLLIDE_FLY_BOUNCE );
 
@@ -338,7 +338,7 @@ void CASW_Flare_Projectile::FlareTouch( CBaseEntity *pOther )
 					float	surfDot = tr.plane.normal.Dot( impactDir );
 
 					//Do not stick to ceilings or on shallow impacts
-					if ( ( tr.plane.normal.z > -0.5f ) && ( surfDot < -0.9f ) )
+					if ( ( tr.plane.normal.z > 0.3f ) && ( surfDot < -0.9f ) )
 					{
 						RemoveSolidFlags( FSOLID_NOT_SOLID );
 						AddSolidFlags( FSOLID_TRIGGER );

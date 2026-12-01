@@ -121,7 +121,7 @@ END_DATADESC()
 
 
 
-LINK_ENTITY_TO_CLASS(asw_env_spark, CASWEnvSpark);
+LINK_ENTITY_TO_CLASS_ALIASED(asw_env_spark, ASWEnvSpark);
 
 
 //-----------------------------------------------------------------------------
@@ -172,9 +172,9 @@ void CASWEnvSpark::Spawn(void)
 	}
 
 	// Clamp the delay and percentage of aolliding particles
-	m_flMinDelay = clamp( m_flMinDelay, 0, 100 );
-	m_flMaxDelay = clamp( m_flMaxDelay, 0, 100 );
-	m_flPercentCollide = clamp( m_flPercentCollide, 0, 100 );
+	m_flMinDelay = clamp( m_flMinDelay.Get(), 0.f, 100.f );
+	m_flMaxDelay = clamp( m_flMaxDelay.Get(), 0.f, 100.f );
+	m_flPercentCollide = clamp( m_flPercentCollide.Get(), 0.f, 100.f);
 
 	Precache( );
 }

@@ -13,6 +13,9 @@
 #include "soundenvelope.h"
 #include "asw_director.h"
 #include "asw_util_shared.h"
+#include "asw_gamerules.h"
+#include "asw_achievements.h"
+#include "cvisibilitymonitor.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -51,7 +54,6 @@ BEGIN_DATADESC( CASW_Computer_Area )
 	DEFINE_KEYFIELD(m_iNumEntriesPerTumbler, FIELD_INTEGER, "EntriesPerTumbler"),
 	DEFINE_KEYFIELD(m_fMoveInterval, FIELD_FLOAT, "TumblerMoveInterval"),	
 	DEFINE_KEYFIELD(m_fDownloadTime, FIELD_FLOAT, "DownloadTime"),
-	DEFINE_KEYFIELD(m_szPanelPropName, FIELD_STRING, "panelpropname" ),
 	
 	DEFINE_FIELD( m_bWaitingForInput, FIELD_BOOLEAN ),
 	DEFINE_FIELD( m_bWasLocked, FIELD_BOOLEAN ),
@@ -71,8 +73,8 @@ BEGIN_DATADESC( CASW_Computer_Area )
 	DEFINE_FIELD( m_bDoSecureShout, FIELD_BOOLEAN ),
 	DEFINE_FIELD( m_bPlayedHalfwayChatter, FIELD_BOOLEAN ),
 	DEFINE_FIELD( m_bViewingMail, FIELD_BOOLEAN ),
-	DEFINE_FIELD(m_hPanelProp, FIELD_EHANDLE),
 	DEFINE_FIELD(m_fAutoOverrideTime, FIELD_FLOAT),
+	DEFINE_FIELD(m_fLastButtonUseTime, FIELD_TIME),
 	DEFINE_SOUNDPATCH( m_pDownloadingSound ),
 	DEFINE_SOUNDPATCH( m_pComputerInUseSound ),
 	DEFINE_OUTPUT( m_OnComputerHackStarted, "OnComputerHackStarted" ),
@@ -96,7 +98,6 @@ IMPLEMENT_SERVERCLASS_ST(CASW_Computer_Area, DT_ASW_Computer_Area)
 
 	SendPropEHandle( SENDINFO( m_hSecurityCam1 ) ),	
 	SendPropEHandle( SENDINFO( m_hTurret1 ) ),	
-	SendPropEHandle( SENDINFO( m_hPanelProp ) ),
 
 	SendPropString( SENDINFO( m_SecurityCamLabel1 ) ),
 	SendPropString( SENDINFO( m_SecurityCamLabel2 ) ),
@@ -136,10 +137,12 @@ CASW_Computer_Area::CASW_Computer_Area()
 	m_bDoSecureShout = true;
 	m_iActiveCam = 1; // asw temp: should be 0 and get set when the player uses a particular camera
 	m_fNextSecureShoutCheck = 0;
+	m_flStopUsingTime = 0.0f;
 
 	m_pDownloadingSound = NULL;
 	m_pComputerInUseSound = NULL;
 	m_fLastPositiveSoundTime = 0;
+	m_iAliensKilledBeforeHack = 0;
 }
 
 //-----------------------------------------------------------------------------
@@ -153,9 +156,6 @@ void CASW_Computer_Area::Spawn( void )
 	Precache();
 
 	FindTurretsAndCams();
-
-	m_hPanelProp = gEntList.FindEntityByName( NULL, m_szPanelPropName );	
-	m_bMultiplePanelProps = gEntList.FindEntityByName( m_hPanelProp.Get(), m_szPanelPropName ) != NULL;
 
 	if ( m_bIsLocked )
 	{
@@ -208,8 +208,11 @@ void CASW_Computer_Area::Override( CASW_Marine *pMarine )
 	m_OnComputerHackStarted.FireOutput(pMarine, this);
 }
 
-void CASW_Computer_Area::ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton )
+void CASW_Computer_Area::ActivateUseIcon( CASW_Marine* pMarine, int nHoldType )
 {
+	if ( nHoldType == ASW_USE_HOLD_START )
+		return;
+
 	if ( !pMarine || !pMarine->GetMarineProfile() )
 		return;
 
@@ -239,6 +242,14 @@ void CASW_Computer_Area::ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton
 				if ( !m_bIsLocked )
 				{
 					pMarine->GetMarineSpeech()->Chatter(CHATTER_USE);
+				}
+				else
+				{
+					if ( GetHackProgress() <= 0 && pMarine->GetMarineResource() )
+					{
+						pMarine->GetMarineResource()->m_iDamageTakenDuringHack = 0;
+					}
+					m_iAliensKilledBeforeHack = ASWGameResource() ? ASWGameResource()->GetAliensKilledInThisMission() : 0;
 				}
 
 				m_OnComputerActivated.FireOutput(pMarine, this);
@@ -284,6 +295,8 @@ void CASW_Computer_Area::ActivateUnlockedComputer(CASW_Marine* pMarine)
 {
 	if ( !pMarine )
 		return;
+
+	m_fLastButtonUseTime = gpGlobals->curtime;
 
 	// send our 'activated' output
 	m_OnComputerActivated.FireOutput(pMarine, this);
@@ -345,6 +358,7 @@ void CASW_Computer_Area::MarineUsing(CASW_Marine* pMarine, float deltatime)
 				// unlock it
 				m_OnComputerHackCompleted.FireOutput(pMarine, this);
 				m_bIsLocked = false;
+				UpdateWaitingForInput();
 				UpdatePanelSkin();
 
 				// if set to use on unlock, then do so
@@ -353,7 +367,7 @@ void CASW_Computer_Area::MarineUsing(CASW_Marine* pMarine, float deltatime)
 					ActivateUnlockedComputer(pMarine);
 				}
 
-				OnComputerDataDownloaded();
+				OnComputerDataDownloaded( pMarine );
 
 				StopDownloadingSound();				
 				EmitSound("ASWComputer.MenuButton");
@@ -377,7 +391,7 @@ void CASW_Computer_Area::MarineUsing(CASW_Marine* pMarine, float deltatime)
 				m_fHackProgress = 1.0f;
 								
 				// finish downloading the files
-				OnComputerDataDownloaded();
+				OnComputerDataDownloaded( pMarine );
 
 				StopDownloadingSound();				
 				EmitSound("ASWComputer.MenuButton");				
@@ -387,11 +401,18 @@ void CASW_Computer_Area::MarineUsing(CASW_Marine* pMarine, float deltatime)
 				StartDownloadingSound();
 			}
 		}
+
+		if ( pMarine && m_flStopUsingTime > 0.0f && gpGlobals->curtime > m_flStopUsingTime )
+		{
+			pMarine->StopUsing();
+			m_flStopUsingTime = 0.0f;
+		}
 	}
 }
 
 void CASW_Computer_Area::MarineStartedUsing(CASW_Marine* pMarine)
 {
+	m_flStopUsingTime = 0.0f;
 	m_bIsInUse = true;
 	UpdateWaitingForInput();
 
@@ -507,7 +528,7 @@ bool CASW_Computer_Area::KeyValue( const char *szKeyName, const char *szValue )
 	return BaseClass::KeyValue( szKeyName, szValue );
 }
 
-void CASW_Computer_Area::OnComputerDataDownloaded()
+void CASW_Computer_Area::OnComputerDataDownloaded( CASW_Marine *pMarine )
 {
 	// check haven't already downloaded them
 	if (m_bDownloadedDocs)
@@ -522,19 +543,43 @@ void CASW_Computer_Area::OnComputerDataDownloaded()
 			pObj->SetComplete(true);
 		}
 	}
+
+	if ( pMarine && pMarine->GetMarineResource() && pMarine->GetMarineResource()->m_iDamageTakenDuringHack <= 0 )
+	{
+		int nAliensKilled = ASWGameResource() ? ASWGameResource()->GetAliensKilledInThisMission() : 0;
+		if ( ( nAliensKilled - m_iAliensKilledBeforeHack ) > 10 )
+		{
+			for ( int i = 1; i <= gpGlobals->maxClients; i++ )	
+			{
+				CASW_Player* pPlayer = dynamic_cast<CASW_Player*>( UTIL_PlayerByIndex( i ) );
+				if ( !pPlayer || !pPlayer->IsConnected() || !pPlayer->GetMarine() || pPlayer->GetMarine() == pMarine )
+					continue;
+
+				if ( pPlayer->GetMarine()->GetMarineResource() )
+				{
+					pPlayer->GetMarine()->GetMarineResource()->m_bProtectedTech = true;
+				}
+				//pPlayer->AwardAchievement( ACHIEVEMENT_ASW_PROTECT_TECH );
+			}
+		}
+	}
+
 	// fire output
 	m_OnComputerDataDownloaded.FireOutput(this, this);
 	m_bDownloadedDocs = true;	
+
+	// auto close the computer if it only contained a download
+	if ( GetNumMenuOptions() <= 1 && pMarine )
+	{
+		m_flStopUsingTime = gpGlobals->curtime + 1.0f;
+	}
 }
 
 void CASW_Computer_Area::OnViewMail(CASW_Marine *pMarine, int iMail)
 {
-	Msg("onviewmail %d\n", iMail);
 	bool bIsPDA = (m_PDAName.Get()[0] != 0);
 	if (!pMarine || iMail < 1 || iMail > 4 || (!m_bViewingMail && !bIsPDA))
 		return;
-
-	Msg("  sending output\n");
 
 	switch (iMail)
 	{
@@ -551,9 +596,12 @@ void CASW_Computer_Area::UnlockFromHack(CASW_Marine *pMarine)
 	if (m_bIsLocked)
 	{
 		m_bIsLocked = false;
+
+		UpdateWaitingForInput();
 		UpdatePanelSkin();
+
 		bool bFast = false;
-		if (pMarine)
+		if ( pMarine )
 		{			
 			// was this a fast hack?
 			if (pMarine->GetMarineResource() && GetCurrentHack())
@@ -562,6 +610,10 @@ void CASW_Computer_Area::UnlockFromHack(CASW_Marine *pMarine)
 						&& GetCurrentHack()->m_iNumTumblers.Get() >= ASW_MIN_TUMBLERS_FAST_HACK)	// has to be more than x tumblers to quality for the medal
 				{
 					pMarine->GetMarineResource()->m_iFastComputerHacks++;
+					//if ( pMarine->IsInhabited() && pMarine->GetCommander() )
+					//{
+					//	pMarine->GetCommander()->AwardAchievement( ACHIEVEMENT_ASW_FAST_COMPUTER_HACKS );
+					//}
 					bFast = true;
 					pMarine->GetMarineSpeech()->QueueChatter(CHATTER_HACK_FINISHED, gpGlobals->curtime + 2.0f, gpGlobals->curtime + 3.0f);
 				}
@@ -688,9 +740,50 @@ void CASW_Computer_Area::PlayNegativeSound(CASW_Player *pHackingPlayer)
 	// none atm
 }
 
+bool CASW_Computer_Area::WaitingForInputVismonEvaluator( CBaseEntity *pVisibleEntity, CBasePlayer *pViewingPlayer )
+{
+	CASW_Computer_Area *pComputerArea = static_cast< CASW_Computer_Area* >( pVisibleEntity );
+	return pComputerArea->m_bWaitingForInput;
+}
+
+bool CASW_Computer_Area::WaitingForInputVismonCallback( CBaseEntity *pVisibleEntity, CBasePlayer *pViewingPlayer )
+{
+	CASW_Computer_Area *pComputerArea = static_cast< CASW_Computer_Area* >( pVisibleEntity );
+	IGameEvent * event = gameeventmanager->CreateEvent( "button_area_active" );
+	if ( event )
+	{
+		event->SetInt( "userid", pViewingPlayer->GetUserID() );
+		event->SetInt( "entindex", pComputerArea->entindex() );
+		event->SetInt( "prop", pComputerArea->m_hPanelProp.Get() ? pComputerArea->m_hPanelProp.Get()->entindex() : pComputerArea->entindex() );
+		event->SetBool( "locked", pComputerArea->IsLocked() );
+		gameeventmanager->FireEvent( event );
+	}
+
+	return false;
+}
+
 void CASW_Computer_Area::UpdateWaitingForInput()
 {
-	m_bWaitingForInput = ( !m_bIsInUse && ( m_bIsLocked || ( !m_bWasLocked && m_DownloadObjectiveName.Get()[ 0 ] != '\0' ) ) );
+	bool bOldWaitingForInput = m_bWaitingForInput;
+
+	m_bWaitingForInput = ASWGameRules()->GetGameState() == ASW_GS_INGAME && 
+						 ( !m_bIsInUse && ( m_bIsLocked || ( !m_bWasLocked && m_DownloadObjectiveName.Get()[ 0 ] != '\0' && m_fLastButtonUseTime == 0 ) ) );
+
+	if ( !bOldWaitingForInput && m_bWaitingForInput )
+	{
+		VisibilityMonitor_AddEntity( this, asw_visrange_generic.GetFloat() * 0.9f, &CASW_Computer_Area::WaitingForInputVismonCallback, &CASW_Computer_Area::WaitingForInputVismonEvaluator );
+	}
+	else if ( bOldWaitingForInput && !m_bWaitingForInput )
+	{
+		VisibilityMonitor_RemoveEntity( this );
+
+		IGameEvent * event = gameeventmanager->CreateEvent( "button_area_inactive" );
+		if ( event )
+		{
+			event->SetInt( "entindex", entindex() );
+			gameeventmanager->FireEvent( event );
+		}
+	}
 }
 
 // updates the panel prop (if any) with a skin to reflect the button's state

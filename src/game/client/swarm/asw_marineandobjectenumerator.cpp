@@ -4,9 +4,7 @@
 #include "c_asw_marine.h"
 #include "c_asw_player.h"
 
-#ifdef TF2_CLIENT_DLL
-#include "tf_shareddefs.h"
-#endif
+
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"

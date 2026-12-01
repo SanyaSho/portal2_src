@@ -19,7 +19,7 @@ ConVar asw_last_sv_lan("asw_last_sv_lan", "0", FCVAR_ARCHIVE, "Last sv_lan used 
 
 ServerOptionsPanel::ServerOptionsPanel( vgui::Panel *pParent, const char *pElementName)	: vgui::Panel(pParent, pElementName)
 {
-	//vgui::HScheme scheme = vgui::scheme()->LoadSchemeFromFile("resource/SwarmScheme.res", "SwarmScheme");
+	//vgui::HScheme scheme = vgui::scheme()->LoadSchemeFromFile("resource/SwarmSchemeNew.res", "SwarmSchemeNew");
 	//SetScheme(scheme);
 
 	m_HostNameLabel = new vgui::Label(this, "HostNameLabel", "#asw_host_name");

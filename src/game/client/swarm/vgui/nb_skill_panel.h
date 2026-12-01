@@ -15,6 +15,7 @@ class vgui::ImagePanel;
 class StatsBar;
 // == MANAGED_CLASS_DECLARATIONS_END ==
 class CBitmapButton;
+class BriefingTooltip;
 
 class CNB_Skill_Panel : public vgui::EditablePanel
 {
@@ -28,7 +29,7 @@ public:
 	virtual void OnThink();
 	virtual void OnCommand( const char *command );
 	
-	void SetSkillDetails( ASW_Marine_Class marineClass, int nSkillIndex, int nSkillPoints );
+	void SetSkillDetails( int nProfileIndex, int nSkillSlot, int nSkillPoints );
 
 	const char* GetSkillName();
 
@@ -41,13 +42,23 @@ public:
 
 	bool CanSpendPoint();
 
-	ASW_Marine_Class m_MarineClass;
-	int m_nSkillIndex;
+	int m_nSkillSlot;
 	int m_nSkillPoints;
 	bool m_bSpendPointsMode;
 
 	char m_szLastSkillImage[ 128 ];
 	int m_nProfileIndex;
+};
+
+// larger version when spending skill points
+class CNB_Skill_Panel_Spending : public CNB_Skill_Panel
+{
+	DECLARE_CLASS_SIMPLE( CNB_Skill_Panel_Spending, CNB_Skill_Panel );
+public:
+	CNB_Skill_Panel_Spending( vgui::Panel *parent, const char *name );
+	virtual ~CNB_Skill_Panel_Spending();
+
+	virtual void ApplySchemeSettings( vgui::IScheme *pScheme );
 };
 
 #endif // _INCLUDED_NB_SKILL_PANEL_H

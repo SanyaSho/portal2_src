@@ -21,6 +21,9 @@ public:
 	// todo: calls to findX should check if the page/slots/req changed since the last call
 	//  and if so, send a clientcommand to the server telling it to change the networked strings for this player
 	
+	virtual void FindMissionsInCampaign( int iCampaignIndex, int nMissionOffset, int iNumSlots );
+	virtual int GetNumMissionsInCampaign( int iCampaignIndex );
+
 	virtual void FindMissions(int nMissionOffset, int iNumSlots, bool bRequireOverview);
 	virtual ASW_Mission_Chooser_Mission* GetMissions() { return m_missions; } // pass an array of mission names back
 	virtual ASW_Mission_Chooser_Mission* GetMission( int nIndex, bool bRequireOverview );		// will return NULL when requesting a mission outside the found range
@@ -37,6 +40,9 @@ public:
 	virtual int	 GetNumSavedCampaigns(bool bMultiplayer, const char *szFilterID);
 	virtual void RefreshSavedCampaigns();
 
+	KeyValues *GetMissionDetails( const char *szMissionName ) { return NULL; }
+	KeyValues *GetCampaignDetails( const char *szCampaignName ) { return NULL; }
+
 	ASW_Mission_Chooser_Mission m_missions[ASW_MISSIONS_PER_PAGE]; // this array needs to be large enough for either ASW_SAVES_PER_SCREEN (for when showing save games), or ASW_MISSIONS_PER_SCREEN (for when showing missions) or ASW_CAMPAIGNS_PER_SCREEN (for when showing campaigns)
 	ASW_Mission_Chooser_Mission m_campaigns[ASW_CAMPAIGNS_PER_PAGE]; // this array needs to be large enough for either ASW_SAVES_PER_SCREEN (for when showing save games), or ASW_MISSIONS_PER_SCREEN (for when showing missions) or ASW_CAMPAIGNS_PER_SCREEN (for when showing campaigns)
 	ASW_Mission_Chooser_Saved_Campaign m_savedcampaigns[ASW_SAVES_PER_PAGE]; // this array needs to be large enough for either ASW_SAVES_PER_SCREEN (for when showing save games), or ASW_MISSIONS_PER_SCREEN (for when showing missions) or ASW_CAMPAIGNS_PER_SCREEN (for when showing campaigns)
@@ -50,7 +56,7 @@ public:
 	const char *GetPrettyMissionName(const char *szMapName) { return ""; }
 	const char *GetPrettyCampaignName(const char *szCampaignName) { return ""; }
 	const char* GetPrettySavedCampaignName(const char *szSaveName) { return ""; }
-	virtual bool ASW_Campaign_CreateNewSaveGame(char *szFileName, int iFileNameMaxLen, const char *szCampaignName, bool bMultiplayerGame) { return false; }
+	virtual bool ASW_Campaign_CreateNewSaveGame(char *szFileName, int iFileNameMaxLen, const char *szCampaignName, bool bMultiplayerGame, const char *szStartingMission) { return false; }
 	virtual void OnSaveDeleted(const char *szSaveName) { }
 	virtual void OnSaveUpdated(const char *szSaveName) { }
 	virtual int GetNumMissionsCompleted(const char *szSaveName) { return -1; }
@@ -65,6 +71,7 @@ public:
 	int m_iNumCampaignSlots;
 	int m_nSaveOffset;
 	int m_iNumSavedSlots;
+	int m_nCampaignIndex;
 	virtual void ResetCurrentPage();	// resets vars that track which page we're on
 };
 

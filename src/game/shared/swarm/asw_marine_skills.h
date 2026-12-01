@@ -6,56 +6,48 @@
 
 #include "asw_shareddefs.h"
 
-#define ASW_NUM_MARINE_SKILLS 10
-
 // marine skill enumerations
 
-// generic skills
-enum 
+// skills
+enum ASW_Skill
 {
-	ASW_MARINE_SKILL_CLASS1 = 0,
-	ASW_MARINE_SKILL_CLASS2,
-	ASW_MARINE_SKILL_CLASS3,
+	ASW_MARINE_SKILL_INVALID = -1,
+
+	// NCO
+	ASW_MARINE_SKILL_LEADERSHIP = 0,
+	ASW_MARINE_SKILL_VINDICATOR,
+
+	// special weapons
+	ASW_MARINE_SKILL_AUTOGUN,
+	ASW_MARINE_SKILL_STOPPING_POWER,		// note: skill code doesn't calculate the actual % chance, because that is an attribute of the individual guns.  See their weapon info for the stopping power % increase per skill point
+	ASW_MARINE_SKILL_PIERCING,
+
+	// medic
+	ASW_MARINE_SKILL_HEALING,
+	ASW_MARINE_SKILL_XENOWOUNDS,
+	ASW_MARINE_SKILL_DRUGS,
+
+	// tech
+	ASW_MARINE_SKILL_HACKING,
+	ASW_MARINE_SKILL_SCANNER,
+	ASW_MARINE_SKILL_ENGINEERING,
+
 	ASW_MARINE_SKILL_ACCURACY,
 	ASW_MARINE_SKILL_GRENADES,
 	ASW_MARINE_SKILL_HEALTH,
 	ASW_MARINE_SKILL_MELEE,
 	ASW_MARINE_SKILL_RELOADING,
 	ASW_MARINE_SKILL_AGILITY,
+
 	ASW_MARINE_SKILL_SPARE,
+
+	// NOTE: If you change this, update: SkillFromString, s_nMaxSkillPoints, s_szSkillName
+
+	ASW_NUM_MARINE_SKILLS
 };
 
-// NCO
-enum
-{
-	ASW_MARINE_SKILL_LEADERSHIP = 0,
-	ASW_MARINE_SKILL_VINDICATOR,
-	ASW_MARINE_SKILL_MINES,
-};
-
-// Special Weapons
-enum 
-{
-	ASW_MARINE_SKILL_AUTOGUN = 0,
-	ASW_MARINE_SKILL_STOPPING_POWER,		// note: skill code doesn't calculate the actual % chance, because that is an attribute of the individual guns.  See their weapon info for the stopping power % increase per skill point
-	ASW_MARINE_SKILL_PIERCING,
-};
-
-// Medic
-enum 
-{
-	ASW_MARINE_SKILL_HEALING = 0,
-	ASW_MARINE_SKILL_XENOWOUNDS,
-	ASW_MARINE_SKILL_DRUGS,
-};
-
-// Tech
-enum 
-{
-	ASW_MARINE_SKILL_HACKING = 0,
-	ASW_MARINE_SKILL_SCANNER,
-	ASW_MARINE_SKILL_ENGINEERING,
-};
+ASW_Skill SkillFromString( const char *szSkill );
+const char * SkillToString( ASW_Skill nSkill );
 
 // subskills - used to select different elements of the game that are affected by the same skill
 enum
@@ -65,8 +57,6 @@ enum
 	ASW_MARINE_SUBSKILL_VINDICATOR_DAMAGE = 0,
 	ASW_MARINE_SUBSKILL_VINDICATOR_PELLETS,
 	ASW_MARINE_SUBSKILL_VINDICATOR_MUZZLE,
-	ASW_MARINE_SUBSKILL_MINES_FIRES = 0,
-	ASW_MARINE_SUBSKILL_MINES_DURATION,
 	ASW_MARINE_SUBSKILL_GRENADE_RADIUS = 0,
 	ASW_MARINE_SUBSKILL_GRENADE_DMG,
 	ASW_MARINE_SUBSKILL_GRENADE_INCENDIARY_DMG,
@@ -78,6 +68,11 @@ enum
 	ASW_MARINE_SUBSKILL_GRENADE_HORNET_INTERVAL,
 	ASW_MARINE_SUBSKILL_GRENADE_FREEZE_RADIUS,
 	ASW_MARINE_SUBSKILL_GRENADE_FREEZE_DURATION,
+	ASW_MARINE_SUBSKILL_GRENADE_SMART_BOMB_COUNT,
+	ASW_MARINE_SUBSKILL_GRENADE_SMART_BOMB_INTERVAL,
+	ASW_MARINE_SUBSKILL_GRENADE_LASER_MINES,
+	ASW_MARINE_SUBSKILL_GRENADE_MINES_FIRES,
+	ASW_MARINE_SUBSKILL_GRENADE_MINES_DURATION,
 	ASW_MARINE_SUBSKILL_MELEE_DMG = 0,
 	ASW_MARINE_SUBSKILL_MELEE_FORCE,
 	ASW_MARINE_SUBSKILL_MELEE_FLINCH,
@@ -101,12 +96,14 @@ enum
 	ASW_MARINE_SUBSKILL_ACCURACY_PISTOL_DMG,
 	ASW_MARINE_SUBSKILL_ACCURACY_PDW_DMG,
 	ASW_MARINE_SUBSKILL_ACCURACY_SNIPER_RIFLE_DMG,
+	ASW_MARINE_SUBSKILL_ACCURACY_TESLA_CANNON_DMG,
 	ASW_MARINE_SUBSKILL_ACCURACY_MUZZLE,
 	ASW_MARINE_SUBSKILL_HACKING_SPEED_SCALE = 0,
 	ASW_MARINE_SUBSKILL_HACKING_TUMBLER_COUNT_REDUCTION,
 	ASW_MARINE_SUBSKILL_HACKING_ENTRIES_PER_TUMBLER_REDUCTION,
 	ASW_MARINE_SUBSKILL_RELOADING_SPEED_SCALE = 0,
 	ASW_MARINE_SUBSKILL_RELOADING_SOUND,	
+	ASW_MARINE_SUBSKILL_RELOADING_FAST_WIDTH_SCALE,
 };
 
 #ifdef CLIENT_DLL
@@ -125,27 +122,28 @@ public:
 	CASW_Marine_Skills();
 #ifdef CLIENT_DLL
 	// get the value based on the current skills of that marine
-	float GetSkillBasedValueByMarine(C_ASW_Marine *pMarine, int iSkillIndex, int iSubSkill=0);
-	float GetSkillBasedValueByMarineResource(C_ASW_Marine_Resource *pMarineResource, int iSkillIndex, int iSubSkill=0);
+	float GetSkillBasedValueByMarine(C_ASW_Marine *pMarine, ASW_Skill iSkillIndex, int iSubSkill=0);
+	float GetSkillBasedValueByMarineResource(C_ASW_Marine_Resource *pMarineResource, ASW_Skill iSkillIndex, int iSubSkill=0);
 #else
-	float GetSkillBasedValueByMarine(CASW_Marine *pMarine, int iSkillIndex, int iSubSkill=0);
-	float GetSkillBasedValueByMarineResource(CASW_Marine_Resource *pMarineResource, int iSkillIndex, int iSubSkill=0);
+	float GetSkillBasedValueByMarine(CASW_Marine *pMarine, ASW_Skill iSkillIndex, int iSubSkill=0);
+	float GetSkillBasedValueByMarineResource(CASW_Marine_Resource *pMarineResource, ASW_Skill iSkillIndex, int iSubSkill=0);
 #endif
 	// returns the live marine with the best skill of this type
-	float GetBestSkillValue(bool bSapper, bool bSpecialWeapons, bool bFirstAid, bool bTech, int iSkillIndex, int iSubSkill=0);
-	float GetHighestSkillValueNearby(const Vector &pos, float MaxDistance, bool bSapper, bool bSpecialWeapons, bool bFirstAid, bool bTech, int iSkillIndex, int iSubSkill=0);
-	float GetLowestSkillValueNearby(const Vector &pos, float MaxDistance, bool bSapper, bool bSpecialWeapons, bool bFirstAid, bool bTech, int iSkillIndex, int iSubSkill=0);
+	float GetBestSkillValue( ASW_Skill iSkillIndex, int iSubSkill=0);
+	float GetHighestSkillValueNearby(const Vector &pos, float MaxDistance, ASW_Skill iSkillIndex, int iSubSkill=0);
+	float GetLowestSkillValueNearby(const Vector &pos, float MaxDistance, ASW_Skill iSkillIndex, int iSubSkill=0);
 	// get the value based on the current skills of that marine, or based on some specified number of points in that skill
-	float GetSkillBasedValue( CASW_Marine_Profile *pProfile, int iSkillIndex, int iSubSkill=0, int iSkillPoints=-1 );
+	float GetSkillBasedValue( CASW_Marine_Profile *pProfile, ASW_Skill iSkillIndex, int iSubSkill=0, int iSkillPoints=-1 );
 #ifndef CLIENT_DLL
 	// returns the marine last used by the GetHighest/Lowest functions
 	CASW_Marine* GetLastSkillMarine() { return m_hLastSkillMarine.Get(); }		
 	CHandle<CASW_Marine> m_hLastSkillMarine;
 #else
-	const char* GetSkillImage( ASW_Marine_Class nMarineClass, int nSkillIndex );
-	const char* GetSkillName( ASW_Marine_Class nMarineClass, int nSkillIndex );	
+	const char* GetSkillImage( ASW_Skill nSkillIndex );
+	const char* GetSkillName( ASW_Skill nSkillIndex );
+	const char* GetSkillDescription( ASW_Skill nSkillIndex );
 #endif
-	int GetMaxSkillPoints( ASW_Marine_Class nMarineClass, int nSkillIndex );
+	int GetMaxSkillPoints( ASW_Skill nSkillIndex );
 };
 
 // global accessor

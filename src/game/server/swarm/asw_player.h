@@ -133,9 +133,9 @@ public:
 	// searches for nearby entities that we can use (pickups, buttons, etc)
 	virtual void PlayerUse();
 	virtual void FindUseEntities();
-	void SortUsePair( CBaseEntity **pEnt1, CBaseEntity **pEnt2 );
+	void SortUsePair( CBaseEntity **pEnt1, CBaseEntity **pEnt2, int *pnFirstPriority, int *pnSecondPriority );
 	int GetUsePriority(CBaseEntity* pEnt);
-	void ActivateUseIcon( int iUseEntityIndex, bool bHeldButton );
+	void ActivateUseIcon( int iUseEntityIndex, int nHoldType );
 	CBaseEntity* GetUseEntity( int i );
 	int GetNumUseEntities() { return m_iUseEntities; }
 	EHANDLE m_hUseEntities[ ASW_PLAYER_MAX_USE_ENTS ];
@@ -161,6 +161,7 @@ public:
 	// changing name
 	bool CanChangeName() { return true; }
 	void ChangeName(const char *pszNewName);
+	bool HasFullyJoined() { return m_bSentJoinedMessage; }
 	bool m_bSentJoinedMessage;	// has this player told everyone that he's fully joined yet
 		
 	// voting
@@ -169,11 +170,12 @@ public:
 	CNetworkVar(int, m_iLeaderVoteIndex);	// entindex of the player we want to be leader
 	CNetworkVar(int, m_iKickVoteIndex);		// entindex of the player we want to be kicked
 	void VoteMissionList(int nMissionOffset, int iNumSlots);	// player wants to see a list of missions he can vote for
+	void VoteCampaignMissionList(int nCampaignIndex, int nMissionOffset, int iNumSlots);		// player wants to see a list of missions within a specific campaign 
 	void VoteCampaignList(int nCampaignOffset, int iNumSlots);	// player wants to see a list of new campaigns he can vote for
 	void VoteSavedCampaignList(int nSaveOffset, int iNumSlots);	// player wants to see a list of saved campaign games he can vote for
 	CNetworkHandle(CASW_Voting_Missions, m_hVotingMissions);	// handle to voting missions entity that will network down the list of missions/campaigns/saves
 	const char* GetASWNetworkID();
-	int m_iMapVoted;	// 0 = didn't vote, 1 = "no" vote, 2 = "yes" vote
+	CNetworkVar( int, m_iMapVoted );	// 0 = didn't vote, 1 = "no" vote, 2 = "yes" vote
 
 	// client stat counts (these are numbers each client stores and provides to the server on player creation, so server can decide to award medals)
 	int m_iClientKills;
@@ -204,11 +206,17 @@ public:
 	CBaseEntity* GetHighlightEntity() const { return m_hHighlightEntity.Get(); }
 	EHANDLE m_hHighlightEntity;
 
+	// status of selecting marine/weapons in the briefing
+	CNetworkVar( int, m_nChangingSlot );
+
 	// experience
 	int GetLevel();
 	int GetLevelBeforeDebrief();
-	int GetExperience() { return m_iExperience; }	
+	int GetExperience();
 	int GetExperienceBeforeDebrief() { return m_iExperienceBeforeDebrief; }
+	void SetNetworkedExperience( int iExperience ) { m_iNetworkedXP = iExperience; }
+	void SetNetworkedPromotion( int iPromotion ) { m_iNetworkedPromotion = iPromotion; }
+	int GetPromotion();
 	int GetEarnedXP( CASW_Earned_XP_t nType ) { return m_iEarnedXP[ nType ]; }	
 	void CalculateEarnedXP();
 
@@ -217,11 +225,16 @@ public:
 
 	int32 m_iExperience;
 	int32 m_iExperienceBeforeDebrief;
+	int32 m_iPromotion;
 	int32 m_iEarnedXP[ ASW_NUM_XP_TYPES ];
+	int32 m_iStatNumXP[ ASW_NUM_XP_TYPES ];
+	CNetworkVar( int, m_iNetworkedXP );
+	CNetworkVar( int, m_iNetworkedPromotion );
 
 	bool m_bHasAwardedXP;
 	bool m_bPendingSteamStats;
 	float m_flPendingSteamStatsStart;
+	bool m_bSentPromotedMessage;
 
 #if !defined(NO_STEAM)
 	CCallResult< CASW_Player, GSStatsReceived_t > m_CallbackGSStatsReceived;
@@ -233,8 +246,6 @@ private:
 	// Copyed from EyeAngles() so we can send it to the client.
 	CNetworkQAngle( m_angEyeAngles );	
 	Vector m_vecCrosshairTracePos;			// the world location directly beneath the player's crosshair
-	CNetworkVar( float, m_fCursorPosX );		// the centered Height relative position of the cursor
-	CNetworkVar( float, m_fCursorPosY );		// the centered Height relative position of the cursor
 	CNetworkVarForDerived( bool, m_fIsWalking );
 
 	IPlayerAnimState *m_PlayerAnimState;

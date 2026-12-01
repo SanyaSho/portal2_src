@@ -32,7 +32,7 @@ ObjectiveListBox::~ObjectiveListBox()
 
 void ObjectiveListBox::PerformLayout()
 {
-	SetSize(ScreenWidth() * 0.27f, ScreenHeight() * 0.76f);
+	BaseClass::PerformLayout();
 }
 
 void ObjectiveListBox::OnThink()
@@ -67,7 +67,7 @@ void ObjectiveListBox::OnThink()
 			// make the panel be filled with the required info
 			m_pTitlePanel[iCurrent]->SetObjective(pObjective);
 			// position the panel
-			m_pTitlePanel[iCurrent]->SetPos(ScreenWidth() * 0.01f, panel_y);
+			m_pTitlePanel[iCurrent]->SetPos( YRES( 3 ), panel_y);
 			panel_y += m_pTitlePanel[iCurrent]->GetTall() + ScreenHeight() * 0.005f;
 			iCurrent++;
 		}
@@ -83,12 +83,33 @@ void ObjectiveListBox::ApplySchemeSettings(vgui::IScheme *pScheme)
 }
 
 // for first showing of the objective screen
-void ObjectiveListBox::ClickFirstTitle()
+bool ObjectiveListBox::ClickFirstTitle()
 {
+	if ( ASWGameRules() && ASWGameRules()->GetGameState() >= ASW_GS_INGAME )
+	{
+		// click the first incomplete objective
+		for ( int i = 0; i < m_iNumTitlePanels; i++ )
+		{
+			if ( !m_pTitlePanel[i] )
+				continue;
+			C_ASW_Objective* pObjective = m_pTitlePanel[i]->GetObjective();
+			if ( !pObjective )
+				continue;
+
+			if ( !pObjective->IsObjectiveDummy() && !pObjective->IsObjectiveComplete() )
+			{
+				ClickedTitle( m_pTitlePanel[i] );
+				return true;
+			}
+		}
+	}
+
 	if (m_iNumTitlePanels > 0 && m_pTitlePanel[0])
 	{
 		ClickedTitle(m_pTitlePanel[0]);
+		return true;
 	}
+	return false;
 }
 
 void ObjectiveListBox::ClickedTitle(ObjectiveTitlePanel* pTitle)

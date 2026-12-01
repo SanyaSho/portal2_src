@@ -31,7 +31,7 @@ END_NETWORK_TABLE()
 BEGIN_PREDICTION_DATA( CASW_Weapon_Normal_Armor )
 END_PREDICTION_DATA()
 
-LINK_ENTITY_TO_CLASS( asw_weapon_normal_armor, CASW_Weapon_Normal_Armor );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_weapon_normal_armor, ASW_Weapon_Normal_Armor );
 PRECACHE_WEAPON_REGISTER( asw_weapon_normal_armor );
 
 #ifndef CLIENT_DLL

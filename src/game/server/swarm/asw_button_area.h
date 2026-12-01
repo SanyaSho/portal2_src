@@ -26,6 +26,9 @@ public:
 	float m_fStartedHackTime;
 
 	Class_T		Classify( void ) { return (Class_T) CLASS_ASW_BUTTON_PANEL; }
+
+	static bool WaitingForInputVismonEvaluator( CBaseEntity *pVisibleEntity, CBasePlayer *pViewingPlayer );
+	static bool WaitingForInputVismonCallback( CBaseEntity *pVisibleEntity, CBasePlayer *pViewingPlayer );
 	
 	DECLARE_SERVERCLASS();
 	DECLARE_DATADESC();
@@ -56,7 +59,7 @@ public:
 	void InputResetHack( inputdata_t &inputdata );
 	void InputUnlock( inputdata_t &inputdata );
 	
-	virtual void ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton );
+	virtual void ActivateUseIcon( CASW_Marine* pMarine, int nHoldType );
 	virtual void MarineUsing(CASW_Marine* pMarine, float deltatime);
 	virtual void MarineStartedUsing(CASW_Marine* pMarine);
 	virtual void MarineStoppedUsing(CASW_Marine* pMarine);
@@ -74,10 +77,7 @@ public:
 	bool m_bWasLocked;
 	bool m_bUseAfterHack;
 	bool m_bDisableAfterUse;
-	string_t m_szPanelPropName;
-	bool m_bMultiplePanelProps;
-	virtual CBaseEntity* GetProp() { return m_hPanelProp; }
-	CNetworkHandle( CBaseEntity, m_hPanelProp );
+	int m_iAliensKilledBeforeHack;
 
 	float m_fLastButtonUseTime;
 };

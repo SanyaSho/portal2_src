@@ -26,7 +26,7 @@ END_NETWORK_TABLE()
 BEGIN_PREDICTION_DATA( CASW_Weapon_Sentry )
 END_PREDICTION_DATA()
 
-LINK_ENTITY_TO_CLASS( asw_weapon_sentry, CASW_Weapon_Sentry );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_weapon_sentry, ASW_Weapon_Sentry );
 PRECACHE_WEAPON_REGISTER(asw_weapon_sentry);
 
 #ifndef CLIENT_DLL
@@ -206,13 +206,20 @@ bool CASW_Weapon_Sentry::FindValidSentrySpot()
 
 	// check we have room for the sentry
 	vecSpawnPos += pMarine->GetAbsOrigin();
+#ifndef CLIENT_DLL
+	if ( !pMarine->IsInhabited() && vecSpawnPos.DistTo( pMarine->m_vecOffhandItemSpot ) < 150.0f )
+	{
+		vecSpawnPos.x = pMarine->m_vecOffhandItemSpot.x;
+		vecSpawnPos.y = pMarine->m_vecOffhandItemSpot.y;
+	}
+#endif
 
 	Vector vecSentryMins = Vector(-26,-26,0);
 	Vector vecSentryMaxs = Vector(26,26,60);
 
 	trace_t tr;
 	UTIL_TraceHull( vecSpawnPos + Vector(0, 0, 50),
-		vecSpawnPos - Vector( 0, 0, 50 ),
+		vecSpawnPos + Vector( 0, 0, -50 ),
 		vecSentryMins,
 		vecSentryMaxs,
 		MASK_SOLID,
@@ -315,9 +322,10 @@ void CASW_Weapon_Sentry::DeploySentry()
 	}
 
 	// auto start setting it up
-	pBase->ActivateUseIcon( pMarine, false );
+	pBase->ActivateUseIcon( pMarine, ASW_USE_RELEASE_QUICK );
 
 	pMarine->Weapon_Detach(this);
+	pMarine->OnWeaponFired( this, 1 );
 	Kill();
 #else
 	pMarine->DestroySentryBuildDisplay();
@@ -341,7 +349,7 @@ END_NETWORK_TABLE()
 BEGIN_PREDICTION_DATA( CASW_Weapon_Sentry_Flamer )
 END_PREDICTION_DATA()
 
-LINK_ENTITY_TO_CLASS( asw_weapon_sentry_flamer, CASW_Weapon_Sentry_Flamer );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_weapon_sentry_flamer, ASW_Weapon_Sentry_Flamer );
 PRECACHE_WEAPON_REGISTER( asw_weapon_sentry_flamer );
 
 CASW_Weapon_Sentry_Flamer::CASW_Weapon_Sentry_Flamer()
@@ -362,7 +370,7 @@ END_NETWORK_TABLE()
 BEGIN_PREDICTION_DATA( CASW_Weapon_Sentry_Cannon )
 END_PREDICTION_DATA()
 
-LINK_ENTITY_TO_CLASS( asw_weapon_sentry_cannon, CASW_Weapon_Sentry_Cannon );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_weapon_sentry_cannon, ASW_Weapon_Sentry_Cannon );
 PRECACHE_WEAPON_REGISTER( asw_weapon_sentry_cannon );
 
 CASW_Weapon_Sentry_Cannon::CASW_Weapon_Sentry_Cannon()
@@ -383,7 +391,7 @@ END_NETWORK_TABLE()
 BEGIN_PREDICTION_DATA( CASW_Weapon_Sentry_Freeze )
 END_PREDICTION_DATA()
 
-LINK_ENTITY_TO_CLASS( asw_weapon_sentry_freeze, CASW_Weapon_Sentry_Freeze );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_weapon_sentry_freeze, ASW_Weapon_Sentry_Freeze );
 PRECACHE_WEAPON_REGISTER( asw_weapon_sentry_freeze );
 
 CASW_Weapon_Sentry_Freeze::CASW_Weapon_Sentry_Freeze()

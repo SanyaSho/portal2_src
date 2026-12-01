@@ -14,6 +14,7 @@
 #include "entityoutput.h"
 #include "fire_smoke.h"
 #include "plasma.h"
+#include "asw_shareddefs.h"
 
 #ifdef INFESTED_DLL
 // asw
@@ -83,6 +84,7 @@ public:
 	void	GoOutInSeconds( float seconds );
 
 	void	SetOwner( CBaseEntity *hOwner ) { m_hOwner = hOwner; }
+	CBaseEntity* GetOwner( void ) { return m_hOwner; }
 
 	void	Scale( float end, float time );
 	void	AddHeat( float heat, bool selfHeat = false );
@@ -144,6 +146,7 @@ public:
 	}
 
 	void Disable();
+	EHANDLE m_hCreatorWeapon;
 
 	//Inputs
 	void	InputStartFire( inputdata_t &inputdata );
@@ -152,6 +155,8 @@ public:
 	void	InputEnable( inputdata_t &inputdata );
 	void	InputDisable( inputdata_t &inputdata );
 
+	// Classification
+	virtual Class_T		Classify( void ) { return (Class_T) CLASS_ASW_FIRE; }
 protected:
 
 	void	Spread( void );
@@ -225,7 +230,7 @@ private:
 //==================================================
 // FireSystem
 //==================================================
-bool FireSystem_StartFire( const Vector &position, float fireHeight, float attack, float fuel, int flags, CBaseEntity *owner, fireType_e type = FIRE_NATURAL, float flRotation = 0);
+bool FireSystem_StartFire( const Vector &position, float fireHeight, float attack, float fuel, int flags, CBaseEntity *owner, fireType_e type = FIRE_NATURAL, float flRotation = 0, CBaseEntity *pCreatorWeapon = NULL );
 void FireSystem_ExtinguishInRadius( const Vector &origin, float radius, float rate );
 void FireSystem_AddHeatInRadius( const Vector &origin, float radius, float heat );
 

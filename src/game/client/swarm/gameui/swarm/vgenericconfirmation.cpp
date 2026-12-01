@@ -8,6 +8,8 @@
 
 #include "vgui_controls/Label.h"
 #include "vgui/ISurface.h"
+#include "nb_button.h"
+#include "cdll_util.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -47,6 +49,9 @@ GenericConfirmation::GenericConfirmation( Panel *parent, const char *panelName )
 	m_pLblCancelButton = new vgui::Label( this, "LblCancelButton", "#GameUI_Icons_B_3DBUTTON" );
 	m_pLblCancelText = new vgui::Label( this, "LblCancelText", "#L4D360UI_Cancel" );
 	m_pPnlLowerGarnish = new vgui::Panel( this, "PnlLowerGarnish" );
+
+	m_pBtnOK = new CNB_Button( this, "BtnOK", "", this, "OK" );
+	m_pBtnCancel = new CNB_Button( this, "BtnCancel", "", this, "cancel" );
 
 	SetTitle( "", false );
 	SetDeleteSelfOnClose( true );
@@ -134,7 +139,7 @@ void GenericConfirmation::OnKeyCodePressed( KeyCode keycode )
 	}
 }
 
-#ifndef _GAMECONSOLE
+#ifndef _X360
 void GenericConfirmation::OnKeyCodeTyped( vgui::KeyCode code )
 {
 	// For PC, this maps space bar and enter to OK and esc to cancel
@@ -169,7 +174,7 @@ void ExpandButtonWidthIfNecessary( vgui::Button *pButton )
 	// restore tall
 	pButton->SetTall( originalTall );
 
-	const int iMinButtonWidth = scheme()->GetProportionalScaledValue( 45 );
+	const int iMinButtonWidth = MAX( originalWide, scheme()->GetProportionalScaledValue( 45 ) );
 
 	// if we're smaller than original wide, restore wide
 	if ( pButton->GetWide() < iMinButtonWidth )
@@ -186,7 +191,7 @@ void GenericConfirmation::LoadLayout()
 	int screenWidth, screenHeight;
 	CBaseModPanel::GetSingleton().GetSize( screenWidth, screenHeight );
 
-	int dialogWidth = vgui::scheme()->GetProportionalScaledValueEx( GetScheme(), 100 );
+	int dialogWidth = ScreenWidth(); //vgui::scheme()->GetProportionalScaledValueEx( GetScheme(), 100 );
 	int dialogHeight = vgui::scheme()->GetProportionalScaledValueEx( GetScheme(), 66 );
 
 	// need a border gap to inset all controls
@@ -247,7 +252,7 @@ void GenericConfirmation::LoadLayout()
 	// In the Xbox, OK/Cancel xbox buttons use the same font and are the same size, use the OK button
 	int buttonWide = 0;
 	int buttonTall = 0;
-	if ( IsGameConsole() )
+	if ( IsX360() )
 	{
 		m_pLblOkButton->GetContentSize( buttonWide, buttonTall );
 	}
@@ -276,6 +281,8 @@ void GenericConfirmation::LoadLayout()
 	// now have final dialog dimensions, center the dialog
 	SetPos( ( screenWidth - dialogWidth ) / 2, ( screenHeight - dialogHeight ) / 2 );
 	SetSize( dialogWidth, dialogHeight );
+	//SetPos( screenWidth, ( screenHeight - dialogHeight ) / 2 );
+	//SetSize( screenWidth, dialogHeight );
 
 	if ( pLblTitle )
 	{
@@ -317,7 +324,7 @@ void GenericConfirmation::LoadLayout()
 
 	}
 
-	if ( IsGameConsole() )
+	if ( IsX360() )
 	{
 		// the OK/Cancel button icons and text are for 360 only
 		// they just refer to the A/B buttons on controller
@@ -443,25 +450,25 @@ void GenericConfirmation::LoadLayout()
 			}
 			else
 			{
-				if( dialogWidth <= minWidth )
+				//if( dialogWidth <= minWidth )
 				{
 					// center left the OK
 					pOkButton->SetPos( dialogWidth/2 - buttonWide - borderGap/2, dialogHeight - borderGap - buttonTall );
 					// center right the CANCEL
 					pCancelButton->SetPos( dialogWidth/2 + borderGap/2, dialogHeight - borderGap - buttonTall );
 				}
-				else
-				{
-					// right align both the buttons
-					int x = dialogWidth - borderGap - vgui::scheme()->GetProportionalScaledValueEx( GetScheme(), 40 );
-
-					x -= pCancelButton->GetWide();
-					pCancelButton->SetPos( x, dialogHeight - borderGap - buttonTall );
-
-					x -= borderGap;
-					x -= pOkButton->GetWide();
-					pOkButton->SetPos(x, dialogHeight - borderGap - buttonTall );
-				}
+// 				else
+// 				{
+// 					// right align both the buttons
+// 					int x = dialogWidth - borderGap - vgui::scheme()->GetProportionalScaledValueEx( GetScheme(), 40 );
+// 
+// 					x -= pCancelButton->GetWide();
+// 					pCancelButton->SetPos( x, dialogHeight - borderGap - buttonTall );
+// 
+// 					x -= borderGap;
+// 					x -= pOkButton->GetWide();
+// 					pOkButton->SetPos(x, dialogHeight - borderGap - buttonTall );
+// 				}
 			}
 		}
 	}

@@ -10,6 +10,9 @@
 #include "ienginevgui.h"
 #include "hud_macros.h"
 #include "view_shared.h"
+#include "hud_basechat.h"
+//#include "achievementmgr.h"
+#include "fmtstr.h"
 // asw
 #include "asw_input.h"
 #include "c_asw_marine.h"
@@ -26,6 +29,8 @@
 #include <vgui/IInput.h>
 #include "ivieweffects.h"
 #include "shake.h"
+#include <vgui/ILocalize.h>
+#include "c_playerresource.h"
 #include "asw_medal_store.h"
 #include "TechMarineFailPanel.h"
 #include "vgui\asw_vgui_info_message.h"
@@ -35,7 +40,6 @@
 #include "voice_status.h"
 #include "PanelMetaClassMgr.h"
 #include "asw_loading_panel.h"
-#include "asw_medal_collection_frame.h"
 #include "asw_logo_panel.h"
 #include "c_user_message_register.h"
 #include "inetchannelinfo.h"
@@ -46,6 +50,9 @@
 #include "tier2/renderutils.h"
 #include "materialsystem/imaterial.h"
 #include "materialsystem/imaterialvar.h"
+#include "nb_header_footer.h"
+#include "asw_briefing.h"
+
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -53,21 +60,22 @@
 
 #define FAILED_CC_LOOKUP_FILENAME "materials/correction/cc_failed.raw"
 #define FAILED_CC_FADE_TIME 1.0f
+#define INFESTED_CC_LOOKUP_FILENAME "scripts/colorcorrection/infested_green.raw"
+#define INFESTED_CC_FADE_TIME 0.5f
 
+extern bool IsInCommentaryMode( void );
 
 extern ConVar mat_object_motion_blur_enable;
 
 // asw
 ConVar asw_reconnect_after_outro( "asw_reconnect_after_outro", "0", 0, "If set, client will reconnect to server after outro" );
-ConVar asw_cam_blend("asw_cam_blend", "1", 0, "Whether camera should blend Z and marine change movements");
 ConVar asw_hear_from_marine( "asw_hear_from_marine", "0", FCVAR_NONE, "Audio hearing position is at current marine's ears" );
 ConVar asw_hear_pos_debug("asw_hear_pos_debug", "0", FCVAR_NONE, "Shows audio hearing position" );
 ConVar asw_hear_height("asw_hear_height", "0", FCVAR_NONE, "If set, hearing audio position is this many units above the marine.  If number is negative, then hear position is number of units below the camera." );
 ConVar asw_hear_fixed("asw_hear_fixed", "0", FCVAR_NONE, "If set, hearing audio position is locked in place.  Use asw_set_hear_pos to set the fixed position to the current audio location." );
 
-extern bool g_asw_fixed_cam;
-extern Vector g_asw_vec_fixed_cam;
-extern QAngle g_asw_ang_fixed_cam;
+Vector g_asw_vec_fixed_cam(-276.03076, -530.74951, -196.65625);
+QAngle g_asw_ang_fixed_cam(42.610226, 90.289375, 0);
 extern ConVar asw_vehicle_cam_height;
 extern ConVar asw_vehicle_cam_pitch;
 extern ConVar asw_vehicle_cam_dist;
@@ -80,7 +88,6 @@ ConVar fov_desired( "fov_desired", "75", FCVAR_USERINFO, "Sets the base field-of
 
 vgui::HScheme g_hVGuiCombineScheme = 0;
 
-vgui::DHANDLE<CASW_Medal_Collection_Frame> g_hMedalFrame;
 vgui::DHANDLE<CASW_Logo_Panel> g_hLogoPanel;
 
 static IClientMode *g_pClientMode[ MAX_SPLITSCREEN_PLAYERS ];
@@ -171,7 +178,7 @@ void CASWModeManager::Init()
 
 	PanelMetaClassMgr()->LoadMetaClassDefinitionFile( SCREEN_FILE );
 
-	GetClientVoiceMgr()->SetHeadLabelOffset( 40 );
+	//GetClientVoiceMgr()->SetHeadLabelOffset( 40 );
 }
 
 void CASWModeManager::LevelInit( const char *newmap )
@@ -180,13 +187,6 @@ void CASWModeManager::LevelInit( const char *newmap )
 	{
 		ACTIVE_SPLITSCREEN_PLAYER_GUARD( i );
 		GetClientMode()->LevelInit( newmap );
-	}
-
-	ConVarRef voice_steal( "voice_steal" );
-
-	if ( voice_steal.IsValid() )
-	{
-		voice_steal.SetValue( 1 );
 	}
 }
 
@@ -227,7 +227,6 @@ static char const *s_CloseWindowNames[]={
 	"QueenHealthPanel",
 	"ForceReady",
 	"ReviveDialog",
-	"FullSquadDialog",
 	"SkillToSpendDialog",
 	"InfoMessageWindow",
 	"SkipIntro",
@@ -319,7 +318,7 @@ public:
 		// Load up the combine control panel scheme
 		if ( !g_hVGuiCombineScheme )
 		{
-			g_hVGuiCombineScheme = vgui::scheme()->LoadSchemeFromFileEx( enginevgui->GetPanel( PANEL_CLIENTDLL ), "resource/CombinePanelScheme.res", "CombineScheme" );
+			g_hVGuiCombineScheme = vgui::scheme()->LoadSchemeFromFileEx( enginevgui->GetPanel( PANEL_CLIENTDLL ), IsGameConsole() ? "resource/ClientScheme.res" : "resource/CombinePanelScheme.res", "CombineScheme" );
 			if (!g_hVGuiCombineScheme)
 			{
 				Warning( "Couldn't load combine panel scheme!\n" );
@@ -378,11 +377,14 @@ static void __MsgFunc_ASWCampaignCompleted( bf_read &msg )
 				iMarines++;
 			}
 		}
+#ifdef USE_MEDAL_STORE
 		if (iMarines > 0 && GetMedalStore() && ASWGameRules() && !ASWGameRules()->m_bCheated
 			&& !engine->IsPlayingDemo())
 			GetMedalStore()->OnIncreaseCounts(0,1,0, (gpGlobals->maxClients <= 1));
+#endif
 	}
 
+#ifdef OUTRO_MAP
 	// check for changing to the outro map
 	//int iDedicated =
 						msg.ReadByte();	
@@ -433,6 +435,7 @@ static void __MsgFunc_ASWCampaignCompleted( bf_read &msg )
 		Msg("[C] Sending client outro command: %s\n", buffer);
 		engine->ClientCmd(buffer);
 	}
+#endif
 }
 
 // we get this message after watching the outro
@@ -464,11 +467,13 @@ static void __MsgFunc_ASWReconnectAfterOutro( bf_read &msg )
 // we get this message when the players have lost their only tech marine and are unable to complete the mission
 static void __MsgFunc_ASWTechFailure( bf_read &msg )
 {
-	TechMarineFailPanel::ShowTechFailPanel();
+	GetClientModeASW()->m_bTechFailure = true;
+	//TechMarineFailPanel::ShowTechFailPanel();
 }
 
 ClientModeASW::ClientModeASW()
 {
+	m_bTechFailure = false;
 	m_bLaunchedBriefing = false;
 	m_bLaunchedDebrief = false;
 	m_bLaunchedCampaignMap = false;
@@ -478,7 +483,7 @@ ClientModeASW::ClientModeASW()
 	m_pGameUI = NULL;
 	m_bSpectator = false;
 	m_fNextProgressUpdate = 0;
-	m_bAwardedExperience = false;
+	m_aAwardedExperience.Purge();
 
 	m_pCurrentPostProcessController = NULL;
 	m_PostProcessLerpTimer.Invalidate();
@@ -503,11 +508,11 @@ void ClientModeASW::Init()
 
 void ClientModeASW::Shutdown()
 {
-	DestroyASWLoadingPanel();
-	if (g_hMedalFrame.Get())
+	if ( ASWBackgroundMovie() )
 	{
-		delete g_hMedalFrame.Get();
+		ASWBackgroundMovie()->ClearCurrentMovie();
 	}
+	DestroyASWLoadingPanel();
 	if (g_hLogoPanel.Get())
 	{
 		delete g_hLogoPanel.Get();
@@ -626,6 +631,9 @@ void ASW_Handle_Fixed_Input( bool active )
 	s_bFixedInputActive = active;
 }
 
+ConVar asw_camera_shake( "asw_camera_shake", "1", FCVAR_NONE, "Enable camera shakes" );
+ConVar asw_fix_cam( "asw_fix_cam", "-1", FCVAR_CHEAT, "Set to 1 to fix the camera in place." );
+
 void ClientModeASW::OverrideView( CViewSetup *pSetup )
 {
 	QAngle camAngles;
@@ -635,14 +643,6 @@ void ClientModeASW::OverrideView( CViewSetup *pSetup )
 	if(!pPlayer)
 		return;
 
-	if (g_asw_fixed_cam)
-	{
-		ASW_Handle_Fixed_Input( vgui::input()->IsKeyDown( KEY_LSHIFT ) && vgui::input()->IsMouseDown( MOUSE_LEFT ) );
-		pSetup->origin = g_asw_vec_fixed_cam;
-		pSetup->angles = g_asw_ang_fixed_cam;
-		return;
-	}	
-
 	pPlayer->OverrideView( pSetup );
 
 	if( ::input->CAM_IsThirdPerson() )
@@ -650,7 +650,10 @@ void ClientModeASW::OverrideView( CViewSetup *pSetup )
 		int omx, omy;
 		ASWInput()->ASW_GetCameraLocation(pPlayer, pSetup->origin, pSetup->angles, omx, omy, true);
 #ifdef CLIENT_DLL
-		GetViewEffects()->ApplyShake( pSetup->origin, pSetup->angles, 1.0 );
+		if ( asw_camera_shake.GetBool() )
+		{
+			GetViewEffects()->ApplyShake( pSetup->origin, pSetup->angles, 1.0 );
+		}
 #endif
 	}
 	else if (::input->CAM_IsOrthographic())
@@ -669,10 +672,67 @@ void ClientModeASW::OverrideView( CViewSetup *pSetup )
 	{		
 		pSetup->angles[ROLL] = 0;
 	}
+
+	if ( asw_fix_cam.GetInt() == 1 )
+	{
+		g_asw_vec_fixed_cam = pSetup->origin;
+		g_asw_ang_fixed_cam = pSetup->angles;
+		asw_fix_cam.SetValue( 0 );
+	}
+	else if ( asw_fix_cam.GetInt() == 0 )
+	{
+		pSetup->origin = g_asw_vec_fixed_cam;
+		pSetup->angles = g_asw_ang_fixed_cam;
+
+		ASW_Handle_Fixed_Input( vgui::input()->IsKeyDown( KEY_LSHIFT ) && vgui::input()->IsMouseDown( MOUSE_LEFT ) );
+	}
 }
+
+class MapDescription_t
+{
+public:
+	MapDescription_t( const char *szMapName, unsigned int nFileSize, unsigned int nEntityStringLength ) :
+		m_szMapName( szMapName ), m_nFileSize( nFileSize ), m_nEntityStringLength( nEntityStringLength )
+	{
+	}
+	const char *m_szMapName;
+	unsigned int m_nFileSize;
+	unsigned int m_nEntityStringLength;
+};
+
+static MapDescription_t s_OfficialMaps[]=
+{
+	MapDescription_t( "maps/asi-jac1-landingbay_01.bsp",	45793676, 412634 ),
+	MapDescription_t( "maps/asi-jac1-landingbay_02.bsp",	25773204, 324141 ),
+	MapDescription_t( "maps/asi-jac2-deima.bsp",			44665212, 345367 ),
+	MapDescription_t( "maps/asi-jac3-rydberg.bsp",			27302616, 359228 ),
+	MapDescription_t( "maps/asi-jac4-residential.bsp",		31244468, 455840 ),
+	MapDescription_t( "maps/asi-jac6-sewerjunction.bsp",	18986884, 287554 ),
+	MapDescription_t( "maps/asi-jac7-timorstation.bsp",		37830468, 506193 ),
+};
 
 void ClientModeASW::LevelInit( const char *newmap )
 {
+	// reset ambient light
+	static ConVarRef mat_ambient_light_r( "mat_ambient_light_r" );
+	static ConVarRef mat_ambient_light_g( "mat_ambient_light_g" );
+	static ConVarRef mat_ambient_light_b( "mat_ambient_light_b" );
+
+	if ( mat_ambient_light_r.IsValid() )
+	{
+		mat_ambient_light_r.SetValue( "0" );
+	}
+
+	if ( mat_ambient_light_g.IsValid() )
+	{
+		mat_ambient_light_g.SetValue( "0" );
+	}
+
+	if ( mat_ambient_light_b.IsValid() )
+	{
+		mat_ambient_light_b.SetValue( "0" );
+	}
+
 	// Load color correction lookup
 	m_CCFailedHandle = g_pColorCorrectionMgr->AddColorCorrection( FAILED_CC_LOOKUP_FILENAME );
 	if ( m_CCFailedHandle != INVALID_CLIENT_CCHANDLE )
@@ -680,10 +740,20 @@ void ClientModeASW::LevelInit( const char *newmap )
 		g_pColorCorrectionMgr->SetColorCorrectionWeight( m_CCFailedHandle, 0.0f );
 	}
 	m_fFailedCCWeight = 0.0f;
+	m_bTechFailure = false;
+
+	m_CCInfestedHandle = g_pColorCorrectionMgr->AddColorCorrection( INFESTED_CC_LOOKUP_FILENAME );
+	if ( m_CCInfestedHandle != INVALID_CLIENT_CCHANDLE )
+	{
+		g_pColorCorrectionMgr->SetColorCorrectionWeight( m_CCInfestedHandle, 0.0f );
+	}
+	m_fInfestedCCWeight = 0.0f;
+
+	m_aAchievementsEarned.Purge();
 
 	BaseClass::LevelInit(newmap);
 
-	m_bAwardedExperience = false;
+	m_aAwardedExperience.Purge();
 
 	// asw make sure the camera is pointing right
 	if (engine->IsLevelMainMenuBackground())
@@ -745,6 +815,32 @@ void ClientModeASW::LevelInit( const char *newmap )
 	CLocalPlayerFilter filter;
 	enginesound->SetRoomType( filter, 0 );
 	enginesound->SetPlayerDSP( filter, 0, true );
+
+	if ( Briefing() )
+	{
+		Briefing()->ResetLastChatterTime();
+	}
+
+	const char *szMapName = engine->GetLevelName();
+	unsigned int nFileSize = g_pFullFileSystem->Size( szMapName, "GAME" );
+
+	unsigned int nEntityLen = Q_strlen( engine->GetMapEntitiesString() );
+
+	m_bOfficialMap = false;
+	for ( int i = 0; i < NELEMS( s_OfficialMaps ); i++ )
+	{
+		if ( !Q_stricmp( szMapName, s_OfficialMaps[i].m_szMapName ) )
+		{
+			m_bOfficialMap = ( ( s_OfficialMaps[i].m_nFileSize == nFileSize ) && ( s_OfficialMaps[i].m_nEntityStringLength == nEntityLen ) );
+			break;
+		}
+	}
+
+#ifdef _DEBUG
+	Msg( "map %s file size is %d\n", szMapName, nFileSize );
+	Msg( "    entity string is %d chars long\n", nEntityLen );
+	Msg( "Official map = %d\n", m_bOfficialMap );
+#endif
 }
 
 void ClientModeASW::LevelShutdown( void )
@@ -760,9 +856,10 @@ void ClientModeASW::LevelShutdown( void )
 	m_bLaunchedDebrief = false;
 	m_bLaunchedCampaignMap = false;
 	m_bLaunchedOutro = false;
+	m_bTechFailure = false;
 	m_hLastInfoMessage = NULL;
 	m_hInGameBriefingFrame = NULL;
-	m_bAwardedExperience = false;
+	m_aAwardedExperience.Purge();
 	// asw make sure the cam is in third person mode, so we don't load new maps with long laggy first person view
 	::input->CAM_ToThirdPerson();
 
@@ -787,7 +884,65 @@ void ClientModeASW::FireGameEvent( IGameEvent *event )
 		engine->ClientCmd("exec newmapsettings\n");
 	}
 
-	BaseClass::FireGameEvent(event);
+	if ( !Q_strcmp( "achievement_earned", eventname ) )
+	{
+		ACTIVE_SPLITSCREEN_PLAYER_GUARD( GetSplitScreenPlayerSlot() );
+
+		CBaseHudChat *hudChat = CBaseHudChat::GetHudChat();
+
+		if ( this == GetFullscreenClientMode() )
+			return;
+
+		int iPlayerIndex = event->GetInt( "player" );
+		C_ASW_Player *pPlayer = ToASW_Player( UTIL_PlayerByIndex( iPlayerIndex ) );
+		///C_ASW_Marine *pMarine = pPlayer ? pPlayer->GetMarine() : NULL;
+		int iAchievement = event->GetInt( "achievement" );
+
+		if ( pPlayer == C_ASW_Player::GetLocalASWPlayer() )
+		{
+			m_aAchievementsEarned.AddToTail( iAchievement );
+		}
+		else
+		{
+			pPlayer->m_aNonLocalPlayerAchievementsEarned.AddToTail();
+		}
+
+		if ( !hudChat || !pPlayer )
+			return;
+
+		//if ( !IsInCommentaryMode() )
+		//{
+		//	CAchievementMgr *pAchievementMgr = dynamic_cast<CAchievementMgr *>( engine->GetAchievementMgr() );
+		//	if ( !pAchievementMgr )
+		//		return;
+		//
+		//	IAchievement *pAchievement = pAchievementMgr->GetAchievementByID( iAchievement, GetSplitScreenPlayerSlot() );
+		//	if ( pAchievement )
+		//	{
+		//		if ( g_PR )
+		//		{
+		//			wchar_t wszPlayerName[MAX_PLAYER_NAME_LENGTH];
+		//			g_pVGuiLocalize->ConvertANSIToUnicode( g_PR->GetPlayerName( iPlayerIndex ), wszPlayerName, sizeof( wszPlayerName ) );
+		//
+		//			const wchar_t *pchLocalizedAchievement = ACHIEVEMENT_LOCALIZED_NAME_FROM_STR( pAchievement->GetName() );
+		//			if ( pchLocalizedAchievement )
+		//			{
+		//				wchar_t wszLocalizedString[128];
+		//				g_pVGuiLocalize->ConstructString( wszLocalizedString, sizeof( wszLocalizedString ), g_pVGuiLocalize->Find( "#Achievement_Earned" ), 2, wszPlayerName, pchLocalizedAchievement );
+		//
+		//				char szLocalized[128];
+		//				g_pVGuiLocalize->ConvertUnicodeToANSI( wszLocalizedString, szLocalized, sizeof( szLocalized ) );
+		//
+		//				hudChat->ChatPrintf( iPlayerIndex, CHAT_FILTER_SERVERMSG, "%s", szLocalized );
+		//			}
+		//		}
+		//	}
+		//}
+	}
+	else
+	{
+		BaseClass::FireGameEvent(event);
+	}
 }
 
 
@@ -896,6 +1051,15 @@ int	ClientModeASW::KeyInput( int down, ButtonCode_t keynum, const char *pszCurre
 				return 0;
 			}
 		}
+
+		vgui::Panel *pContainer = GetClientMode()->GetViewport()->FindChildByName("InGameBriefingContainer", true);
+		if (pContainer)	
+		{
+			pContainer->SetVisible(false);
+			pContainer->MarkForDeletion();
+			pContainer = NULL;
+			return 0;
+		}
 	}
 
 	return BaseClass::KeyInput(down, keynum, pszCurrentBinding);
@@ -969,6 +1133,12 @@ void ClientModeASW::OverrideAudioState( AudioState_t *pAudioState )
 void ClientModeASW::Update( void )
 {
 	UpdatePostProcessingEffects();
+
+	//engine->SetMouseWindowLock( ASWGameRules() && ASWGameRules()->GetGameState() == ASW_GS_INGAME && !enginevgui->IsGameUIVisible() );
+
+#ifndef _X360
+
+#endif
 }
 
 void ClientModeASW::DoPostScreenSpaceEffects( const CViewSetup *pSetup )
@@ -1026,8 +1196,22 @@ void ClientModeASW::OnColorCorrectionWeightsReset( void )
 		}
 	}
 
-	// Only blend between environmental color corrections if there is no failure-induced color correction
-	if ( pNewColorCorrection != pOldColorCorrection && m_fFailedCCWeight == 0.0f )
+	if ( m_CCInfestedHandle != INVALID_CLIENT_CCHANDLE && ASWGameRules() )
+	{
+		C_ASW_Marine *pMarine = C_ASW_Marine::GetLocalMarine();
+		m_fInfestedCCWeight = Approach( pMarine && pMarine->IsInfested() ? 1.0f : 0.0f, m_fInfestedCCWeight, gpGlobals->frametime * ( 1.0f / INFESTED_CC_FADE_TIME ) );
+		g_pColorCorrectionMgr->SetColorCorrectionWeight( m_CCInfestedHandle, m_fInfestedCCWeight );
+
+		// If the mission was failed due to a dead tech, disable the environmental color correction in favor of the mission failed color correction
+		if ( m_fInfestedCCWeight != 0.0f && m_pCurrentColorCorrection )
+		{
+			m_pCurrentColorCorrection->EnableOnClient( false );
+			m_pCurrentColorCorrection = NULL;
+		}
+	}
+
+	// Only blend between environmental color corrections if there is no failure/infested-induced color correction
+	if ( pNewColorCorrection != pOldColorCorrection && m_fFailedCCWeight == 0.0f && m_fInfestedCCWeight == 0.0f )
 	{
 		if ( pOldColorCorrection )
 		{
@@ -1057,6 +1241,8 @@ void ClientModeASW::DrawSniperScopeStencilMask()
 	pRenderContext->GetRenderTargetDimensions( nScreenWidth, nScreenHeight );
 	Vector2D vScreenSize( nScreenWidth, nScreenHeight );
 
+	// Clear the screen stencil value to 1 to inhibit glows everywhere except in the sniper scope circle, where it will be set to 0
+	pRenderContext->ClearStencilBufferRectangle( 0, 0, nScreenWidth, nScreenHeight, 1 );
 	float width = asw_sniper_scope_radius.GetFloat() * ( float ) nScreenHeight / 480.0f;
 	float height = asw_sniper_scope_radius.GetFloat() * ( float ) nScreenHeight / 480.0f;
 	for ( int i = 0; i < NUM_CIRCLE_POINTS; i++ )
@@ -1069,9 +1255,7 @@ void ClientModeASW::DrawSniperScopeStencilMask()
 
 	ShaderStencilState_t stencilState;
 	stencilState.m_bEnable = true;
-	// Stencil test value of 4 is used to limit object bloom to areas where the sniper scope is rendered 
-	// (see c_asw_alien, which enables full bloom glows on aliens with the same mask)
-	stencilState.m_nReferenceValue = 4;
+	stencilState.m_nReferenceValue = 0;
 	stencilState.m_CompareFunc = SHADER_STENCILFUNC_ALWAYS;
 	stencilState.m_PassOp = SHADER_STENCILOP_SET_TO_REFERENCE;
 	stencilState.m_FailOp = SHADER_STENCILOP_KEEP;
@@ -1192,6 +1376,31 @@ void ClientModeASW::UpdatePostProcessingEffects()
 	SetPostProcessParams( &m_CurrentPostProcessParameters );
 }
 
+bool ClientModeASW::HasAwardedExperience( C_ASW_Player *pPlayer )
+{
+	return ( pPlayer && m_aAwardedExperience.Find( pPlayer->entindex() ) != m_aAwardedExperience.InvalidIndex() );
+}
+
+void ClientModeASW::SetAwardedExperience( C_ASW_Player *pPlayer )
+{
+	if ( !pPlayer )
+		return;
+
+	m_aAwardedExperience.AddToTail( pPlayer->entindex() );
+}
+
+void ClientModeASW::ToggleMessageMode()
+{
+	if ( m_pChatElement->GetMessageMode() != MM_NONE )
+	{
+		m_pChatElement->StopMessageMode();
+	}
+	else
+	{
+		m_pChatElement->StartMessageMode( MM_SAY );
+	}
+}
+
 // BroadcastPatchAudio() - same as BroadcastAudio(), but play using a static array of CSoundPatch so we can 
 // fade, change pitch, etc
 static const int MAX_BROADCAST_SOUND_PATCHES = 16;
@@ -1310,45 +1519,3 @@ void __MsgFunc_BroadcastStopAudio( bf_read &msg )
 	C_BaseEntity::StopSound( SOUND_FROM_LOCAL_PLAYER, szString );
 }
 USER_MESSAGE_REGISTER( BroadcastStopAudio );
-
-
-void Show_IAF_Database_f(const CCommand &args)
-{
-	if (g_hMedalFrame!=NULL)
-	{
-		CASW_Medal_Collection_Frame *pFrame = g_hMedalFrame;
-		pFrame->SetVisible(false);
-		pFrame->MarkForDeletion();
-		g_hMedalFrame = NULL;
-	}
-	CASW_Medal_Collection_Frame *pFrame = new CASW_Medal_Collection_Frame( NULL, "MedalCollectionFrame" );
-	vgui::VPANEL GameUIRoot = enginevgui->GetPanel( PANEL_GAMEUIDLL );
-	pFrame->SetParent( GameUIRoot );
-
-	vgui::HScheme scheme = vgui::scheme()->LoadSchemeFromFileEx(0, "resource/SwarmSchemeNew.res", "SwarmSchemeNew");
-	pFrame->SetScheme(scheme);
-
-	pFrame->SetTitle(" ", true );
-
-	int sw, sh;
-	vgui::surface()->GetScreenSize( sw, sh );
-	float fScale = sh / 768.0f;
-	pFrame->SetPos(25*fScale,25*fScale);
-	pFrame->SetSize(sw-50*fScale, sh-50*fScale);
-	pFrame->SetTitleBarVisible(true);
-	pFrame->SetMoveable(true);
-	pFrame->SetSizeable(false);
-	pFrame->SetMenuButtonVisible(false);
-	pFrame->SetMaximizeButtonVisible(false);
-	pFrame->SetMinimizeToSysTrayButtonVisible(false);
-	pFrame->SetMinimizeButtonVisible(false);
-	pFrame->SetCloseButtonVisible(false);	
-
-	pFrame->RequestFocus();
-	pFrame->SetVisible(true);
-	pFrame->SetEnabled(true);
-
-	g_hMedalFrame = pFrame;
-}
-
-static ConCommand asw_iaf_db("asw_iaf_db", Show_IAF_Database_f, "Shows IAF Database", FCVAR_NONE);

@@ -30,6 +30,9 @@ public:
 	// Service ID for XLSP
 	virtual uint64 GetTitleServiceID();
 
+	// Describe title settings using a bitwise combination of flags
+	virtual uint64 GetTitleSettingsFlags();
+
 	// Whether we are a single-player title or multi-player title
 	virtual bool IsMultiplayer();
 
@@ -51,6 +54,9 @@ public:
 	// Title avatar awards
 	virtual TitleAvatarAwardsDescription_t const * DescribeTitleAvatarAwards();
 
+	// Title DLC description
+	virtual TitleDlcDescription_t const * DescribeTitleDlcs();
+
 	// Title leaderboards
 	virtual KeyValues * DescribeTitleLeaderboard( char const *szLeaderboardView );
 
@@ -60,6 +66,9 @@ public:
 
 	// Start up a listen server with the given settings
 	virtual bool StartServerMap( KeyValues *pSettings );
+
+	// Run every frame
+	virtual void RunFrame();
 
 	// Methods of IMatchEventsSink
 public:

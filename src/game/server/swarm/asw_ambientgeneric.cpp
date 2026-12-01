@@ -60,8 +60,11 @@ void CASW_AmbientGeneric::Activate( void )
 	}
 
 	// asw - we don't want ambient generics activating on level load, but instead after the briefing
-	if (UTIL_ASW_MissionHasBriefing(STRING(gpGlobals->mapname)))
-		return;
+	if ( UTIL_ASW_MissionHasBriefing( STRING( gpGlobals->mapname ) ) )
+	{
+		if ( !ASWGameRules() || ASWGameRules()->GetGameState() < ASW_GS_LAUNCHING )
+			return;
+	}
 
 	// If active start the sound
 	if ( m_fActive )

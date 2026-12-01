@@ -32,6 +32,8 @@ public:
 	float	GetFireRate( void );
 	virtual const Vector& GetBulletSpread( void ) { 	return VECTOR_CONE_PRECALCULATED; 	}
 	virtual const float GetAutoAimAmount() { return 0.24f; }
+	virtual bool ShouldFlareAutoaim() { return true; }
+
 	virtual bool ShouldMarineMoveSlow();
 	virtual float GetMovementScale();
 	virtual int AmmoClickPoint() { return 0; }
@@ -49,6 +51,7 @@ public:
 		virtual float GetMadFiringBias() { return 2.0f; }	// scales the rate at which the mad firing counter goes up when we shoot aliens with this weapon
 				// NOTE: Railgun isn't really meant to do killing sprees, since it fires so slowly
 	#else
+		virtual bool HasSecondaryExplosive( void ) const { return false; }
 		virtual const char* GetTracerEffectName() { return "tracer_railgun"; }	// particle effect name
 		virtual const char* GetMuzzleEffectName() { return "muzzle_railgun"; }	// particle effect name
 	#endif

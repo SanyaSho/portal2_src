@@ -1,6 +1,6 @@
 #include "cbase.h"
 #include "MapEdgesBox.h"
-#include "vgui/isurface.h"
+#include "vgui/ISurface.h"
 #include <KeyValues.h>
 #include "SoftLine.h"
 
@@ -60,10 +60,11 @@ void MapEdgesBox::DrawMapEdges()
 	// draw box
 	int w, t;
 	GetSize(w, t);
-	DrawALine(0, 0, w-2, 0, false, true);
-	DrawALine(w-2, 0, w-2, t-2, true, false);
-	DrawALine(w-2, t-2, 0, t-2, true, false);
-	DrawALine(0, t-2, 0, 0, false, true);
+	vgui::surface()->DrawOutlinedRect( 0, 0, w - 2, t - 2 );
+// 	DrawALine(0, 0, w-2, 0, false, true);
+// 	DrawALine(w-2, 0, w-2, t-2, true, false);
+// 	DrawALine(w-2, t-2, 0, t-2, true, false);
+// 	DrawALine(0, t-2, 0, 0, false, true);
 
 	// draw horizontal subdivisions
 	const int subs = 5;

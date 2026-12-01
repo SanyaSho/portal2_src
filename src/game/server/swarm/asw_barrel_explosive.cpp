@@ -19,7 +19,6 @@ ConVar asw_barrel_health_growth( "asw_barrel_health_growth", "0.15", FCVAR_CHEAT
 
 
 LINK_ENTITY_TO_CLASS( asw_barrel_explosive, CASW_Barrel_Explosive );
-PRECACHE_REGISTER( asw_barrel_explosive );
 
 BEGIN_DATADESC( CASW_Barrel_Explosive )	
 	
@@ -33,9 +32,11 @@ CASW_Barrel_Explosive::CASW_Barrel_Explosive()
 
 void CASW_Barrel_Explosive::Spawn()
 {
-	Precache();
 	DisableAutoFade();
 	SetModelName( AllocPooledString( ASW_EXPLOSIVE_BARREL_MODEL_NAME ) );
+	Precache();
+	SetModel( ASW_EXPLOSIVE_BARREL_MODEL_NAME );
+
 	AddSpawnFlags( SF_PHYSPROP_AIMTARGET );
 	BaseClass::Spawn();
 
@@ -48,45 +49,61 @@ void CASW_Barrel_Explosive::Precache()
 {
 	PrecacheParticleSystem( "explosion_barrel" );
 	PrecacheScriptSound( "ASWBarrel.Explode" );
+	PrecacheModel( ASW_EXPLOSIVE_BARREL_MODEL_NAME );
+
 	BaseClass::Precache();
 }
 
 int CASW_Barrel_Explosive::OnTakeDamage( const CTakeDamageInfo &info )
 {
 	int saveFlags = m_takedamage;
-	// don't burst open if kicked by a marine
+
+	// don't be destroyed by buzzers
+	if ( info.GetAttacker() && info.GetAttacker()->Classify() == CLASS_ASW_BUZZER )
+	{
+		return 0;
+	}
+
+	// prevent barrel exploding when knocked around
+	if ( info.GetDamageType() & DMG_CRUSH )
+		return 0;
+	
+	CASW_Marine* pMarine = NULL;
 	if ( info.GetAttacker() && info.GetAttacker()->Classify() == CLASS_ASW_MARINE )
 	{
-		CASW_Marine* pMarine = dynamic_cast< CASW_Marine* >( info.GetAttacker() );
-		
-		if ( info.GetDamageType() & ( DMG_CLUB | DMG_SLASH ) )
+		m_hAttacker = info.GetAttacker();
+
+		pMarine = assert_cast< CASW_Marine* >( info.GetAttacker() );
+		// prevent AI marines blowing up barrels as it makes the player ANGRY ANGRY
+		if ( pMarine && !pMarine->IsInhabited() )
+			return 0;
+	}
+
+	// don't burst open if melee'd
+	if ( info.GetDamageType() & ( DMG_CLUB | DMG_SLASH ) )
+	{
+		m_takedamage = DAMAGE_EVENTS_ONLY;
+
+		if( !m_bMeleeHit )
 		{
-			m_takedamage = DAMAGE_EVENTS_ONLY;
-
-			if( !m_bMeleeHit )
+			if ( pMarine )
 			{
-				CASW_Player *pPlayerAttacer = NULL;
-				if ( pMarine )
-				{
-					pPlayerAttacer = pMarine->GetCommander();
-				}
-
 				IGameEvent * event = gameeventmanager->CreateEvent( "physics_melee" );
 				if ( event )
 				{
-					event->SetInt( "attacker", ( pPlayerAttacer ? pPlayerAttacer->GetUserID() : 0 ) );
+					CASW_Player *pCommander = pMarine->GetCommander();
+					event->SetInt( "attacker", pCommander ? pCommander->GetUserID() : 0 );
 					event->SetInt( "entindex", entindex() );
 					gameeventmanager->FireEvent( event );
 				}
-
-				m_bMeleeHit = true;
 			}
+			m_bMeleeHit = true;
 		}
+	}
 
-		if ( pMarine )
-		{
-			pMarine->HurtJunkItem(this, info);
-		}
+	if ( pMarine )
+	{
+		pMarine->HurtJunkItem(this, info);
 	}
 
 	// skip the breakable prop's complex damage handling and just hurt us
@@ -152,7 +169,7 @@ void CASW_Barrel_Explosive::DoExplosion()
 	EmitSound( "ASWBarrel.Explode" );
 
 	// damage to nearby things
-	CTakeDamageInfo info( this, this, m_iExplosionDamage, DMG_BLAST );
+	CTakeDamageInfo info( this, ( m_hAttacker.Get() ? m_hAttacker.Get() : this ), m_iExplosionDamage, DMG_BLAST );
 	info.SetDamageCustom( DAMAGE_FLAG_HALF_FALLOFF );
 	ASWGameRules()->RadiusDamage( info, GetAbsOrigin(), 160.0f, CLASS_NONE, NULL );
 }

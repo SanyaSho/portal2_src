@@ -70,7 +70,7 @@ CASWHudHealth::CASWHudHealth( const char *pElementName ) : CASW_HudElement( pEle
 	//SetPaintBackgroundType(1);	// single texture
 	//m_nSwarmBackgroundID = vgui::surface()->CreateNewTextureID();
 	//vgui::surface()->DrawSetTextureFile( m_nSwarmBackgroundID, "vgui/swarm/HUD/ASWHUDNameHealth" , true, false);
-	vgui::HScheme scheme = vgui::scheme()->LoadSchemeFromFile("resource/SwarmScheme.res", "SwarmScheme");
+	vgui::HScheme scheme = vgui::scheme()->LoadSchemeFromFile("resource/SwarmSchemeNew.res", "SwarmSchemeNew");
 	SetScheme(scheme);
 }
 

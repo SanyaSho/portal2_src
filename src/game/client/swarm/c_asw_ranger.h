@@ -19,6 +19,7 @@ public:
 	virtual C_ClientRagdoll* CreateClientRagdoll( bool bRestoring = false );
 	virtual C_BaseAnimating* BecomeRagdollOnClient( void );
 	void	SpawnClientSideEffects();
+	virtual const Vector& GetAimTargetPos(const Vector &vecFiringSrc, bool bWeaponPrefersFlatAiming);
 private:
 	C_ASW_Ranger( const C_ASW_Ranger & ); // not defined, not accessible
 };

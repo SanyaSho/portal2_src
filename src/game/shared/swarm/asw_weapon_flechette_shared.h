@@ -27,9 +27,14 @@ public:
 
 	virtual float GetFireRate( void );
 
+	virtual const float GetAutoAimAmount() { return 0.26f; }
+	virtual bool ShouldFlareAutoaim() { return true; }
+
 	#ifndef CLIENT_DLL
 
 		virtual const char* GetPickupClass() { return "asw_pickup_flechette"; }
+	#else
+		virtual bool HasSecondaryExplosive( void ) const { return false; }
 	#endif
 	
 	// aiming grenades at the ground

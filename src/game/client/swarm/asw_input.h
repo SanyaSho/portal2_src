@@ -77,9 +77,9 @@ public:
 	float m_flDesiredCursorRadius;
 	float m_flTimeSinceLastTurn;
 
-	virtual float ASW_GetCameraPitch();
-	virtual float ASW_GetCameraYaw();
-	virtual float ASW_GetCameraDist();
+	virtual float ASW_GetCameraPitch( const float *pfDeathCamInterp = NULL );
+	virtual float ASW_GetCameraYaw( const float *pfDeathCamInterp = NULL );
+	virtual float ASW_GetCameraDist( const float *pfDeathCamInterp = NULL );
 	void ASW_GetCameraLocation( C_ASW_Player *pPlayer, Vector &vecCameraLocation, QAngle &angCamera, int &nMouseX, int &nMouseY, bool bApplySmoothing );
 	virtual int ASW_GetOrderingMarine() { return m_iOrderingMarine; }	// ent index of the current marine we're ordering around
 	virtual void ASW_SetOrderingMarine(int iMarineEntIndex) { m_iOrderingMarine = iMarineEntIndex; }
@@ -88,6 +88,7 @@ public:
 	// asw_in_camera.cpp:
 	virtual void CAM_Think( void );
 	virtual void CAM_ToThirdPerson( void );
+	virtual	int CAM_IsThirdPerson( int nSlot = -1 );
 	virtual void CAM_ToFirstPerson( void );
 	virtual void CAM_StartMouseMove( void );
 	virtual void CAM_StartDistance( void );
@@ -126,6 +127,11 @@ public:
 	void SetMouseOverEntity( C_BaseEntity* pEnt );
 	// the entity under our crosshair
 	C_BaseEntity* GetMouseOverEntity() { return m_hMouseOverEntity.Get(); }
+
+	// the entity our weapon is autoaiming at
+	void SetAutoaimEntity( C_BaseEntity* pEnt ) { m_hAutoaimEnt = pEnt; }
+	// the entity under our crosshair
+	C_BaseEntity* GetAutoaimEntity() { return m_hAutoaimEnt.Get(); }
 	
 	// controller mode
 	void SetControllerMode( bool bControllerMode );
@@ -156,10 +162,11 @@ private:
 	bool m_bIsMouseOverEntFriendly;
 	EHANDLE m_hHighlightEntity;
 	EHANDLE m_hUseGlowEntity;
+	EHANDLE m_hAutoaimEnt;
 
-	//CGlowObject m_MouseOverGlowObject;
-	CGlowObject m_HighLightGlowObject;
-	CGlowObject m_UseGlowObject;
+	////CGlowObject m_MouseOverGlowObject;
+	//CGlowObject m_HighLightGlowObject;
+	//CGlowObject m_UseGlowObject;
 
 	bool m_bControllerMode;
 };

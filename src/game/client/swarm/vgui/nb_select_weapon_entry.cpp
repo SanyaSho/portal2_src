@@ -9,6 +9,7 @@
 #include "nb_horiz_list.h"
 #include "vgui_bitmapbutton.h"
 #include "nb_select_weapon_panel.h"
+#include "asw_medal_store.h"
 
 #include "vgui_controls/Panel.h"
 
@@ -60,15 +61,26 @@ void CNB_Select_Weapon_Entry::PerformLayout()
 	{
 		SetSize( YRES( 60 ), YRES( 113 ) );
 		m_pWeaponImage->SetSize( YRES( 50 ), YRES( 50 ) );
-		m_pLockedImage->SetBounds( YRES( -14 ), YRES( 37 ), YRES( 100 ), YRES( 50 ) );
-		m_pLockedBG->SetBounds( YRES( 9 ), YRES( 37 ), YRES( 100 ), YRES( 50 ) );
+
+		int x, y, w, t;
+		m_pWeaponImage->GetBounds( x, y, w, t );
+		m_pLockedImage->SetBounds( x, y, w, t );
+		m_pLockedBG->SetBounds( x, y, w, t );
+		//m_pLockedImage->SetBounds( YRES( -14 ), YRES( 37 ), YRES( 100 ), YRES( 50 ) );
+		//m_pLockedBG->SetBounds( YRES( 9 ), YRES( 37 ), YRES( 100 ), YRES( 50 ) );
+		m_pNewLabel->SetBounds( YRES( 0 ), YRES( 85 ), YRES( 50 ), YRES( 11 ) );
 	}
 	else
 	{
 		SetSize( YRES( 118 ), YRES( 113 ) );
 		m_pWeaponImage->SetSize( YRES( 100 ), YRES( 50 ) );
-		m_pLockedImage->SetBounds( YRES( 9 ), YRES( 37 ), YRES( 100 ), YRES( 50 ) );
-		m_pLockedBG->SetBounds( YRES( 9 ), YRES( 37 ), YRES( 100 ), YRES( 50 ) );
+		int x, y, w, t;
+		m_pWeaponImage->GetBounds( x, y, w, t );
+		m_pLockedImage->SetBounds( x, y, w, t );
+		m_pLockedBG->SetBounds( x, y, w, t );
+		//m_pLockedImage->SetBounds( YRES( 9 ), YRES( 37 ), YRES( 100 ), YRES( 50 ) );
+		//m_pLockedBG->SetBounds( YRES( 9 ), YRES( 37 ), YRES( 100 ), YRES( 50 ) );
+		m_pNewLabel->SetBounds( YRES( 0 ), YRES( 85 ), YRES( 100 ), YRES( 11 ) );
 	}
 }
 
@@ -102,10 +114,21 @@ void CNB_Select_Weapon_Entry::OnThink()
 	{
 		m_pLockedImage->SetVisible( true );
 		m_pLockedBG->SetVisible( true );
+
+		if ( m_nInventorySlot == ASW_INVENTORY_SLOT_EXTRA )
+		{
+			m_pLockedImage->SetImage( "swarm/EquipIcons/Locked" );
+		}
+		else
+		{
+			m_pLockedImage->SetImage( "swarm/EquipIcons/LockedWide" );
+		}
 	}
 
-	// TODO:
-	m_pNewLabel->SetVisible( false );
+	if ( GetMedalStore() )
+	{
+		m_pNewLabel->SetVisible( GetMedalStore()->IsWeaponNew( m_nInventorySlot == ASW_INVENTORY_SLOT_EXTRA, m_nEquipIndex ) );
+	}
 
 	m_bCanEquip = true;
 	if ( pWeaponInfo->m_bTech )
@@ -175,10 +198,13 @@ void CNB_Select_Weapon_Entry::OnThink()
 	lightblue.a = 255;
 
 	color32 disabled;
-	disabled.r = 66;
-	disabled.g = 142;
-	disabled.b = 192;
-	disabled.a = 128;
+// 	disabled.r = 66;
+// 	disabled.g = 142;
+// 	disabled.b = 192;
+	disabled.r = 0;
+	disabled.g = 0;
+	disabled.b = 0;
+	disabled.a = 255;
 		
 	if ( !m_bCanEquip )
 	{
@@ -191,12 +217,17 @@ void CNB_Select_Weapon_Entry::OnThink()
 
 	char buffer[ 256 ];
 	Q_snprintf( buffer, sizeof( buffer ), "vgui/%s", pWeaponInfo->szEquipIcon );
-	if ( Q_strcmp( buffer, m_szLastImage ) )
+	if ( Q_strcmp( buffer, m_szLastImage ) ||
+		!m_pWeaponImage->IsImageLoaded( CBitmapButton::BUTTON_PRESSED ) ||
+		!m_pWeaponImage->IsImageLoaded( CBitmapButton::BUTTON_ENABLED_MOUSE_OVER ) ||
+		!m_pWeaponImage->IsImageLoaded( CBitmapButton::BUTTON_ENABLED ) ||
+		!m_pWeaponImage->IsImageLoaded( CBitmapButton::BUTTON_DISABLED )
+		)
 	{
 		Q_snprintf( m_szLastImage, sizeof( m_szLastImage ), "%s", buffer );
 
 		m_pWeaponImage->SetImage( CBitmapButton::BUTTON_PRESSED, buffer, white );
-		m_pWeaponImage->SetImage( CBitmapButton::BUTTON_ENABLED_MOUSE_OVER, buffer, white );
+		m_pWeaponImage->SetImage( CBitmapButton::BUTTON_ENABLED_MOUSE_OVER, buffer, ( bUnlocked ? white : disabled ) );
 		m_pWeaponImage->SetImage( CBitmapButton::BUTTON_ENABLED, buffer, lightblue );
 		m_pWeaponImage->SetImage( CBitmapButton::BUTTON_DISABLED, buffer, disabled );
 	}

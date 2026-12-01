@@ -64,6 +64,10 @@ public:
 	
 	virtual bool IsHeavyDamage( const CTakeDamageInfo &info );
 
+	bool CanFireMortar( const Vector &vecSrc, const Vector &vecDest, bool bDrawArc );
+	int FindMortarNode( const Vector &vThreatPos, float flMinThreatDist, float flMaxThreatDist, float flBlockTime );
+	Vector GetMortarFireSource( const Vector *vecStandingPos );
+
 	float m_fLastFireTime;
 	float m_fLastTouchHurtTime;
 	float m_fGibTime;
@@ -79,12 +83,14 @@ private:
 enum
 {
 	SCHED_ASW_MORTARBUG_SPIT = LAST_ASW_ALIEN_SHARED_SCHEDULE,	
+	SCHED_ESTABLISH_LINE_OF_MORTAR_FIRE,
 	LAST_ASW_MORTARBUG_SHARED_SCHEDULE,
 };
 
 enum
 {
 	TASK_MORTARBUG_SPIT = LAST_ASW_ALIEN_SHARED_TASK,
+	TASK_GET_PATH_TO_MORTAR_ENEMY,
 	LAST_ASW_MORTARBUG_SHARED_TASK,
 };
 

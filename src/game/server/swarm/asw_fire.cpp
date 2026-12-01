@@ -27,6 +27,7 @@
 #include "asw_generic_emitter_entity.h"
 #include "asw_dynamic_light.h"
 #include "asw_flamer_projectile.h"
+#include "asw_gamerules.h"
 #include "iasw_spawnable_npc.h"
 #include "asw_shareddefs.h"
 #include "soundenvelope.h"
@@ -273,7 +274,7 @@ bool FireSystem_CanAddFire( Vector *position, float separationRadius, fireType_e
 // Input  : &position - position to start the fire at
 //			flags - any special modifiers
 //-----------------------------------------------------------------------------
-bool FireSystem_StartFire( const Vector &position, float fireHeight, float attack, float fuel, int flags, CBaseEntity *owner, fireType_e type, float flRotation )
+bool FireSystem_StartFire( const Vector &position, float fireHeight, float attack, float fuel, int flags, CBaseEntity *owner, fireType_e type, float flRotation, CBaseEntity *pCreatorWeapon )
 {
 	VPROF_FIRE( "FireSystem_StartFire1" );
 
@@ -306,6 +307,7 @@ bool FireSystem_StartFire( const Vector &position, float fireHeight, float attac
 	fire->Init( testPos, fireHeight, attack, fuel, flags, type );
 	fire->Start();
 	fire->SetOwner( owner );
+	fire->m_hCreatorWeapon = pCreatorWeapon;
 
 	return true;
 }
@@ -554,7 +556,7 @@ CFire::CFire( void )
 	m_flHeatLevel = 0;
 
 	m_LoopSoundName = MAKE_STRING( "d1_town.LargeFireLoop" );
-	m_StartSoundName = MAKE_STRING( "ASW_Flare.OldFlare" );
+	m_StartSoundName = MAKE_STRING( "ASW_Flare.IgniteFlare" );
 
 	// Must be in the constructor!
 	AddEFlags( EFL_USE_PARTITION_WHEN_NOT_SOLID );
@@ -711,7 +713,7 @@ void CFire::StartFire( void )
 	}
 	else
 	{
-		UTIL_TraceLine( GetAbsOrigin(), GetAbsOrigin() - Vector( 0, 0, 1024 ), MASK_FIRE_SOLID, this, COLLISION_GROUP_NONE, &tr );
+		UTIL_TraceLine( GetAbsOrigin(), GetAbsOrigin() + Vector( 0.0f, 0.0f, -1024.0f ), MASK_SOLID, this, COLLISION_GROUP_NONE, &tr );
 		vFirePos = tr.endpos;
 	}
 
@@ -1227,10 +1229,14 @@ void CFire::Update( float simTime )
 					// don't hurt things like this if we're a mine fire - they have to be ignited by the touch function below so we can collect igniting stats
 					if ( m_nFireType != FIRE_WALL_MINE )
 					{
-						pOther->TakeDamage( CTakeDamageInfo( m_hOwner.Get() ? m_hOwner.Get() : this, this, outputDamage, damageFlags ) );
+						CTakeDamageInfo info( m_hOwner.Get() ? m_hOwner.Get() : this, this, outputDamage, damageFlags );
+						info.SetWeapon( m_hCreatorWeapon );
+						pOther->TakeDamage( info );
 					}
 #else
-					pOther->TakeDamage( CTakeDamageInfo( this, this, outputDamage, damageFlags ) );
+					CTakeDamageInfo info( this, this, outputDamage, damageFlags );
+					info.SetWeapon( m_hCreatorWeapon );
+					pOther->TakeDamage( info );
 #endif
 				}
 			}
@@ -1767,7 +1773,7 @@ void CFire::ASWFireTouch( CBaseEntity *pOther )
 		if (m_flFuel > 0 || (m_spawnflags & SF_FIRE_INFINITE))
 		{
 			CBaseAnimating *pAnim = dynamic_cast<CBaseAnimating*>(pOther);
-			if (!pAnim || pAnim->IsOnFire())	// already on fire
+			if ( !pAnim || ( m_nFireType != FIRE_WALL_MINE && pAnim->IsOnFire() ) )	// already on fire
 			{
 				//Msg("but it's already on fire\n");
 				return;
@@ -1777,7 +1783,7 @@ void CFire::ASWFireTouch( CBaseEntity *pOther )
 			if ( pMarine )
 			{
 				// Burn for 1/3rd the time decided by difficulty
-				pMarine->ASW_Ignite( 0.3f, 0, m_hOwner.Get() ? m_hOwner.Get() : this );
+				pMarine->ASW_Ignite( ( m_nFireType == FIRE_WALL_MINE ) ? 0.5f : 1.0f, 0, m_hOwner.Get() ? m_hOwner.Get() : this, m_hCreatorWeapon );
 				//Msg("OUCH OUCH BURNING MARINE\n");
 			}
 
@@ -1791,13 +1797,27 @@ void CFire::ASWFireTouch( CBaseEntity *pOther )
 					//Msg("  our owner is null\n");				
 				if ( pSpawnable->GetNPC() && !pSpawnable->GetNPC()->IsOnFire() && m_nFireType == FIRE_WALL_MINE )
 				{
-					pMarine = dynamic_cast< CASW_Marine* >( m_hOwner.Get() );
-					if ( pMarine && pMarine->GetMarineResource() )
+					CASW_Marine *pFireStarterMarine = dynamic_cast< CASW_Marine* >( m_hOwner.Get() );
+					if ( pFireStarterMarine && pFireStarterMarine->GetMarineResource() )
 					{
-						pMarine->GetMarineResource()->m_iMineKills++;
+						pFireStarterMarine->GetMarineResource()->m_iMineKills++;
 					}
 				}
-				pSpawnable->ASW_Ignite( 30.0f, 0, m_hOwner.Get() ? m_hOwner.Get() : this );
+				pSpawnable->ASW_Ignite( 10.0f, 0, m_hOwner.Get() ? m_hOwner.Get() : this, m_hCreatorWeapon );
+
+				if ( m_nFireType == FIRE_WALL_MINE && pSpawnable->GetNPC() )
+				{
+					int damageFlags = (m_nFireType == FIRE_NATURAL || m_nFireType == FIRE_WALL_MINE) ? DMG_BURN : DMG_PLASMA;
+					float flDamage = 7.0f;
+					if ( ASWGameRules() )
+					{
+						ASWGameRules()->ModifyAlienHealthBySkillLevel( flDamage );
+					}
+
+					CTakeDamageInfo info( m_hOwner.Get() ? m_hOwner.Get() : this, this, flDamage, damageFlags );
+					info.SetWeapon( m_hCreatorWeapon );
+					pSpawnable->GetNPC()->TakeDamage( info );
+				}
 			}
 
 			CASW_Extinguisher_Projectile *pExt = dynamic_cast< CASW_Extinguisher_Projectile* >(pOther);

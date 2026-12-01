@@ -26,7 +26,7 @@ public:
 	virtual void PickupPowerup( CASW_Marine *pMarine );
 
 	virtual bool IsUsable(CBaseEntity *pUser) { return true; }
-	virtual void ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton );
+	virtual void ActivateUseIcon( CASW_Marine* pMarine, int nHoldType );
 	virtual void SetIsSpawnFlipping( float flMaxPickupDelay );
 
 	virtual const char* GetPowerupModelName( void ) { return "models/swarm/Ammo/ammorailgun.mdl"; }
@@ -53,7 +53,7 @@ public:
 	DECLARE_NETWORKCLASS();
 
 #ifndef CLIENT_DLL
-	virtual void ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton );
+	virtual void ActivateUseIcon( CASW_Marine* pMarine, int nHoldType );
 #endif
 
 	virtual bool AllowedToPickup(CASW_Marine *pMarine);

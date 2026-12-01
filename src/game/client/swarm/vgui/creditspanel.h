@@ -14,8 +14,7 @@ namespace vgui
 	class ImagePanel;
 };
 
-#define ASW_NUM_CREDITS_LINES 27
-#define ASW_MESSAGE_INTERVAL 1.6f
+#define ASW_MESSAGE_INTERVAL 0.8f
 #define ASW_LABEL_POOL_SIZE 16
 
 // shows the ASI logo and scrolls ASI credits up the screen
@@ -24,6 +23,7 @@ class CreditsPanel : public vgui::Panel
 	DECLARE_CLASS_SIMPLE( CreditsPanel, vgui::Panel );
 public:
 	CreditsPanel(vgui::Panel *parent, const char *name);
+	virtual ~CreditsPanel();
 	
 	virtual void OnThink();
 	virtual void PerformLayout();
@@ -33,9 +33,12 @@ public:
 	vgui::ImagePanel* m_pLogo;
 	CUtlVector<vgui::Label*> m_Scrolling;
 	CUtlVector<vgui::Label*> m_FadingOut;
+	KeyValues *pCreditsText;
+	KeyValues *pCurrentCredit;
 	float m_fNextMessage;
 	int m_iCurMessage;
 	vgui::HFont m_Font;
+	bool m_bShowCreditsLogo;
 };
 
 #endif // _INCLUDED_MEDAL_PANEL_H

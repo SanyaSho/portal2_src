@@ -6,6 +6,7 @@
 #include "c_asw_player.h"
 #include "asw_input.h"
 #include "props_shared.h"
+#include "c_asw_alien.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -15,9 +16,10 @@ BEGIN_DATADESC( C_ASW_ClientRagdoll )
 	DEFINE_FIELD( m_iSourceEntityIndex, FIELD_INTEGER ),
 END_DATADESC()
 
-ConVar asw_drone_ridiculous( "asw_drone_ridiculous", "0", FCVAR_NONE, "(testing) If true, hurl drone ragdolls at camera in a ridiculous fashion." );
+ConVar asw_drone_ridiculous( "asw_drone_ridiculous", "0", FCVAR_CHEAT, "If true, hurl drone ragdolls at camera in a ridiculous fashion." );
 ConVar asw_drone_gib_velocity( "asw_drone_gib_velocity", "1.75", FCVAR_CHEAT, "Drone gibs will inherit the velocity of the parent ragdoll scaled by this" );
 extern ConVar asw_breakable_aliens;
+extern ConVar asw_alien_debug_death_style;
 
 C_ASW_ClientRagdoll::C_ASW_ClientRagdoll( bool bRestoring ) : BaseClass( bRestoring )
 {
@@ -116,22 +118,54 @@ void ASWHurlRagdollAtCamera( C_ASW_ClientRagdoll * RESTRICT pEntity )
 	return ASWHurlRagdollAtCamera( pEntity, vCamPos, vCamAngles );
 }
 
+
+void ASWMeleeThrowRagdoll( C_ASW_ClientRagdoll * RESTRICT pEntity )
+{
+	Assert( pEntity );
+	pEntity->SetAbsVelocity( Vector(0,0,0) );
+
+	Vector vecThrowDir = pEntity->GetDeathForce();
+	vecThrowDir.z = 0;
+	vecThrowDir.NormalizeInPlace();
+
+	Vector vApex = pEntity->GetAbsOrigin() + vecThrowDir * 170.0f + Vector( 0, 0, 50 );
+
+	Vector vel = ComputeParabolicTrajectoryToApex( pEntity->GetAbsOrigin(), vApex, cl_ragdoll_gravity.GetFloat() );
+	if ( !vel.IsValid() )
+		return;
+
+	IPhysicsObject *ppPhysObjs[ VPHYSICS_MAX_OBJECT_LIST_COUNT ];
+	int nNumPhysObjs = pEntity->VPhysicsGetObjectList( ppPhysObjs, VPHYSICS_MAX_OBJECT_LIST_COUNT );
+	if ( nNumPhysObjs > 0 )
+	{
+		{
+			AngularImpulse spin = RandomAngularImpulse(-720, 720);
+			ppPhysObjs[ 0 ]->SetVelocity( &vel, &spin );
+		}
+
+		for ( int i = 1; i < nNumPhysObjs; i++ )
+		{
+			ppPhysObjs[ i ]->SetVelocity( &vel, NULL );
+		}
+	}
+}
+
 void C_ASW_ClientRagdoll::BreakRagdoll()
 {
 
 	IPhysicsObject *pPhysics = VPhysicsGetObject();
 
 	Vector	velocity;
-	velocity = m_vecForce / 150.0f;
+	velocity = m_vecForce / 140.0f;
 	if ( velocity == vec3_origin )
 		velocity = Vector( RandomFloat( 1, 15 ), RandomFloat( 1, 15 ), 75.0f );
-	velocity.z *= 1.25;
-	velocity.z += 175.0;
+	velocity.z += 100.0;
 	AngularImpulse	angVelocity = RandomAngularImpulse( -500.0f, 500.0f );
 	breakablepropparams_t params( GetAbsOrigin(), GetAbsAngles(), velocity, angVelocity );
-	params.impactEnergyScale = 1.0f;
-	params.defBurstScale = 100.0f;
+	params.impactEnergyScale = 1.25f;
+	params.defBurstScale = 125.0f;
 	params.defCollisionGroup = COLLISION_GROUP_DEBRIS;
+	params.useThisRawVelocity = true;
 	PropBreakableCreateAll( GetModelIndex(), pPhysics, params, this, -1, true, true ); 
 
 	SUB_Remove(); // destroy ragdoll
@@ -140,6 +174,13 @@ void C_ASW_ClientRagdoll::BreakRagdoll()
 //ConVar test_hurl( "test_hurl", "0.25" );
 void C_ASW_ClientRagdoll::ClientThink( void )
 {
+	// if parent is going to delete us, make sure we do nothing else
+	if ( m_bReleaseRagdoll )
+	{
+		BaseClass::ClientThink();
+		return;
+	}
+
 	BaseClass::ClientThink();
 
 	// OLD STUFF
@@ -165,9 +206,17 @@ void C_ASW_ClientRagdoll::ClientThink( void )
 		ASWHurlRagdollAtCamera( this );
 		m_bHurled = true;
 	}
+	else if ( m_nDeathStyle == kDIE_MELEE_THROW && !m_bHurled && ( ( SpawnTime() + 0.05f ) < gpGlobals->curtime ) )
+	{
+		ASWMeleeThrowRagdoll( this );
+		m_bHurled = true;
+	}
 
 	if ( m_fASWGibTime > 0 && gpGlobals->curtime > m_fASWGibTime )
 	{
+		if ( asw_alien_debug_death_style.GetBool() )
+			Msg( "C_ASW_ClientRagdoll::ClientThink: m_nDeathStyle = %d\n",  m_nDeathStyle );
+
 		if ( m_nDeathStyle == kDIE_BREAKABLE && asw_breakable_aliens.GetBool() )
 		{
 			BreakRagdoll();

@@ -13,6 +13,10 @@
 #include "asw_gamerules.h"
 #include "asw_colonist.h"
 #include "soundenvelope.h"
+#include "asw_player.h"
+#include "asw_achievements.h"
+#include "asw_fx_shared.h"
+#include "asw_marine_resource.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -24,10 +28,12 @@ const int ASW_PARASITE_MAX_JUMP_DIST = 170;
 
 #define PARASITE_IGNORE_WORLD_COLLISION_TIME 0.5
 
-ConVar asw_parasite_defanged_damage( "asw_parasite_defanged_damage", "15.0", 0, "Damage per hit from defanged parasites");
-ConVar asw_parasite_speedboost( "asw_parasite_speedboost", "1.0",0 , "boost speed for the parasites" );
+ConVar asw_parasite_defanged_damage( "asw_parasite_defanged_damage", "15.0", FCVAR_CHEAT, "Damage per hit from defanged parasites");
+ConVar asw_parasite_speedboost( "asw_parasite_speedboost", "1.0", FCVAR_CHEAT, "boost speed for the parasites" );
 ConVar asw_infest_angle("asw_infest_angle", "0", 0, "Angle adjustment for parasite infestation attachment");
+ConVar asw_infest_pitch("asw_infest_pitch", "-45", 0, "Angle adjustment for parasite infestation attachment");
 ConVar asw_parasite_inside("asw_parasite_inside", "0", FCVAR_NONE, "If set, parasites will burrow into their victims rather than staying attached");
+extern ConVar asw_debug_alien_damage;
 extern ConVar sv_gravity;
 
 int ACT_ASW_EGG_IDLE;
@@ -54,6 +60,8 @@ LINK_ENTITY_TO_CLASS( asw_parasite_defanged, CASW_Parasite );
 
 IMPLEMENT_SERVERCLASS_ST( CASW_Parasite, DT_ASW_Parasite )
 	SendPropBool(SENDINFO(m_bStartIdleSound)),
+	SendPropBool(SENDINFO(m_bDoEggIdle)),
+	SendPropBool(SENDINFO(m_bInfesting)),
 END_SEND_TABLE()
 
 BEGIN_DATADESC( CASW_Parasite )
@@ -93,6 +101,8 @@ int AE_HEADCRAB_JUMPATTACK;
 
 void CASW_Parasite::Spawn( void )
 {	
+	SetHullType(HULL_TINY);
+
 	BaseClass::Spawn();
 
 	SetModel( SWARM_PARASITE_MODEL);
@@ -114,6 +124,7 @@ void CASW_Parasite::Spawn( void )
 
 	SetMoveType( MOVETYPE_STEP );
 	SetHullType(HULL_TINY);
+	SetCollisionGroup( ASW_COLLISION_GROUP_PARASITE );
 	SetViewOffset( Vector(6, 0, 11) ) ;		// Position of the eyes relative to NPC's origin.
 
 	m_NPCState	= NPC_STATE_NONE;
@@ -130,6 +141,19 @@ void CASW_Parasite::Event_Killed( const CTakeDamageInfo &info )
 		GetMother()->ChildAlienKilled(this);
 
 	BaseClass::Event_Killed( info );
+
+	if ( !m_bDefanged && !m_bDoEggIdle.Get() && ( info.GetDamageType() & DMG_CLUB ) && info.GetAttacker() && info.GetAttacker()->Classify() == CLASS_ASW_MARINE )
+	{
+		CASW_Marine *pMarine = static_cast<CASW_Marine*>( info.GetAttacker() );
+		if ( pMarine && pMarine->IsInhabited() && pMarine->GetCommander() )
+		{
+			//pMarine->GetCommander()->AwardAchievement( ACHIEVEMENT_ASW_MELEE_PARASITE );
+			if ( pMarine->GetMarineResource() )
+			{
+				pMarine->GetMarineResource()->m_bMeleeParasiteKill = true;
+			}
+		}
+	}
 }
 
 CASW_Parasite::~CASW_Parasite()
@@ -149,8 +173,8 @@ void CASW_Parasite::Precache( void )
 	PrecacheScriptSound("ASW_Parasite.Death");
 	PrecacheScriptSound("ASW_Parasite.Attack");
 	PrecacheScriptSound("ASW_Parasite.Idle");
-	PrecacheScriptSound("ASW_Parasite_Defanged.Death");
-	PrecacheScriptSound("ASW_Parasite_Defanged.Attack");
+	PrecacheScriptSound("ASW_Parasite.Pain");
+	PrecacheScriptSound("ASW_Parasite.Attack");
 
 	BaseClass::Precache();
 }
@@ -214,11 +238,16 @@ void CASW_Parasite::PainSound( const CTakeDamageInfo &info )
 	if (gpGlobals->curtime > m_fNextPainSound)
 	{
 		if (m_bDefanged)
-			EmitSound("ASW_Parasite_Defanged.Death");
+			EmitSound("ASW_Parasite.Pain");
 		else
-			EmitSound("ASW_Parasite.Death");
+			EmitSound("ASW_Parasite.Pain");
 		m_fNextPainSound = gpGlobals->curtime + 0.5f;
 	}
+}
+
+void CASW_Parasite::DeathSound( const CTakeDamageInfo &info )
+{
+	EmitSound( "ASW_Parasite.Death" );
 }
 
 void CASW_Parasite::AttackSound()
@@ -228,7 +257,7 @@ void CASW_Parasite::AttackSound()
 		// since we have a lot of these, force a delay between playing sounds
 		if (gpGlobals->curtime > s_fLastHarvesiteAttackSound + ASW_HARVESITE_ATTACK_SOUND_INTERVAL)
 		{
-			EmitSound("ASW_Parasite_Defanged.Attack");
+			EmitSound("ASW_Parasite.Attack");
 			s_fLastHarvesiteAttackSound = gpGlobals->curtime;
 		}
 	}
@@ -366,9 +395,9 @@ void CASW_Parasite::HandleAnimEvent( animevent_t *pEvent )
 		// spurt some blood from our front claws
 		Vector vecBloodPos;
 		if( GetAttachment( "leftclaw", vecBloodPos ) )
-			SpawnBlood( vecBloodPos, Vector(0,0,1), BLOOD_COLOR_RED, 30 );
+			UTIL_ASW_BloodDrips( vecBloodPos, Vector(1,0,0), BLOOD_COLOR_RED, 1 );
 		if( GetAttachment( "rightclaw", vecBloodPos ) )
-			SpawnBlood( vecBloodPos, Vector(0,0,1), BLOOD_COLOR_RED, 30 );
+			UTIL_ASW_BloodDrips( vecBloodPos, Vector(1,0,0), BLOOD_COLOR_RED, 1 );
 		return;
 	}
 	else if ( nEvent == AE_PARASITE_INFEST)
@@ -588,17 +617,79 @@ void CASW_Parasite::LeapThink( void )
 	SetNextThink( gpGlobals->curtime );
 }
 
-void CASW_Parasite::NormalTouch(CBaseEntity* pOther)
+static const char *s_pStartInfestContext = "StartInfestContext";
+
+void CASW_Parasite::NormalTouch( CBaseEntity* pOther )
+{
+	if ( !m_bDefanged && !m_hPrepareToInfest.Get() && pOther && ( pOther->Classify() == CLASS_ASW_COLONIST || pOther->Classify() == CLASS_ASW_MARINE ) )
+	{
+		SetCollisionGroup( ASW_COLLISION_GROUP_BUZZER );		// stop collisions with the marine/colonist
+
+		if ( !CheckInfestTarget( pOther ) )
+		{
+			// Hop away in a random direction!
+			JumpAttack( true );
+			return;
+		}
+		// infest after a delay equal to the default interpolation time for aliens.  This stops the parasite teleporting to its target immediately.
+		m_hPrepareToInfest = pOther;
+		SetContextThink( &CASW_Parasite::StartInfestation, gpGlobals->curtime + 0.2f, s_pStartInfestContext );
+	}
+}
+
+bool CASW_Parasite::CheckInfestTarget( CBaseEntity *pOther )
 {
 	CASW_Marine* pMarine = CASW_Marine::AsMarine( pOther );
-	if (pMarine)
+	if ( pOther )
 	{
-		InfestMarine(pMarine);
+		// if marine has electrified armour on, that protects him from infestation
+		if ( pMarine->IsElectrifiedArmorActive() )
+		{
+			CTakeDamageInfo info( NULL, NULL, Vector(0,0,0), GetAbsOrigin(), GetHealth() * 2, DMG_SHOCK );
+			TakeDamage(info);
+			return false;
+		}
+
+		if ( pMarine->m_takedamage == DAMAGE_NO )
+		{
+			// We're in the death cam... no fair infesting there
+			return false;
+		}
+
+		if ( IsOnFire() )
+		{
+			// don't actually infest if we're on fire, since we'll die very shortly
+			return false;
+		}
+
+		if ( pMarine->m_iJumpJetting.Get() != 0 )
+		{
+			// marine is in the middle of a jump jet or blink, don't infest him
+			return false;
+		}
+		return true;
 	}
-	CASW_Colonist *pColonist = dynamic_cast<CASW_Colonist*>(pOther);
-	if (pColonist)
+	else if ( pOther->Classify() == CLASS_ASW_COLONIST )
 	{
-		InfestColonist(pColonist);
+		return !IsOnFire();
+	}
+	return false;
+}
+
+void CASW_Parasite::StartInfestation()
+{
+	CASW_Marine* pMarine = CASW_Marine::AsMarine( m_hPrepareToInfest.Get() );
+	if ( pMarine )
+	{
+		InfestMarine( pMarine );
+	}
+	else
+	{
+		CASW_Colonist *pColonist = dynamic_cast<CASW_Colonist*>( m_hPrepareToInfest.Get() );
+		if ( pColonist )
+		{
+			InfestColonist( pColonist );
+		}
 	}
 }
 
@@ -614,7 +705,7 @@ void CASW_Parasite::InfestThink( void )
 	DispatchAnimEvents( this );
 
 	CASW_Marine *pMarine = dynamic_cast<CASW_Marine*>(GetParent());
-	if ( !pMarine || !pMarine->IsInfested() )
+	if ( !pMarine || !pMarine->IsInfested() || pMarine->IsEffectActive( EF_NODRAW ) )
 	{
 		FinishedInfesting();
 	}
@@ -622,26 +713,15 @@ void CASW_Parasite::InfestThink( void )
 
 void CASW_Parasite::InfestMarine(CASW_Marine* pMarine)
 {
-	if (m_bDefanged || !pMarine)	// no infesting if we've been defanged
+	if ( !pMarine )	
 		return;
 
-	// if marine has electrified armour on, that protects him from infestation
-	if ( pMarine->IsElectrifiedArmorActive() )
-	{
-		CTakeDamageInfo info(NULL, NULL, Vector(0,0,0), GetAbsOrigin(), GetHealth() * 2,
-			DMG_SHOCK);
-		TakeDamage(info);
-		return;
-	}
-
-	if (!IsOnFire())	// don't actually infest if we're on fire, since we'll die very shortly
-		pMarine->BecomeInfested(this);
+	pMarine->BecomeInfested(this);
 
 	// attach
 	int attachment = pMarine->LookupAttachment( "chest" );
 	if ( attachment )
 	{
-		//SetAbsAngles( GetOwnerEntity()->GetAbsAngles() );
 		SetSolid( SOLID_NONE );
 		SetMoveType( MOVETYPE_NONE );
 		QAngle current(0,0,0);
@@ -651,13 +731,25 @@ void CASW_Parasite::InfestMarine(CASW_Marine* pMarine)
 		angle -= pMarine->GetAbsAngles()[YAW];	// get the diff between our angle from the marine and the marine's facing;
 		
 		current = GetAbsAngles();
+
+		Vector vAttachmentPos;
+		pMarine->GetAttachment( attachment, vAttachmentPos );
+
+		// Make sure it's near the chest attachement before parenting
+		Teleport( &vAttachmentPos, &vec3_angle, &vec3_origin, false );
 		
 		SetParent( pMarine, attachment );
-				Vector vecPosition;
-		float fRaise = random->RandomFloat(0,20);
-		
-		SetLocalOrigin( Vector( -fRaise * 0.2f, 0, fRaise ) );
-		SetLocalAngles( QAngle( 0, angle + asw_infest_angle.GetFloat(), 0 ) );
+
+		float flRaise = RandomFloat( 15.0f, 18.0f );
+		float flForward = RandomFloat( -3.0f, 0.0f );
+		float flSide = RandomFloat( 1.75f, 3.0f ) * ( RandomInt( 0, 1 ) == 0 ? 1.0f : -1.0f );
+
+		if ( asw_debug_alien_damage.GetBool() )
+		{
+			Msg( "INFEST: flRaise = %f flForward = %f flSide = %f yaw = %f\n", flRaise, flForward, flSide, angle + asw_infest_angle.GetFloat() );
+		}
+		SetLocalOrigin( Vector( flForward, flSide, flRaise ) );
+		SetLocalAngles( QAngle( asw_infest_pitch.GetFloat(), angle + asw_infest_angle.GetFloat(), 0 ) );
 		// play our infesting anim
 		if ( asw_parasite_inside.GetBool() )
 		{
@@ -672,6 +764,7 @@ void CASW_Parasite::InfestMarine(CASW_Marine* pMarine)
 			}
 		}
 		
+		AddFlag( FL_NOTARGET );
 		SetThink( &CASW_Parasite::InfestThink );
 		SetTouch( NULL );
 		m_bInfesting = true;		
@@ -725,6 +818,7 @@ void CASW_Parasite::InfestColonist(CASW_Colonist* pColonist)
 			}
 		}
 		// don't do anymore thinking - need to think still to animate?
+		AddFlag( FL_NOTARGET );
 		SetThink( &CASW_Parasite::InfestThink );
 		SetTouch( NULL );
 		m_bInfesting = true;		
@@ -785,10 +879,13 @@ void CASW_Parasite::LeapTouch( CBaseEntity *pOther )
 			{
 				BiteSound();
 				TouchDamage( pOther );
+				//ClearSchedule( "About to gib self" );
 				// gib us
 				CTakeDamageInfo info(NULL, NULL, Vector(0,0,0), GetAbsOrigin(), GetHealth() * 2,
 						DMG_ACID);
 				TakeDamage(info);
+				SetSchedule( SCHED_DIE );
+				return;
 			}
 			else
 			{
@@ -832,17 +929,10 @@ void CASW_Parasite::LeapTouch( CBaseEntity *pOther )
 	SetTouch( &CASW_Parasite::NormalTouch );
 	SetThink ( &CASW_Parasite::CallNPCThink );
 
+	SetCollisionGroup( ASW_COLLISION_GROUP_PARASITE );
+
 	// if we hit a marine, infest him and go away
-	CASW_Marine* pMarine = CASW_Marine::AsMarine( pOther );
-	if (pMarine)
-	{
-		InfestMarine(pMarine);		
-	}
-	CASW_Colonist* pColonist = dynamic_cast<CASW_Colonist*>(pOther);
-	if (pColonist)
-	{
-		InfestColonist(pColonist);		
-	}
+	NormalTouch( pOther );
 }
 
 int CASW_Parasite::CalcDamageInfo( CTakeDamageInfo *pInfo )
@@ -866,6 +956,7 @@ void CASW_Parasite::TouchDamage( CBaseEntity *pOther )
 	EmitSound("ASWFire.AcidBurn");
 	CEffectData	data;			
 	data.m_vOrigin = GetAbsOrigin();
+	data.m_nOtherEntIndex = pOther->entindex();
 	DispatchEffect( "ASWAcidBurn", data );
 }
 
@@ -895,7 +986,7 @@ void CASW_Parasite::StartTask(const Task_t *pTask)
 		/*
 		case TASK_STOP_MOVING:
 		{
-			if (bDoEggIdle)
+			if (m_bDoEggIdle)
 			{
 				SetIdealActivity( (Activity) ACT_ASW_EGG_IDLE );
 				TaskComplete();
@@ -930,7 +1021,7 @@ void CASW_Parasite::StartTask(const Task_t *pTask)
 				else
 				{
 					GetNavigator()->ClearGoal();
-					if (bDoEggIdle)
+					if (m_bDoEggIdle)
 						SetIdealActivity( (Activity) ACT_ASW_EGG_IDLE );
 					else
 						SetIdealActivity( GetStoppedActivity() );
@@ -998,6 +1089,7 @@ void CASW_Parasite::UpdatePlaybackRate()
 	float boost = asw_parasite_speedboost.GetFloat();
 	switch (ASWGameRules()->GetSkillLevel())
 	{
+		case 5: boost *= asw_alien_speed_scale_insane.GetFloat(); break;
 		case 4: boost *= asw_alien_speed_scale_insane.GetFloat(); break;
 		case 3: boost *= asw_alien_speed_scale_hard.GetFloat(); break;
 		case 2: boost *= asw_alien_speed_scale_normal.GetFloat(); break;
@@ -1049,6 +1141,7 @@ void CASW_Parasite::DoJumpFromEgg()
 	SetParent( NULL );
 	RemoveFlag( FL_FLY );
 	AddEffects( EF_NOINTERP );
+	m_bDoEggIdle = false;
 
 	GetMotor()->SetIdealYaw( GetAbsAngles().y );
 
@@ -1063,14 +1156,14 @@ void CASW_Parasite::IdleInEgg(bool b)
 		SetIdealActivity((Activity) ACT_ASW_EGG_IDLE);
 		SetContextThink( &CASW_Parasite::RunAnimation, gpGlobals->curtime + 0.1f, s_pParasiteAnimThink );
 	}
-	bDoEggIdle = b;
+	m_bDoEggIdle = b;
 }
 
 Activity CASW_Parasite::TranslateActivity( Activity baseAct, Activity *pIdealWeaponActivity )
 {
 	Activity translated = BaseClass::TranslateActivity(baseAct, pIdealWeaponActivity);
 /*
-	if (translated == ACT_IDLE && bDoEggIdle)
+	if (translated == ACT_IDLE && m_bDoEggIdle)
 	{
 		Msg("Translated idle to egg idle\n");
 		return (Activity) ACT_ASW_EGG_IDLE;
@@ -1114,7 +1207,7 @@ int CASW_Parasite::OnTakeDamage_Alive( const CTakeDamageInfo &info )
 
 void CASW_Parasite::UpdateSleepState(bool bInPVS)
 {
-	if (bDoEggIdle)
+	if (m_bDoEggIdle)
 	{
 		int iEggIdle = LookupSequence("Egg_Idle");
 		if (GetSequence() != iEggIdle)
@@ -1160,6 +1253,12 @@ void CASW_Parasite::NPCThink()
 				DMG_ACID);
 		TakeDamage(info);
 	}
+}
+
+// can't be seen by AI marines when infesting someone
+bool CASW_Parasite::CanBeSeenBy( CAI_BaseNPC *pNPC )
+{
+	return !m_bInfesting;
 }
 
 AI_BEGIN_CUSTOM_NPC( asw_parasite, CASW_Parasite )

@@ -44,6 +44,7 @@ public:
 	virtual bool HasAmmo();
 	virtual bool ShouldMarineMoveSlow();
 	virtual void ItemPostFrame();
+	virtual bool ShouldShowLaserPointer() { return false; }
 
 	virtual const char* GetPickupClass() { return "asw_pickup_Chainsaw"; }
 
@@ -76,12 +77,11 @@ private:
 	float				m_flDmgTime;
 	float				m_flFireAnimTime;
 	bool				m_bPlayedIdleSound;
-	CHandle<CSprite>	m_hSprite;
 	CHandle<CBeam>		m_hBeam;
 	CHandle<CBeam>		m_hNoise;
 
 	void				StartChainsawSound(); 
-	void				StopChainsawSound();
+	void				StopChainsawSound( bool bForce = false );
 	void				AdjustChainsawPitch();
 	float				m_flLastHitTime;
 

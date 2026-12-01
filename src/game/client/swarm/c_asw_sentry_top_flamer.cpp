@@ -236,3 +236,10 @@ void C_ASW_Sentry_Top_Flamer::OnStopFiring()
 	if ( m_hPilotLight )
 		m_hPilotLight->SetControlPoint( 1, Vector( 1, 0, 0 ) );
 }
+
+void C_ASW_Sentry_Top_Flamer::UpdateOnRemove()
+{
+	OnStopFiring();
+
+	BaseClass::UpdateOnRemove();
+}

@@ -17,6 +17,7 @@ public:
 	virtual ~CASW_Objective_Kill_Goo();
 
 	virtual void GooKilled(CASW_Alien_Goo* pGoo);
+	virtual float GetObjectiveProgress();
 	 
 	CNetworkVar(int, m_iTargetKills);
 	CNetworkVar(int, m_iCurrentKills);

@@ -5,18 +5,23 @@
 #include "asw_marine_hint.h"
 #include "asw_weapon_healgrenade_shared.h"
 #include "asw_shieldbug.h"
+#include "asw_boomer_blob.h"
+#include "ai_network.h"
+#include "triggers.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
 ConVar asw_marine_ai_followspot( "asw_marine_ai_followspot", "0", FCVAR_CHEAT );
 ConVar asw_follow_hint_max_range( "asw_follow_hint_max_range", "300", FCVAR_CHEAT );
+ConVar asw_follow_hint_max_z_dist( "asw_follow_hint_max_z_dist", "120", FCVAR_CHEAT );
 ConVar asw_follow_use_hints( "asw_follow_use_hints", "2", FCVAR_CHEAT, "0 = follow formation, 1 = use hints when in combat, 2 = always use hints" );
 ConVar asw_follow_hint_debug( "asw_follow_hint_debug", "0", FCVAR_CHEAT );
 ConVar asw_follow_velocity_predict( "asw_follow_velocity_predict", "0.3", FCVAR_CHEAT, "Marines travelling in diamond follow formation will predict their leader's movement ahead by this many seconds" );
 ConVar asw_follow_threshold( "asw_follow_threshold", "40", FCVAR_CHEAT, "Marines in diamond formation will move after leader has moved this much" );
 ConVar asw_squad_debug( "asw_squad_debug", "1", FCVAR_CHEAT, "Draw debug overlays for squad movement" );
-extern ConVar asw_marine_ai_mode;
+
+#define OUT_OF_BOOMER_BOMB_RANGE FLT_MAX
 
 void CASW_SquadFormation::LevelInitPostEntity()
 {
@@ -115,9 +120,9 @@ const  float CASW_SquadFormation::s_MarineFollowDirection[MAX_SQUAD_SIZE]=
 // position offsets when standing around a heal beacon
 const  Vector CASW_SquadFormation::s_MarineBeaconOffset[MAX_SQUAD_SIZE]=
 {
-	Vector( 30, -70, 0 ),
-	Vector( -70, 0, 0 ),
-	Vector( 30, 70, 0 )
+	Vector( 30, -52, 0 ),
+	Vector( -52, 0, 0 ),
+	Vector( 30, 52, 0 )
 };
 
 const  float CASW_SquadFormation::s_MarineBeaconDirection[MAX_SQUAD_SIZE]=
@@ -132,6 +137,15 @@ float CASW_SquadFormation::GetYaw( unsigned slotnum )
 	if ( m_bStandingInBeacon[slotnum] )
 	{
 		return s_MarineBeaconDirection[slotnum];
+	}
+	else if ( m_bFleeingBoomerBombs[ slotnum ] )
+	{
+		CASW_Marine *pMarine = Squaddie( slotnum );
+		if ( pMarine )
+		{
+			return pMarine->ASWEyeAngles()[ YAW ];
+		}
+		return 0.0f;
 	}
 	else if ( m_bLevelHasFollowHints && asw_follow_use_hints.GetBool() && Leader() && ( Leader()->IsInCombat() || asw_follow_use_hints.GetInt() == 2 ) )
 	{
@@ -156,12 +170,14 @@ float CASW_SquadFormation::GetYaw( unsigned slotnum )
 #endif
 		else
 		{
-			CASW_Marine *pMarine = Squaddie( slotnum );
-			if ( pMarine )
-			{
-				return pMarine->ASWEyeAngles()[ YAW ];
-			}
-			return 0.0f;
+			return anglemod( m_flCurrentForwardAbsoluteEulerYaw + s_MarineFollowDirection[ slotnum ] );
+
+// 			CASW_Marine *pMarine = Squaddie( slotnum );
+// 			if ( pMarine )
+// 			{
+// 				return pMarine->ASWEyeAngles()[ YAW ];
+// 			}
+// 			return 0.0f;
 		}
 	}
 	// face our formation direction
@@ -175,7 +191,7 @@ void CASW_SquadFormation::RecomputeFollowerOrder(  const Vector &vProjectedLeade
 {
 	VPROF("CASW_Marine::RecomputeFollowerOrder");
 
-#pragma message("TODO: this algorithm should be SIMD optimized.")
+//#pragma message("TODO: this algorithm should be SIMD optimized.")
 	// all the possible orderings of three followers ( 3! == 6 )
 	const static uint8 sFollowerOrderings[6][MAX_SQUAD_SIZE] =
 	{
@@ -324,6 +340,31 @@ Vector CASW_SquadFormation::GetLdrAnglMatrix( const Vector &origin, const QAngle
 	return vecLeaderAim;
 }
 
+// returns OUT_OF_BOOMER_BOMB_RANGE if not within blast radius of any boomer bomb
+float GetClosestBoomerBlobDistSqr( const Vector &vecPosition )
+{
+	float flClosestBoomerBlobDistSqr = OUT_OF_BOOMER_BOMB_RANGE;
+
+	for( int iBoomerBlob = 0; iBoomerBlob < g_aExplosiveProjectiles.Count(); iBoomerBlob++ )
+	{
+ 		CBaseEntity *pExplosive = g_aExplosiveProjectiles[ iBoomerBlob ];
+		const float flExplosiveRadius = 240.0f;	// bad hardcoded to match boomer blob radius
+
+		float flDistSqr = pExplosive->GetAbsOrigin().DistToSqr( vecPosition );
+		if( flDistSqr < Square( flExplosiveRadius ) && flDistSqr < flClosestBoomerBlobDistSqr )
+		{
+			flClosestBoomerBlobDistSqr = flDistSqr;
+		}
+	}
+
+	return flClosestBoomerBlobDistSqr;
+}
+
+bool WithinBoomerBombRadius( const Vector &vecPosition )
+{
+	return ( GetClosestBoomerBlobDistSqr( vecPosition ) < OUT_OF_BOOMER_BOMB_RANGE );
+}
+
 void CASW_SquadFormation::UpdateFollowPositions()
 {
 	VPROF("CASW_SquadFormation::UpdateFollowPositions");
@@ -341,96 +382,137 @@ void CASW_SquadFormation::UpdateFollowPositions()
 		FindFollowHintNodes();
 	}
 
-	if ( asw_marine_ai_mode.GetInt() >= 1 )
+	QAngle angLeaderFacing = pLeader->EyeAngles();
+	angLeaderFacing[PITCH] = 0;
+	matrix3x4_t matLeaderFacing;
+	Vector vProjectedLeaderPos = pLeader->GetAbsOrigin() + pLeader->GetAbsVelocity() * asw_follow_velocity_predict.GetFloat();
+	GetLdrAnglMatrix( vProjectedLeaderPos, angLeaderFacing, &matLeaderFacing );
+
+	for ( int i = 0 ; i < MAX_SQUAD_SIZE ; ++i )
 	{
+		CASW_Marine *pMarine = Squaddie( i );
+		if ( !pMarine )
+			continue;
 
-		// TODO: this math could be so much faster.
-		QAngle angLeaderFacing = pLeader->EyeAngles();
-		angLeaderFacing[PITCH] = 0;
-		matrix3x4_t matLeaderFacing;
-		Vector vProjectedLeaderPos = pLeader->GetAbsOrigin() + pLeader->GetAbsVelocity() * asw_follow_velocity_predict.GetFloat();
-		GetLdrAnglMatrix( vProjectedLeaderPos, angLeaderFacing, &matLeaderFacing );
-
-		for ( int i = 0 ; i < MAX_SQUAD_SIZE ; ++i )
+		m_bStandingInBeacon[i] = false;
+		m_bFleeingBoomerBombs[ i ] = false;
+		CBaseEntity *pBeaconToStandIn = NULL;
+		// check for nearby heal beacons			
+		if ( IHealGrenadeAutoList::AutoList().Count() > 0 && pMarine->GetHealth() < pMarine->GetMaxHealth() )
 		{
-			CASW_Marine *pMarine = Squaddie( i );
-			if ( !pMarine )
-				continue;
-
-			m_bStandingInBeacon[i] = false;
-
-			// check for nearby heal beacons
-			CBaseEntity *pBeaconToStandIn = NULL;
-			if ( IHealGrenadeAutoList::AutoList().Count() > 0 && pMarine->GetHealth() < pMarine->GetMaxHealth() )
+			const float flHealGrenadeDetectionRadius = 600.0f;
+			for ( int g = 0; g < IHealGrenadeAutoList::AutoList().Count(); ++g )
 			{
-				const float flHealGrenadeDetectionRadius = 600.0f;
-				for ( int g = 0; g < IHealGrenadeAutoList::AutoList().Count(); ++g )
+				const CUtlVector< IHealGrenadeAutoList* > &grenades = IHealGrenadeAutoList::AutoList();
+				CBaseEntity *pBeacon = grenades[g]->GetEntity();
+				if ( pBeacon && pBeacon->GetAbsOrigin().DistTo( pMarine->GetAbsOrigin() ) < flHealGrenadeDetectionRadius )
 				{
-					const CUtlVector< IHealGrenadeAutoList* > &grenades = IHealGrenadeAutoList::AutoList();
-					CBaseEntity *pBeacon = grenades[g]->GetEntity();
-					if ( pBeacon && pBeacon->GetAbsOrigin().DistTo( pMarine->GetAbsOrigin() ) < flHealGrenadeDetectionRadius )
+					pBeaconToStandIn = pBeacon;
+					break;
+				}
+			}
+		}
+
+		if ( pBeaconToStandIn )
+		{
+			m_vFollowPositions[i] = pBeaconToStandIn->GetAbsOrigin() + s_MarineBeaconOffset[i];
+			m_bStandingInBeacon[i] = true;
+		}
+		else if( g_aExplosiveProjectiles.Count() )
+		{
+			bool bSafeNodeFound = false;
+			bool bUnsafeNodeFound = false;
+			float flClosestSafeNodeDistSqr = FLT_MAX;
+			float flBestUnsafeNodeDistSqr = 0.0f;
+			Vector vecClosestSafeNode;
+			Vector vecBestUnsafeNode;
+			const float k_flMaxSearchDistance = 300.0f;
+
+			for( int iNode = 0; iNode < pMarine->GetNavigator()->GetNetwork()->NumNodes(); iNode++ )
+			{
+				CAI_Node *pAiNode = pMarine->GetNavigator()->GetNetwork()->GetNode( iNode );
+				Vector vecNodeLocation = pAiNode->GetOrigin();
+				if( vecNodeLocation.DistToSqr( pMarine->GetAbsOrigin() ) > Square( k_flMaxSearchDistance ) )
+					continue;
+
+				bool bNodeTaken = false;
+				for( int iSlot = 0; iSlot < MAX_SQUAD_SIZE; iSlot++ )
+				{
+					if ( iSlot != i && vecNodeLocation.DistToSqr( m_vFollowPositions[ iSlot ] ) < Square( 30.0f ) )	// don't let marines get too close, even if nodes are close
 					{
-						pBeaconToStandIn = pBeacon;
+						bNodeTaken= true;
 						break;
 					}
 				}
-			}
 
-			if ( pBeaconToStandIn )
-			{
-				m_vFollowPositions[i] = pBeaconToStandIn->GetAbsOrigin() + s_MarineBeaconOffset[i];
-				m_bStandingInBeacon[i] = true;
-			}
-			else if ( m_bLevelHasFollowHints && asw_follow_use_hints.GetBool() && ( pLeader->IsInCombat() || asw_follow_use_hints.GetInt() == 2 ) )
-			{
-#ifdef HL2_HINTS
-				if ( m_hFollowHint[i].Get() )
+				if( !bNodeTaken )
 				{
-					m_vFollowPositions[i] = m_hFollowHint[i]->GetAbsOrigin();
-				}
-#else
-				if ( m_nMarineHintIndex[i] != INVALID_HINT_INDEX )
-				{
-					m_vFollowPositions[i] = MarineHintManager()->GetHintPosition( m_nMarineHintIndex[i] );
-				}
-#endif
-				else
-				{
-					
-					if ( pMarine )
+					float flClosestBoomerBlobDistSqr = GetClosestBoomerBlobDistSqr( vecNodeLocation );
+					if( flClosestBoomerBlobDistSqr == OUT_OF_BOOMER_BOMB_RANGE )
 					{
-						m_vFollowPositions[i] = pMarine->GetAbsOrigin();
+						// if closer than the previous closest node, and the current node isn't taken, reserve it
+						float flSafeNodeDistSqr = vecNodeLocation.DistToSqr( pMarine->GetAbsOrigin() );
+						if ( flSafeNodeDistSqr < flClosestSafeNodeDistSqr )
+						{
+							flClosestSafeNodeDistSqr = flSafeNodeDistSqr;
+							bSafeNodeFound = true;
+							vecClosestSafeNode = vecNodeLocation;
+						}
+					}
+					else
+					{
+						if( flClosestBoomerBlobDistSqr > flBestUnsafeNodeDistSqr )
+						{
+							flBestUnsafeNodeDistSqr = flClosestBoomerBlobDistSqr;
+							bUnsafeNodeFound = true;
+							vecBestUnsafeNode = vecNodeLocation;
+						}
 					}
 				}
 			}
+
+			if( bSafeNodeFound )
+			{
+				m_vFollowPositions[ i ] = vecClosestSafeNode;
+				m_bFleeingBoomerBombs[ i ] = true;
+			}
+			else if( bUnsafeNodeFound )
+			{
+				m_vFollowPositions[ i ] = vecBestUnsafeNode;
+				m_bFleeingBoomerBombs[ i ] = true;
+			}
+		}
+		else if ( m_bLevelHasFollowHints && asw_follow_use_hints.GetBool() && ( pLeader->IsInCombat() || asw_follow_use_hints.GetInt() == 2 ) )
+		{
+#ifdef HL2_HINTS
+			if ( m_hFollowHint[i].Get() )
+			{
+				m_vFollowPositions[i] = m_hFollowHint[i]->GetAbsOrigin();
+			}
+#else
+			if ( m_nMarineHintIndex[i] != INVALID_HINT_INDEX )
+			{
+				m_vFollowPositions[i] = MarineHintManager()->GetHintPosition( m_nMarineHintIndex[i] );
+			}
+#endif
 			else
 			{
-				VectorTransform( s_MarineFollowOffset[i], matLeaderFacing, m_vFollowPositions[i] );
-			}
-			if ( asw_marine_ai_followspot.GetBool() )
-			{
-				static float colors[3][3] =	{ { 255, 64, 64	}, { 64, 255, 64 }, { 64, 64, 255 }	};
-				NDebugOverlay::HorzArrow( pLeader->GetAbsOrigin(), m_vFollowPositions[i], 3, 
-					colors[i][0], colors[i][1], colors[i][2], 255, false, 0.35f );
+				
+				if ( pMarine )
+				{
+					m_vFollowPositions[i] = pMarine->GetAbsOrigin();
+				}
 			}
 		}
-
-		// recompute ordering if necessary
-		if ( asw_marine_ai_mode.GetInt() == 3 ) // experimental smarter follow code
+		else
 		{
-			static float flLastFollowReorderTime = 0;
-			if ( gpGlobals->curtime > flLastFollowReorderTime )
-			{
-				flLastFollowReorderTime = gpGlobals->curtime;
-				RecomputeFollowerOrder( vProjectedLeaderPos, pLeader->EyeAngles() );
-			}
+			VectorTransform( s_MarineFollowOffset[i], matLeaderFacing, m_vFollowPositions[i] );
 		}
-	}
-	else
-	{
-		for ( int i = 0 ; i < MAX_SQUAD_SIZE ; ++i )
+		if ( asw_marine_ai_followspot.GetBool() )
 		{
-			m_vFollowPositions[i] = pLeader->GetAbsOrigin();
+			static float colors[3][3] =	{ { 255, 64, 64	}, { 64, 255, 64 }, { 64, 64, 255 }	};
+			NDebugOverlay::HorzArrow( pLeader->GetAbsOrigin(), m_vFollowPositions[i], 3, 
+				colors[i][0], colors[i][1], colors[i][2], 255, false, 0.35f );
 		}
 	}
 
@@ -481,7 +563,7 @@ unsigned int CASW_SquadFormation::Find( CASW_Marine *pMarine ) const
 	return INVALID_SQUADDIE;
 }
 
-void CASW_SquadFormation::ChangeLeader( CASW_Marine *pNewLeader )
+void CASW_SquadFormation::ChangeLeader( CASW_Marine *pNewLeader, bool bUpdateLeaderPos )
 {
 	// if the squad has no leader, become the leader
 	CASW_Marine *pOldLeader = Leader();
@@ -519,7 +601,17 @@ void CASW_SquadFormation::ChangeLeader( CASW_Marine *pNewLeader )
 		Leader( pNewLeader );
 		Add( pOldLeader );
 	}
-	m_flLastSquadUpdateTime = 0;
+	if ( bUpdateLeaderPos )
+	{
+		m_flLastLeaderYaw = pNewLeader->EyeAngles()[ YAW ];
+		m_vLastLeaderPos = pNewLeader->GetAbsOrigin();
+		m_vLastLeaderVelocity = pNewLeader->GetAbsVelocity();
+		m_flLastSquadUpdateTime = gpGlobals->curtime;
+	}
+	else
+	{
+		m_flLastSquadUpdateTime = 0;
+	}
 }
 
 void CASW_SquadFormation::LevelInitPreEntity()
@@ -535,6 +627,7 @@ void CASW_SquadFormation::Reset()
 		m_hSquad[i] = NULL;
 		m_bRearGuard[i] = false;
 		m_bStandingInBeacon[i] = false;
+		m_bFleeingBoomerBombs[ i ] = false;
 #ifdef HL2_HINTS
 		m_hFollowHint[i] = NULL;
 #else
@@ -567,88 +660,6 @@ int CASW_SquadFormation::FollowHintSortFunc( HintData_t* const *pHint1, HintData
 //-----------------------------------------------------------------------------
 void CASW_SquadFormation::FindFollowHintNodes()
 {
-	if ( asw_marine_ai_mode.GetInt() == 3 )
-	{
-		for ( int i = 0; i < MAX_SQUAD_SIZE; i++ )
-		{
-#ifdef HL2_HINTS
-			m_hFollowHint[i] = NULL;
-#else
-			m_nMarineHintIndex[i] = INVALID_HINT_INDEX;
-#endif
-		}
-
-		// find the 3 nearest follow hint nodes behind the leader	
-		CASW_Marine *pLeader = Leader();
-		if ( !pLeader )
-			return;
-
-#ifdef HL2_HINTS
-		CHintCriteria hintCriteria;
-		hintCriteria.SetHintType( HINT_FOLLOW_WAIT_POINT );
-		hintCriteria.AddIncludePosition( pLeader->GetAbsOrigin(), asw_follow_hint_max_range.GetFloat() );
-		hintCriteria.AddExcludePosition( pLeader->GetAbsOrigin(), 80.0f );
-
-		CUtlVector< CAI_Hint * > hints;
-		CAI_HintManager::FindAllHints( pLeader, pLeader->GetAbsOrigin(), hintCriteria, &hints );
-#else
-		CUtlVector< HintData_t* > hints;
-		MarineHintManager()->FindHints( pLeader->GetAbsOrigin(), 80.0f, asw_follow_hint_max_range.GetFloat(), &hints );
-#endif
-		int nCount = hints.Count();
-
-
-		float flMovementYaw = pLeader->GetOverallMovementDirection();
-
-		// remove hints that are in front of the leader's overall direction of movement
-		// TODO: turn this into a hint filter
-		// TODO: Maintain squad LOS
-		for ( int i = nCount - 1; i >= 0; i-- )
-		{
-			Vector vecDir = ( hints[ i ]->GetAbsOrigin() - pLeader->GetAbsOrigin() ).Normalized();
-			float flYaw = UTIL_VecToYaw( vecDir );
-			flYaw = AngleDiff( flYaw, flMovementYaw );
-			if ( flYaw < 85.0f && flYaw > -85.0f )		
-			{
-				hints.Remove( i );
-				nCount--;
-			}
-		}
-
-		g_pSortLeader = pLeader;
-		hints.Sort( CASW_SquadFormation::FollowHintSortFunc );
-
-		for ( int i = 0; i < MAX_SQUAD_SIZE; i++ )
-		{
-			if ( i >= nCount )
-			{
-#ifdef HL2_HINTS
-				m_hFollowHint[i] = NULL;
-#else
-				m_nMarineHintIndex[i] = INVALID_HINT_INDEX;
-#endif
-			}
-			else
-			{
-#ifdef HL2_HINTS
-				m_hFollowHint[i] = hints[i];
-#else
-				m_nMarineHintIndex[i] = hints[i]->m_nHintIndex;
-#endif
-				m_bRearGuard[i] = ( i == ( MAX_SQUAD_SIZE - 1 ) );
-				if ( asw_follow_hint_debug.GetBool() )
-				{
-#ifdef HL2_HINTS
-					NDebugOverlay::Line( pLeader->WorldSpaceCenter(), hints[i]->GetAbsOrigin(), 255, 128, 0, false, 0.1f );
-#else
-					NDebugOverlay::Line( pLeader->WorldSpaceCenter(), hints[i]->m_vecPosition, 255, 128, 0, false, 0.1f );
-#endif
-				}
-			}
-		}
-		return;
-	}
-
 	CASW_Marine *pLeader = Leader();
 	if ( !pLeader )
 		return;
@@ -695,7 +706,7 @@ void CASW_SquadFormation::FindFollowHintNodes()
 			}
 		}
 
-		if ( !bNeedNewNode & !pClosestShieldbug )
+		if ( !bNeedNewNode && !pClosestShieldbug )
 			continue;
 
 		// find a new node
@@ -718,73 +729,101 @@ void CASW_SquadFormation::FindFollowHintNodes()
 		int iClosestFlankingNode = INVALID_HINT_INDEX;
 		float flClosestFlankingNodeDistSqr = FLT_MAX;
 
-		// remove hints that are in front of the leader's overall direction of movement
-		// TODO: turn this into a hint filter
-		for ( int i = nCount - 1; i >= 0; i-- )
+		CBaseTrigger *pEscapeVolume = pLeader->IsInEscapeVolume();
+		if ( pEscapeVolume && pEscapeVolume->CollisionProp() )
 		{
-			Vector vecDir = ( hints[ i ]->GetAbsOrigin() - pLeader->GetAbsOrigin() ).Normalized();
-			float flYaw = UTIL_VecToYaw( vecDir );
-			flYaw = AngleDiff( flYaw, flMovementYaw );
-			if ( flYaw < 85.0f && flYaw > -85.0f )		
+			// remove hints that aren't in the escape volume bounds
+			for ( int i = nCount - 1; i >= 0; i-- )
 			{
-				bool bRemove = true;
-
-				// remove hints that are in front of the leader's overall direction of movement,
-				// unless we need to use them to get the AI to flank a shieldbug
-				if( pClosestShieldbug )
+				if ( !pEscapeVolume->CollisionProp()->IsPointInBounds( hints[ i ]->GetAbsOrigin() ) )
 				{
-					// if any of the marines are close, don't delete nodes behind the shieldbug
-					float flShieldbugDistSqr = hints[ i ]->GetAbsOrigin().DistToSqr( pClosestShieldbug->GetAbsOrigin() );
-					if( flShieldbugDistSqr < k_flShieldbugScanRangeSqr )
+					hints.Remove( i );
+					nCount--;
+				}
+				else if ( asw_follow_hint_debug.GetBool() )
+				{
+					NDebugOverlay::Box( hints[ i ]->GetAbsOrigin(), -Vector( 5, 5, 0 ), Vector( 5, 5, 5 ), 255, 0, 0, 255, 3.0f );
+				}
+			}
+		}
+		else
+		{
+			// remove hints that are in front of the leader's overall direction of movement
+			// TODO: turn this into a hint filter
+			for ( int i = nCount - 1; i >= 0; i-- )
+			{
+				Vector vecDir = ( hints[ i ]->GetAbsOrigin() - pLeader->GetAbsOrigin() ).Normalized();
+				float flYaw = UTIL_VecToYaw( vecDir );
+				flYaw = AngleDiff( flYaw, flMovementYaw );
+				bool bRemoveNode = false;
+
+				if ( flYaw < 85.0f && flYaw > -85.0f )		
+				{
+					bRemoveNode = true;
+
+					// remove hints that are in front of the leader's overall direction of movement,
+					// unless we need to use them to get the AI to flank a shieldbug
+					if( pClosestShieldbug )
 					{
-						// preserve the node if it's behind the shieldbug
-						Vector vecShieldBugToNode, vecShieldbugFacing;
-
-						vecShieldBugToNode = hints[ i ]->GetAbsOrigin() - pClosestShieldbug->GetAbsOrigin();
-						QAngle angFacing = pClosestShieldbug->GetAbsAngles();
-						AngleVectors( angFacing, &vecShieldbugFacing );
-						vecShieldbugFacing.z = 0;
-						vecShieldBugToNode.z = 0;
-
-						VectorNormalize( vecShieldbugFacing );
-						VectorNormalize( vecShieldBugToNode );
-
-						float flForwardDot = vecShieldbugFacing.Dot( vecShieldBugToNode );
-						bool flNodeTaken = false;
-
-						if( flForwardDot < 0.5f )	// if node is 60 degrees or more away from shieldbug's facing...
+						// if any of the marines are close, don't delete nodes behind the shieldbug
+						float flShieldbugDistSqr = hints[ i ]->GetAbsOrigin().DistToSqr( pClosestShieldbug->GetAbsOrigin() );
+						if( flShieldbugDistSqr < k_flShieldbugScanRangeSqr )
 						{
-							float flDistSqr = hints[ i ]->GetAbsOrigin().DistToSqr( pMarine->GetAbsOrigin() );
-							bool bHasLOS = pMarine->TestShootPosition( pMarine->GetAbsOrigin(), hints[ i ]->GetAbsOrigin() );
+							// preserve the node if it's behind the shieldbug
+							Vector vecShieldBugToNode, vecShieldbugFacing;
 
-							// if closer than the previous closest node, and the current node isn't taken, reserve it
-							if( flDistSqr < flClosestFlankingNodeDistSqr && bHasLOS )
+							vecShieldBugToNode = hints[ i ]->GetAbsOrigin() - pClosestShieldbug->GetAbsOrigin();
+							QAngle angFacing = pClosestShieldbug->GetAbsAngles();
+							AngleVectors( angFacing, &vecShieldbugFacing );
+							vecShieldbugFacing.z = 0;
+							vecShieldBugToNode.z = 0;
+
+							VectorNormalize( vecShieldbugFacing );
+							VectorNormalize( vecShieldBugToNode );
+
+							float flForwardDot = vecShieldbugFacing.Dot( vecShieldBugToNode );
+							if( flForwardDot < 0.5f )	// if node is 60 degrees or more away from shieldbug's facing...
 							{
-								for( int iSlot = 0; iSlot < MAX_SQUAD_SIZE; iSlot++ )
-								{
-#ifdef HL2_HINTS
-									if ( iSlot != slotnum && hints[ i ] == m_hFollowHint[ iSlot ].Get() )
-#else
-									if ( iSlot != slotnum && hints[ i ]->m_nHintIndex == m_nMarineHintIndex[ iSlot ] )
-#endif
-									{
-										flNodeTaken = true;
-										break;
-									}
-								}
+								float flDistSqr = hints[ i ]->GetAbsOrigin().DistToSqr( pMarine->GetAbsOrigin() );
+								bool bHasLOS = pMarine->TestShootPosition( pMarine->GetAbsOrigin(), hints[ i ]->GetAbsOrigin() );
 
-								if( !flNodeTaken )
+								// if closer than the previous closest node, and the current node isn't taken, reserve it
+								if( flDistSqr < flClosestFlankingNodeDistSqr && bHasLOS )
 								{
-									iClosestFlankingNode = hints[ i ]->m_nHintIndex;
-									flClosestFlankingNodeDistSqr = flDistSqr;
-									bRemove = false;
+									bool flNodeTaken = false;
+									for( int iSlot = 0; iSlot < MAX_SQUAD_SIZE; iSlot++ )
+									{
+	#ifdef HL2_HINTS
+										if ( iSlot != slotnum && hints[ i ] == m_hFollowHint[ iSlot ].Get() )
+	#else
+										if ( iSlot != slotnum && hints[ i ]->m_nHintIndex == m_nMarineHintIndex[ iSlot ] )
+	#endif
+										{
+											flNodeTaken = true;
+											break;
+										}
+									}
+
+									if( !flNodeTaken )
+									{
+										iClosestFlankingNode = hints[ i ]->m_nHintIndex;
+										flClosestFlankingNodeDistSqr = flDistSqr;
+										bRemoveNode = false;
+									}
 								}
 							}
 						}
 					}
 				}
 
-				if( bRemove )
+				// if zdiff is too great, remove
+				float flZDiff = fabs( hints[ i ]->GetAbsOrigin().z - pLeader->GetAbsOrigin().z );
+				if ( flZDiff > asw_follow_hint_max_z_dist.GetFloat() )
+				{
+					bRemoveNode = true;
+				}
+
+				if( bRemoveNode )
 				{
 					hints.Remove( i );
 					nCount--;
@@ -796,7 +835,7 @@ void CASW_SquadFormation::FindFollowHintNodes()
 		hints.Sort( CASW_SquadFormation::FollowHintSortFunc );
 
 		// if this marine is close to a shield bug, grab a flanking node
-		if( pClosestShieldbug && iClosestFlankingNode != INVALID_HINT_INDEX )
+		if( !pEscapeVolume && pClosestShieldbug && iClosestFlankingNode != INVALID_HINT_INDEX )
 		{
 			m_nMarineHintIndex[ slotnum ] = iClosestFlankingNode;
 			continue;
@@ -846,15 +885,16 @@ bool CASW_SquadFormation::ShouldUpdateFollowPositions() const
 	if ( m_iLastHealBeaconCount != IHealGrenadeAutoList::AutoList().Count() )
 		return true;
 
+	bool bBoomerBombs = g_aExplosiveProjectiles.Count() > 0;
+
 	// leader's more than epsilon from previous position, 
 	// and we haven't updated in a quarter second.
-	// force a reupdate if leader's velocity has changed by 50% or more
-	return ( Leader() && 
-		(	gpGlobals->curtime > m_flLastSquadUpdateTime + 0.33f ||
-		( Leader()->GetAbsVelocity() - m_vLastLeaderVelocity ).LengthSqr() * FastRecip(m_vLastLeaderVelocity.LengthSqr() ) > ( 0.5f * 0.5f )  ||
-		( Leader()->GetAbsVelocity().IsZeroFast() && !m_vLastLeaderVelocity.IsZeroFast() )
-		) &&
-		Leader()->GetAbsOrigin().DistToSqr(m_vLastLeaderPos) > Sqr(asw_follow_threshold.GetFloat()) );
+	// force a reupdate if leader's velocity has changed by 50% or more or boomer bombs are deployed
+	return ( Leader() &&
+			( gpGlobals->curtime > m_flLastSquadUpdateTime + 0.33f ||
+			  ( Leader()->GetAbsVelocity() - m_vLastLeaderVelocity ).LengthSqr() * FastRecip(m_vLastLeaderVelocity.LengthSqr() ) > ( 0.5f * 0.5f )  ||
+				( Leader()->GetAbsVelocity().IsZeroFast() && !m_vLastLeaderVelocity.IsZeroFast() ) ) &&
+			( Leader()->GetAbsOrigin().DistToSqr(m_vLastLeaderPos) > Sqr(asw_follow_threshold.GetFloat()) || bBoomerBombs ) );
 }
 
 void CASW_SquadFormation::DrawDebugGeometryOverlays()

@@ -45,8 +45,20 @@ CASW_VGUI_Stylin_Cam::CASW_VGUI_Stylin_Cam( const char *pElementName )
 	SetScheme(scheme);
 	
 	m_pCameraImage = new vgui::ImagePanel(this, "StylinCameraImage");
-	m_bFadingOut = false;
-	m_bFadingIn = false;
+	m_pCameraImage->SetShouldScaleImage( true );
+
+	m_pCommanderImage = new vgui::ImagePanel(this, "CommanderImage");
+	m_pCommanderImage->SetShouldScaleImage( true );
+
+	m_pCommanderFlash = new vgui::ImagePanel( this, "CommanderFlash" );
+	m_pCommanderFlash->SetShouldScaleImage( true );
+	m_pCommanderFlash->SetZPos( 2 );
+
+	m_bFadingOutCameraImage = false;
+	m_bFadingInCameraImage = false;
+	m_bFadingOutCommanderFace = false;
+	m_bFadingInCommanderFace = false;
+	
 }
 
 CASW_VGUI_Stylin_Cam::~CASW_VGUI_Stylin_Cam()
@@ -58,21 +70,33 @@ CASW_VGUI_Stylin_Cam::~CASW_VGUI_Stylin_Cam()
 // camera view takes up our full space
 void CASW_VGUI_Stylin_Cam::PerformLayout()
 {
+	BaseClass::PerformLayout();
+
 	int x = ScreenWidth() * 0.01f;
 	int y = ScreenHeight() * 0.40f;
-	int w = GetIdealWidth();
+	int w = GetStylinCamSize();
 	int h = w;
 
 	SetBounds( x, y, w, h );
-	if ( !ASWGameRules() || ASWGameRules()->GetStimEndTime() < gpGlobals->curtime )
+	if ( ShouldShowStylinCam() )
 	{
-		m_pCameraImage->SetBounds( 0, 0, 0, 0 );
+		m_pCameraImage->SetBounds( 0, 0, w, h );		
 	}
 	else
 	{
-		m_pCameraImage->SetBounds( 0, 0, w, h );
+		m_pCameraImage->SetBounds( 0, 0, 0, 0 );
 	}
-	m_pCameraImage->SetShouldScaleImage( true );
+
+	if ( ShouldShowCommanderFace() )
+	{
+		m_pCommanderImage->SetBounds( 0, 0, YRES( 82 ), YRES( 110 ) );
+		m_pCommanderFlash->SetBounds( 0, 0, YRES( 82 ), YRES( 110 ) );
+	}
+	else
+	{
+		m_pCommanderImage->SetBounds( 0, YRES( 55 ), YRES( 82 ), 0 );
+		m_pCommanderFlash->SetBounds( 0, YRES( 55 ), YRES( 82 ), 0 );
+	}	
 }
 
 void CASW_VGUI_Stylin_Cam::ApplySchemeSettings(vgui::IScheme *pScheme)
@@ -85,80 +109,156 @@ void CASW_VGUI_Stylin_Cam::ApplySchemeSettings(vgui::IScheme *pScheme)
 	SetAlpha(255);
 	SetMouseInputEnabled(false);
 
-	m_pCameraImage->SetAlpha(0);
-	m_pCameraImage->SetImage("swarm/Computer/ComputerCamera");
-	//m_pCameraImage->SetImage("swarm/Computer/SynTekLogo2");
-	m_pCameraImage->SetShouldScaleImage(true);
-	// fade the camera image in
-	//if (!m_bFadingOut)
-		//vgui::GetAnimationController()->RunAnimationCommand(m_pCameraImage, "Alpha", 255, 0, 0.3f, vgui::AnimationController::INTERPOLATOR_LINEAR);
+	m_pCameraImage->SetAlpha( 0 );
+	m_pCameraImage->SetImage( "swarm/Computer/ComputerCamera" );
+
+	m_pCommanderImage->SetAlpha( 0 );
+	m_pCommanderImage->SetImage( "briefing/face_pilot" );
+	m_pCommanderFlash->SetAlpha( 255 );
+	m_pCommanderFlash->SetImage( "white" );
+
+	m_bFadingInCommanderFace = false;
+	m_bFadingOutCommanderFace = false;
+}
+
+bool CASW_VGUI_Stylin_Cam::ShouldShowStylinCam()
+{
+	if ( !ASWGameRules() )
+		return false;
+
+	if ( ASWGameRules()->ShouldShowCommanderFace() )
+		return false;
+
+	C_ASW_Player *pLocal = C_ASW_Player::GetLocalASWPlayer();
+	bool bHasMarine = pLocal && pLocal->GetMarine();
+
+	bool bAdrenalineActive = GameTimescale()->GetCurrentTimescale() <= asw_stim_cam_time.GetFloat() && ASWGameRules()->GetStimEndTime() >= gpGlobals->curtime;
+	bool bShowCam = ASWGameRules()->ShouldForceStylinCam() ||
+		( bAdrenalineActive && bHasMarine );
+
+	if ( bShowCam && !ASWGameRules()->ShouldShowCommanderFace() )
+	{
+		// check if there's a mapper designed camera turned on
+		C_PointCamera *pCameraEnt = GetPointCameraList();
+		bool bMapperCam = false;
+		for ( int cameraNum = 0; pCameraEnt != NULL; pCameraEnt = pCameraEnt->m_pNext )
+		{
+			if ( pCameraEnt != pLocal->GetStimCam() && pCameraEnt->IsActive() && !pCameraEnt->IsDormant()
+				&& !(ASW_IsSecurityCam(pCameraEnt) && asw_stim_cam_time.GetFloat()!=2.0f))
+			{							
+				bMapperCam = true;
+				break;
+			}
+			++cameraNum;
+		}
+		if ( !bMapperCam && !asw_spinning_stim_cam.GetBool() && !ASWGameRules()->ShouldShowCommanderFace() )	// don't show the cam if the mapper hasn't set a specific view, unless the convar is set
+			bShowCam = false;
+	}
+
+	return bShowCam;
+}
+
+bool CASW_VGUI_Stylin_Cam::ShouldShowCommanderFace()
+{
+	return ASWGameRules() && ASWGameRules()->ShouldShowCommanderFace();
 }
 
 void CASW_VGUI_Stylin_Cam::OnThink()
 {
-	C_ASW_Player *pLocal = C_ASW_Player::GetLocalASWPlayer();
-	bool bHasMarine = pLocal && pLocal->GetMarine();
+	if ( !ASWGameRules() )
+		return;
+	
 	// should fade the camera view in and out depending on if we're in slomo or not
-	if (m_bFadingOut)
+	if (m_bFadingOutCameraImage)
 	{
 		if (m_pCameraImage->GetAlpha() <= 0)
 		{
-			m_bFadingOut = false;
-			m_bFadingIn= false;
+			m_bFadingOutCameraImage = false;
+			m_bFadingInCameraImage= false;
 		}
 	}
-	else if (m_bFadingIn)
+	else if (m_bFadingInCameraImage)
 	{
 		if (m_pCameraImage->GetAlpha() >= 255)
 		{
-			m_bFadingIn = false;
-			m_bFadingOut = false;
+			m_bFadingInCameraImage = false;
+			m_bFadingOutCameraImage = false;
 		}
 	}
 	else
 	{
-		if (ASWGameRules())
+		bool bShow = ShouldShowStylinCam();
+		if ( bShow && m_pCameraImage->GetAlpha() != 255 )
 		{
-			bool bShowCam = ASWGameRules()->ShouldForceStylinCam() || GameTimescale()->GetCurrentTimescale() <= asw_stim_cam_time.GetFloat() && ASWGameRules()->GetStimEndTime() >= gpGlobals->curtime && bHasMarine;
-			if (bShowCam)
-			{
-				// check if there's a mapper designed camera turned on
-				C_PointCamera *pCameraEnt = GetPointCameraList();
-				bool bMapperCam = false;
-				for ( int cameraNum = 0; pCameraEnt != NULL; pCameraEnt = pCameraEnt->m_pNext )
-				{
-					if ( pCameraEnt != pLocal->GetStimCam() && pCameraEnt->IsActive() && !pCameraEnt->IsDormant()
-							&& !(ASW_IsSecurityCam(pCameraEnt) && asw_stim_cam_time.GetFloat()!=2.0f))
-					{							
-						bMapperCam = true;
-						break;
-					}
-					++cameraNum;
-				}
-				if (!bMapperCam && !asw_spinning_stim_cam.GetBool())	// don't show the cam if the mapper hasn't set a specific view, unless the convar is set
-					bShowCam = false;
-			}
-			if (!bShowCam)
-			{
-				m_bFadingOut = true;
-				m_bFadingIn = false;
-				vgui::GetAnimationController()->RunAnimationCommand(m_pCameraImage, "Alpha", 0, 0, 1.0f, vgui::AnimationController::INTERPOLATOR_LINEAR);
-				vgui::GetAnimationController()->RunAnimationCommand(m_pCameraImage, "wide", 0, 0, 0.5f, vgui::AnimationController::INTERPOLATOR_LINEAR);
-				vgui::GetAnimationController()->RunAnimationCommand(m_pCameraImage, "tall", 0, 0, 0.5f, vgui::AnimationController::INTERPOLATOR_LINEAR);
-			}
-			else
-			{
-				m_bFadingIn = true;
-				m_bFadingOut = false;
-				vgui::GetAnimationController()->RunAnimationCommand(m_pCameraImage, "Alpha", 255, 0, 0.5f, vgui::AnimationController::INTERPOLATOR_LINEAR);
-				vgui::GetAnimationController()->RunAnimationCommand(m_pCameraImage, "wide", GetIdealWidth(), 0, 0.5f, vgui::AnimationController::INTERPOLATOR_LINEAR);
-				vgui::GetAnimationController()->RunAnimationCommand(m_pCameraImage, "tall", GetIdealWidth(), 0, 0.5f, vgui::AnimationController::INTERPOLATOR_LINEAR);
-			}
+			m_bFadingInCameraImage = true;
+			m_bFadingOutCameraImage = false;
+			vgui::GetAnimationController()->RunAnimationCommand(m_pCameraImage, "Alpha", 255, 0, 0.5f, vgui::AnimationController::INTERPOLATOR_LINEAR);
+			vgui::GetAnimationController()->RunAnimationCommand(m_pCameraImage, "wide", GetStylinCamSize(), 0, 0.5f, vgui::AnimationController::INTERPOLATOR_LINEAR);
+			vgui::GetAnimationController()->RunAnimationCommand(m_pCameraImage, "tall", GetStylinCamSize(), 0, 0.5f, vgui::AnimationController::INTERPOLATOR_LINEAR);				
+		}
+		else if ( !bShow && m_pCameraImage->GetAlpha() != 0 )
+		{
+			m_bFadingOutCameraImage = true;
+			m_bFadingInCameraImage = false;
+			vgui::GetAnimationController()->RunAnimationCommand(m_pCameraImage, "Alpha", 0, 0, 1.0f, vgui::AnimationController::INTERPOLATOR_LINEAR);
+			vgui::GetAnimationController()->RunAnimationCommand(m_pCameraImage, "wide", 0, 0, 0.5f, vgui::AnimationController::INTERPOLATOR_LINEAR);
+			vgui::GetAnimationController()->RunAnimationCommand(m_pCameraImage, "tall", 0, 0, 0.5f, vgui::AnimationController::INTERPOLATOR_LINEAR);
+		}
+	}
+
+	// Fade in and out the commander face
+	if ( m_bFadingOutCommanderFace )
+	{
+		if (m_pCommanderImage->GetAlpha() <= 0)
+		{
+			m_bFadingOutCommanderFace = false;
+			m_bFadingInCommanderFace = false;
+		}
+	}
+	else if ( m_bFadingInCommanderFace )
+	{
+		if ( m_pCommanderImage->GetAlpha() >= 255 )
+		{
+			m_bFadingInCommanderFace = false;
+			m_bFadingOutCommanderFace = false;
+		}
+	}
+	else
+	{
+		// commander face source art is 1200x1600
+		if ( ShouldShowCommanderFace() && m_pCommanderImage->GetAlpha() != 255 )
+		{
+			m_bFadingInCommanderFace = true;
+			m_bFadingOutCommanderFace = false;
+			vgui::GetAnimationController()->RunAnimationCommand(m_pCommanderImage, "Alpha", 255, 0, 0.2f, vgui::AnimationController::INTERPOLATOR_LINEAR);
+			vgui::GetAnimationController()->RunAnimationCommand(m_pCommanderImage, "wide", YRES( 82 ), 0, 0.2f, vgui::AnimationController::INTERPOLATOR_LINEAR);
+			vgui::GetAnimationController()->RunAnimationCommand(m_pCommanderImage, "tall", YRES( 110 ), 0, 0.2f, vgui::AnimationController::INTERPOLATOR_LINEAR);
+			vgui::GetAnimationController()->RunAnimationCommand(m_pCommanderImage, "ypos", 0, 0, 0.2f, vgui::AnimationController::INTERPOLATOR_LINEAR);
+
+			m_pCommanderFlash->SetAlpha( 192 );
+			vgui::GetAnimationController()->RunAnimationCommand(m_pCommanderFlash, "Alpha", 0, 0, 0.15f, vgui::AnimationController::INTERPOLATOR_LINEAR);
+			vgui::GetAnimationController()->RunAnimationCommand(m_pCommanderFlash, "wide", YRES( 82 ), 0, 0.2f, vgui::AnimationController::INTERPOLATOR_LINEAR);
+			vgui::GetAnimationController()->RunAnimationCommand(m_pCommanderFlash, "tall", YRES( 110 ), 0, 0.2f, vgui::AnimationController::INTERPOLATOR_LINEAR);
+			vgui::GetAnimationController()->RunAnimationCommand(m_pCommanderFlash, "ypos", 0, 0, 0.2f, vgui::AnimationController::INTERPOLATOR_LINEAR);
+		}
+		else if ( !ShouldShowCommanderFace() && m_pCommanderImage->GetAlpha() != 0 )
+		{
+			m_bFadingOutCommanderFace = true;
+			m_bFadingInCommanderFace = false;			
+			vgui::GetAnimationController()->RunAnimationCommand(m_pCommanderImage, "Alpha", 0, 0, 0.2f, vgui::AnimationController::INTERPOLATOR_LINEAR);
+			vgui::GetAnimationController()->RunAnimationCommand(m_pCommanderImage, "wide", YRES( 82 ), 0, 0.2f, vgui::AnimationController::INTERPOLATOR_LINEAR);
+			vgui::GetAnimationController()->RunAnimationCommand(m_pCommanderImage, "tall", 0, 0, 0.2f, vgui::AnimationController::INTERPOLATOR_LINEAR);
+			vgui::GetAnimationController()->RunAnimationCommand(m_pCommanderImage, "ypos", YRES( 55 ), 0, 0.2f, vgui::AnimationController::INTERPOLATOR_LINEAR);
+
+			vgui::GetAnimationController()->RunAnimationCommand(m_pCommanderFlash, "Alpha", 192, 0.05f, 0.15f, vgui::AnimationController::INTERPOLATOR_LINEAR);
+			vgui::GetAnimationController()->RunAnimationCommand(m_pCommanderFlash, "wide", YRES( 82 ), 0, 0.2f, vgui::AnimationController::INTERPOLATOR_LINEAR);
+			vgui::GetAnimationController()->RunAnimationCommand(m_pCommanderFlash, "tall", 0, 0, 0.2f, vgui::AnimationController::INTERPOLATOR_LINEAR);
+			vgui::GetAnimationController()->RunAnimationCommand(m_pCommanderFlash, "ypos", YRES( 55 ), 0, 0.2f, vgui::AnimationController::INTERPOLATOR_LINEAR);
 		}
 	}
 }
 
-int CASW_VGUI_Stylin_Cam::GetIdealWidth()
+int CASW_VGUI_Stylin_Cam::GetStylinCamSize()
 {
-	return ScreenHeight() * 0.23f;
+	return YRES( 110 );
 }

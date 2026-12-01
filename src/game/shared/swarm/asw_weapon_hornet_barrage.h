@@ -40,6 +40,10 @@ public:
 	virtual bool IsOffensiveWeapon() { return false; }
 	virtual bool OffhandActivate();
 	virtual bool WantsOffhandPostFrame() { return m_iRocketsToFire.Get() > 0; }
+	virtual const QAngle& GetRocketAngle();
+	virtual void SetRocketsToFire();
+	virtual float GetRocketFireInterval();
+	virtual const Vector& GetRocketFiringPosition();
 
 	CNetworkVar( float, m_flNextLaunchTime );
 	CNetworkVar( int, m_iRocketsToFire );

@@ -14,6 +14,7 @@
 #include "particle_parse.h"
 #include "particles/particles.h"
 #include "asw_director.h"
+#include "asw_shaman.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -30,13 +31,14 @@ END_DATADESC();
 
 LINK_BEHAVIOR_TO_CLASSNAME( CAI_ASW_HealOtherBehavior );
 
+ConVar asw_shaman_aim_ahead_time( "asw_shaman_aim_ahead_time", "1.0", FCVAR_CHEAT, "Look ahead time for shaman's heal target" );
 
 //------------------------------------------------------------------------------
 // Purpose: constructor
 //------------------------------------------------------------------------------
 CAI_ASW_HealOtherBehavior::CAI_ASW_HealOtherBehavior( )
 {
-	m_flHealDistance = 200.0f;
+	m_flHealDistance = 300.0f;
 	m_flApproachDistance = 100.0f;
 	m_flHealAmount = 0.10f;
 	m_flHealConsiderationDistance = 600.0f;
@@ -165,34 +167,7 @@ void CAI_ASW_HealOtherBehavior::GatherCommonConditions( )
 
 	CBaseEntity					*pBestObject = NULL;
 	int							nPotentialHealthBenefit = 0;
-#if 0
-	CAI_ASW_HealOtherBehavior	*pBehavior;
 
-	for( int i = 0; i < ASWDirector()->GetNPCListCount(); i++ )
-	{
-		CASW_Alien	*pAlien = ASWDirector()->GetNPCFromList( i );
-
-		if ( !pAlien || !pAlien->IsAlive() || pAlien->GetBehavior( &pBehavior ) != NULL )
-		{
-			continue;
-		}
-
-		if ( GetOuter() != pAlien )
-		{
-			Vector	vDiff = pAlien->GetAbsOrigin() - GetAbsOrigin();
-			float	flLengthSquared = vDiff.LengthSqr();
-
-			if ( flLengthSquared <= m_flHealConsiderationDistanceSquared && pAlien->m_iHealth < pAlien->m_iMaxHealth )
-			{
-				if ( nPotentialHealthBenefit == 0 || ( pAlien->m_iMaxHealth - pAlien->m_iHealth ) > nPotentialHealthBenefit )
-				{
-					nPotentialHealthBenefit = ( pAlien->m_iMaxHealth - pAlien->m_iHealth );
-					pBestObject = pAlien;
-				}	
-			}
-		}
-	}
-#else
 	for( int i = 0; i < GetOuter()->GetNumFactions(); i++ )
 	{
 		if ( GetOuter()->GetFactionRelationshipDisposition( i ) == D_LIKE )
@@ -201,18 +176,24 @@ void CAI_ASW_HealOtherBehavior::GatherCommonConditions( )
 			for( int j = 0; j < pEntityList->Count(); j++ )
 			{
 				CBaseEntity	*pEntity = pEntityList->Element( j );
-
-				if ( pEntity->Classify() == CLASS_ASW_SHAMAN || pEntity->Classify() == CLASS_ASW_BOOMER || pEntity->Classify() == CLASS_ASW_BOOMERMINI )
-				{
+				if ( pEntity->GetHealth() <= 0 )
 					continue;
-				}
+				
+				Class_T entClass = pEntity->Classify();
+ 				if ( entClass == CLASS_ASW_SHAMAN || entClass == CLASS_ASW_BOOMER || entClass == CLASS_ASW_BOOMERMINI
+						|| entClass == CLASS_ASW_PARASITE || entClass == CLASS_ASW_BLOB || entClass == CLASS_ASW_BUZZER
+						|| entClass == CLASS_ASW_RUNNER )
+ 				{
+ 					continue;
+ 				}
 
 				if ( GetOuter() != pEntity )
 				{
 					Vector	vDiff = pEntity->GetAbsOrigin() - GetAbsOrigin();
 					float	flLengthSquared = vDiff.LengthSqr();
 
-					if ( flLengthSquared <= m_flHealConsiderationDistanceSquared && pEntity->m_iHealth < pEntity->m_iMaxHealth )
+					if ( flLengthSquared <= m_flHealConsiderationDistanceSquared )
+						//&& ( !asw_shaman_only_heal_hurt_pEntity->m_iHealth < pEntity->m_iMaxHealth )
 					{
 						if ( nPotentialHealthBenefit == 0 || ( pEntity->m_iMaxHealth - pEntity->m_iHealth ) > nPotentialHealthBenefit )
 						{
@@ -224,7 +205,6 @@ void CAI_ASW_HealOtherBehavior::GatherCommonConditions( )
 			}
 		}
 	}
-#endif
 
 	if ( pBestObject )
 	{
@@ -239,7 +219,8 @@ void CAI_ASW_HealOtherBehavior::GatherCommonConditions( )
 		
 		if ( m_hHealTargetEnt.Get() )
 		{
-			Vector	vDiff = m_hHealTargetEnt->GetAbsOrigin() - GetAbsOrigin();
+			Vector vPredictedPos = m_hHealTargetEnt->GetAbsOrigin() + m_hHealTargetEnt->GetAbsVelocity() * asw_shaman_aim_ahead_time.GetFloat();
+			Vector	vDiff = vPredictedPos - GetAbsOrigin();
 			if ( vDiff.Length() < m_flHealDistance )
 			{
 				SetCondition( COND_HEAL_OTHER_TARGET_IN_RANGE );
@@ -292,15 +273,6 @@ void CAI_ASW_HealOtherBehavior::StartTask( const Task_t *pTask )
 				break;
 			}
 
-		case TASK_HEAL_OTHER_DO_HEAL:
-			{
-				if ( m_hHealTargetEnt )
-				{
-					GetOuter()->SetIdealActivity( ACT_SPRAY );
-				}
-				break;
-			}
-
 		default:
 			BaseClass::StartTask( pTask );
 			break;
@@ -309,7 +281,7 @@ void CAI_ASW_HealOtherBehavior::StartTask( const Task_t *pTask )
 
 
 void CAI_ASW_HealOtherBehavior::RunTask( const Task_t *pTask )
-{
+{	
 	switch( pTask->iTask )
 	{
 		case TASK_HEAL_OTHER_MOVE_TO_TARGET:
@@ -332,32 +304,24 @@ void CAI_ASW_HealOtherBehavior::RunTask( const Task_t *pTask )
 				break;
 			}
 
-		case TASK_HEAL_OTHER_DO_HEAL:
-			{
-				if ( m_bIsHealing && m_hHealTargetEnt )
-				{
-					m_hHealTargetEnt->TakeHealth( m_flHealAmount * m_hHealTargetEnt->GetMaxHealth(), DMG_GENERIC );
-				}
-
-				if ( m_hHealTargetEnt )
-				{
-					if ( !GetOuter()->FInAimCone( m_hHealTargetEnt->GetAbsOrigin() ) )
-					{
-						GetMotor()->SetIdealYawToTargetAndUpdate( m_hHealTargetEnt->GetAbsOrigin(), AI_KEEP_YAW_SPEED );
-					}
-				}
-
-				if ( GetOuter()->IsActivityFinished() )
-				{
-					TaskComplete();
-				}
-				break;
-			}
-
 		default:
 			BaseClass::RunTask( pTask );
 			break;
 	}
+}
+
+CBaseEntity* CAI_ASW_HealOtherBehavior::GetCurrentHealTarget()
+{
+	if ( m_hHealTargetEnt.Get() )
+	{
+		Vector	vDiff = m_hHealTargetEnt->GetAbsOrigin() - GetAbsOrigin();
+		if ( vDiff.Length() <= m_flHealDistance )
+				//&& GetOuter()->FInAimCone( m_hHealTargetEnt->BodyTarget( GetOuter()->WorldSpaceCenter() ) ) 
+		{
+			return m_hHealTargetEnt.Get();
+		}
+	}
+	return NULL;
 }
 
 
@@ -373,79 +337,12 @@ int CAI_ASW_HealOtherBehavior::SelectSchedule()
 	}
 	else
 	{
-		return SCHED_HEAL_OTHER_DO_HEAL;
+		return SCHED_HEAL_WAIT;
 	}
 
 //	return BaseClass::SelectSchedule();
 }
 
-
-void CAI_ASW_HealOtherBehavior::HandleBehaviorEvent( CBaseEntity *pInflictor, BehaviorEvent_t eEvent, int nParm )
-{
-	switch( eEvent )
-	{
-		case BEHAVIOR_EVENT_START_HEAL:
-			BeginHeal();
-			break;
-
-		case BEHAVIOR_EVENT_FINISH_HEAL:
-			EndHeal();
-			break;
-	}
-}
-
-
-void CAI_ASW_HealOtherBehavior::BeginHeal( )
-{
-	m_bIsHealing = true;
-
-	/*					CBeam *pBeam;
-	pBeam = CBeam::BeamCreate( GROUNDTURRET_BEAM_SPRITE, 1.0f );
-	if ( pBeam )
-	{
-	Vector vPos = GetAbsOrigin();
-	vPos.z += 16.0f;
-	pBeam->SetStartPos( vPos );
-	vPos = m_hHealTargetEnt->GetAbsOrigin();
-	vPos.z += 96.0f;
-	pBeam->SetEndPos( vPos );
-	pBeam->SetWidth( 1.0f );
-	pBeam->SetEndWidth( 10.0f );
-	pBeam->SetFadeLength( 16.0f );
-
-	pBeam->SetBrightness( 100 );
-	pBeam->SetColor( 255, 255, 255 );
-	pBeam->RelinkBeam();
-	pBeam->LiveForTime( 0.5f );
-	}
-	*/
-	Vector		vForward;
-	QAngle		Angles;
-
-	if ( m_hHealTargetEnt.Get() == NULL )
-	{
-		return;
-	}
-
-	vForward = m_hHealTargetEnt->GetAbsOrigin() - GetAbsOrigin();
-	vForward.NormalizeInPlace();
-
-	VectorAngles( vForward, Angles );
-
-	Vector vPos = GetAbsOrigin();
-	vPos.z += 16.0f;
-	DispatchParticleEffect( "heal_giver", vPos, Angles );
-
-	vPos = m_hHealTargetEnt->GetAbsOrigin();
-	vPos.z += 0.0f;
-
-	DispatchParticleEffect( "heal_receiver", PATTACH_POINT_FOLLOW, GetOuter(), "nozzle" );
-}
-
-void CAI_ASW_HealOtherBehavior::EndHeal( )
-{
-	m_bIsHealing = false;
-}
 
 
 
@@ -453,7 +350,6 @@ AI_BEGIN_CUSTOM_SCHEDULE_PROVIDER( CAI_ASW_HealOtherBehavior )
 
 	DECLARE_TASK( TASK_HEAL_OTHER_FIND_TARGET )
 	DECLARE_TASK( TASK_HEAL_OTHER_MOVE_TO_TARGET )
-	DECLARE_TASK( TASK_HEAL_OTHER_DO_HEAL )
 
 //	DECLARE_CONDITION( COND_HEAL_OTHER_HAS_TARGET )
 	DECLARE_CONDITION( COND_HEAL_OTHER_NOT_HAS_TARGET )
@@ -483,10 +379,10 @@ AI_BEGIN_CUSTOM_SCHEDULE_PROVIDER( CAI_ASW_HealOtherBehavior )
 
 	DEFINE_SCHEDULE
 	(
-		SCHED_HEAL_OTHER_DO_HEAL,
+		SCHED_HEAL_WAIT,
 		"	Tasks"
-		"		TASK_HEAL_OTHER_DO_HEAL				0"
-		"		TASK_SET_ACTIVITY					ACTIVITY:ACT_IDLE"
+		//"		TASK_HEAL_OTHER_DO_HEAL				0"
+		//"		TASK_SET_ACTIVITY					ACTIVITY:ACT_IDLE"
 		"		TASK_WAIT							0.1"
 		""
 		"	Interrupts"

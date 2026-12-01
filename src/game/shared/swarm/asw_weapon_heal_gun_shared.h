@@ -34,7 +34,8 @@ public:
     virtual void    Precache( void );
 
 	virtual void	PrimaryAttack( void );
-	virtual void	SecondaryAttack( void );
+	virtual void	SecondaryAttack();
+	virtual bool	SecondaryAttackUsesPrimaryAmmo() { return true; }
 	virtual bool	Reload( void );
 	virtual bool	HasAmmo();
 	virtual void	WeaponIdle( void );
@@ -48,7 +49,7 @@ public:
 	virtual bool		Holster( CBaseCombatWeapon *pSwitchingTo = NULL );
 	virtual void		Drop( const Vector &vecVelocity );
 	virtual bool		ShouldMarineMoveSlow();
-	virtual float		GetWeaponRange( void ) { return 240; }
+	static float		GetWeaponRange( void ) { return 240; }
 	virtual bool		IsOffensiveWeapon() { return false; }
 	virtual Class_T		Classify( void ) { return (Class_T)CLASS_ASW_HEAL_GUN; }
 
@@ -83,7 +84,10 @@ private:
 	//void	DoArcingHeal( float flBaseDamage, CBaseEntity *pLastHealed );
 #endif
 
+public:
 	bool	HealAttach( CBaseEntity *pEntity );
+	bool	HasHealAttachTarget( void )	{ return (m_hHealEntity.Get()) ? true : false; }
+private:
 	void	HealDetach();
 
 	void StartSearchSound();
@@ -105,6 +109,7 @@ private:
 	float	m_flLastDischargeTime;
 	trace_t m_AttackTrace;
 	float	m_flLastHealTime;
+	float	m_flNextHealMessageTime;
 	float	m_flTotalAmountHealed;
 };
 

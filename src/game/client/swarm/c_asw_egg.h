@@ -3,6 +3,7 @@
 
 #include "iasw_client_aim_target.h"
 #include "asw_shareddefs.h"
+#include "glow_outline_effect.h"
 
 class CNewParticleEffect;
 
@@ -22,10 +23,16 @@ public:
 	virtual const Vector& GetAimTargetPos(const Vector &vecFiringSrc, bool bWeaponPrefersFlatAiming) { return WorldSpaceCenter(); }
 	virtual const Vector& GetAimTargetRadiusPos(const Vector &vecFiringSrc) { return WorldSpaceCenter(); }
 
+	virtual void TraceAttack( const CTakeDamageInfo &info, const Vector &vecDir, trace_t *ptr );
+	virtual void Bleed( const CTakeDamageInfo &info, const Vector &vecPos, const Vector &vecDir, trace_t *ptr );
+
 	Class_T		Classify( void ) { return (Class_T) CLASS_ASW_EGG; }
 	virtual void OnDataChanged( DataUpdateType_t type );
 	virtual void UpdateFireEmitters();
 	virtual void UpdateOnRemove();
+	virtual void ClientThink();
+
+	//CGlowObject m_GlowObject;
 	bool m_bClientOnFire;
 	CNetworkVar(bool, m_bOnFire);
 	CNewParticleEffect	*m_pBurningEffect;

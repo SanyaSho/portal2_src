@@ -26,8 +26,6 @@ public:
 	virtual bool AllowedToPickup(CASW_Marine *pMarine) { return false; }
 	virtual bool IsUsable(CBaseEntity *pUser) { return false; }
 
-	static int m_nTrailSprite;
-
 	CHandle<CSprite>		m_pMainGlow;
 	CHandle<CSpriteTrail>	m_pGlowTrail;
 };

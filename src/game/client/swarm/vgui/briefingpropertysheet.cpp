@@ -1,10 +1,8 @@
 #include "cbase.h"
 #include "BriefingPropertySheet.h"
-#include "BriefingStartButton.h"
 #include "BriefingTooltip.h"
 #include "vgui_controls/Button.h"
 #include "controller_focus.h"
-#include "LoadoutPanel.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include <tier0/memdbgon.h>
@@ -77,26 +75,8 @@ void BriefingPropertySheet::ChangeActiveTab( int index )
 	{
 		if (GetActiveTab() != NULL && GetActiveTab() != GetTab(index) && GetNumPages() > 3)
 		{
-			//Msg("briefingpropertysheet playing sound\n");
-			//for (int i=0;i<GetNumPages();i++)
-			//{
-				//if (GetActiveTab() == GetTab(i))
-					//Msg("Current tab is %d (%d)\n", i, GetActiveTab());
-			//}
-			//Msg("Changing to tab %d (%d)\n", index, GetTab(index));
 			CLocalPlayerFilter filter;
 			C_BaseEntity::EmitSound( filter, -1 /*SOUND_FROM_LOCAL_PLAYER*/, "ASWInterface.TabClick2" );
-		}
-	}
-	if (GetNumPages() > 3 && GetPage(2))
-	{
-		LoadoutPanel *pLoadout = dynamic_cast<LoadoutPanel*>(GetPage(2));
-		if (pLoadout)
-		{
-			if (GetActivePage() == pLoadout && index != 2)
-			{			
-				pLoadout->OnLeftLoadoutPage();	
-			}
 		}
 	}
 	BaseClass::ChangeActiveTab(index);

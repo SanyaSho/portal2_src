@@ -172,7 +172,7 @@ void C_ASW_AOEGrenade_Projectile::UpdateTargetAOEEffects( void )
 		// Are we still buffing this target?
 		for ( int target = 0; target < m_hAOETargets.Count(); target++ )
 		{
-			if ( m_hAOETargets[target] && m_hAOETargets[target] == aoeTargetEffect.pTarget )
+			if ( m_hAOETargets[target] && m_hAOETargets[target] == aoeTargetEffect.hTarget.Get() )
 			{
 				bStillAOEGren = true;
 				break;
@@ -188,7 +188,7 @@ void C_ASW_AOEGrenade_Projectile::UpdateTargetAOEEffects( void )
 			ParticleProp()->StopEmission( aoeTargetEffect.pEffect );
 
 			// stop the sound on this marine
-			C_ASW_Marine *pMarine = dynamic_cast<C_ASW_Marine*>( m_hAOETargetEffects[oldi].pTarget );
+			C_ASW_Marine *pMarine = dynamic_cast<C_ASW_Marine*>( m_hAOETargetEffects[oldi].hTarget.Get() );
 			if ( pMarine && pMarine->GetCommander() )
 			{
 				C_ASW_Player *pLocalPlayer = C_ASW_Player::GetLocalASWPlayer();
@@ -217,7 +217,7 @@ void C_ASW_AOEGrenade_Projectile::UpdateTargetAOEEffects( void )
 				  m_hAOETargetEffects.IsValidIndex(i) ;
 				  i = m_hAOETargetEffects.Next(i) )
 			{
-				if ( m_hAOETargetEffects[i].pTarget == pTarget )
+				if ( m_hAOETargetEffects[i].hTarget.Get() == pTarget )
 				{
 					bHaveEffect = true;
 					break;
@@ -229,7 +229,7 @@ void C_ASW_AOEGrenade_Projectile::UpdateTargetAOEEffects( void )
 				CNewParticleEffect *pEffect = ParticleProp()->Create( GetArcEffectName(), PATTACH_ABSORIGIN_FOLLOW );
 
 				AOEGrenTargetFXList_t::IndexLocalType_t iIndex = m_hAOETargetEffects.AddToTail();
-				m_hAOETargetEffects[iIndex].pTarget = pTarget;
+				m_hAOETargetEffects[iIndex].hTarget = pTarget;
 				m_hAOETargetEffects[iIndex].pEffect = pEffect;
 				Assert( m_hAOETargetEffects[iIndex].me == &m_hAOETargetEffects[iIndex] );
 
@@ -444,12 +444,36 @@ void C_ASW_AOEGrenade_Projectile::ClientThink( void )
 			for ( int target = 0; target < m_hAOETargets.Count(); target++ )
 			{
 				C_BaseEntity *pTarget = m_hAOETargets[target].Get();
-				if ( pTarget && m_hAOETargetEffects[i].pEffect )
+				if ( m_hAOETargetEffects[i].hTarget.Get() == pTarget && m_hAOETargetEffects[i].pEffect )
 					UpdateParticleAttachments( m_hAOETargetEffects[i].pEffect, pTarget );	
 			}
 
 			i = m_hAOETargetEffects.Next( i );
 		}
+
+		/*
+		for ( int i = 0; i < m_hAOETargets.Count(); i++ )
+		{
+			C_BaseEntity *pTarget = m_hAOETargets[i].Get();
+
+			// Loops through the aoe targets, and make sure we have an effect for each of them
+			if ( pTarget )
+			{
+				bool bHaveEffect = false;
+
+				for ( AOEGrenTargetFXList_t::IndexLocalType_t j = m_hAOETargetEffects.Head() ;
+					m_hAOETargetEffects.IsValidIndex(j) ;
+					i = m_hAOETargetEffects.Next(j) )
+				{
+					if ( m_hAOETargetEffects[j].hTarget.Get() == pTarget && m_hAOETargetEffects[j].pEffect )
+					{
+						UpdateParticleAttachments( m_hAOETargetEffects[j].pEffect, pTarget );
+						break;
+					}
+				}
+			}
+		}
+		*/
 
 		m_fUpdateAttachFXTime = gpGlobals->curtime + 0.5f;
 	}

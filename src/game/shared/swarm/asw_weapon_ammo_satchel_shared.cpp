@@ -30,7 +30,7 @@ END_NETWORK_TABLE()
 BEGIN_PREDICTION_DATA( CASW_Weapon_Ammo_Satchel )
 END_PREDICTION_DATA()
 
-LINK_ENTITY_TO_CLASS( asw_weapon_ammo_satchel, CASW_Weapon_Ammo_Satchel );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_weapon_ammo_satchel, ASW_Weapon_Ammo_Satchel );
 PRECACHE_WEAPON_REGISTER( asw_weapon_ammo_satchel );
 
 #ifndef CLIENT_DLL
@@ -47,7 +47,7 @@ CASW_Weapon_Ammo_Satchel::CASW_Weapon_Ammo_Satchel()
 {
 	m_fLastAmmoDropTime = FLT_MIN;
 
-	m_nAmmoDrops = AMMO_SATCHEL_DEFAULT_DROP_COUNT;
+	//m_nAmmoDrops = AMMO_SATCHEL_DEFAULT_DROP_COUNT;
 }
 
 
@@ -90,64 +90,119 @@ void CASW_Weapon_Ammo_Satchel::DeployAmmoDrop()
 	}
 	m_fLastAmmoDropTime = gpGlobals->curtime;
 
-	if( m_nAmmoDrops <= 0 )
+	if( m_iClip1 <= 0 )
 	{
 		Assert( false );
 		return;
 	}
 
 	CASW_Marine *pMarine = GetMarine();
+	if ( !pMarine )
+		return;
+	
+	WeaponSound(SINGLE);
 
-	if (pMarine)		// firing from a marine
+#ifndef CLIENT_DLL
+	Vector	vecAiming	= pPlayer->GetAutoaimVectorForMarine(pMarine, GetAutoAimAmount(), GetVerticalAdjustOnlyAutoAimAmount());	// 45 degrees = 0.707106781187
+	Vector	vecSrc		= pMarine->Weapon_ShootPosition( ) + (vecAiming * 8);
+
+	if ( !pMarine->IsInhabited() && vecSrc.DistTo( pMarine->m_vecOffhandItemSpot ) < 150.0f )
 	{
-		WeaponSound(SINGLE);
+		vecSrc.x = pMarine->m_vecOffhandItemSpot.x;
+		vecSrc.y = pMarine->m_vecOffhandItemSpot.y;
+	}
 
-#ifndef CLIENT_DLL
-		Vector	vecAiming	= pPlayer->GetAutoaimVectorForMarine(pMarine, GetAutoAimAmount(), GetVerticalAdjustOnlyAutoAimAmount());	// 45 degrees = 0.707106781187
-		Vector	vecSrc		= pMarine->Weapon_ShootPosition( ) + (vecAiming * 8);
+	Vector newVel = GetBulletSpread();
+	if ( pMarine->GetWaterLevel() == 3 )
+	{		
+		CBaseEntity::EmitSound( "ASW_Ammobag.Fail" );
+		return;
+	}
+	
+	Vector vecSatchelMins = Vector(-20,-20,0);
+	Vector vecSatchelMaxs = Vector(20,20,60);
+	trace_t tr;
 
-		Vector newVel = GetBulletSpread();
-		if ( pMarine->GetWaterLevel() != 3 )
+	UTIL_TraceHull( vecSrc + Vector( 0, 0, 50 ),
+				vecSrc + Vector( 0, 0, -50 ),
+				vecSatchelMins,
+				vecSatchelMaxs,
+				MASK_SOLID,
+				pMarine,
+				COLLISION_GROUP_NONE,
+				&tr );
+
+	if ( tr.startsolid || tr.allsolid || ( tr.DidHit() && tr.fraction <= 0 ) || tr.fraction >= 1.0f ) // if there's something in the way, or no floor, don't deploy
+	{
+		// Try right under the player
+		vecSrc = pMarine->GetAbsOrigin();
+
+		UTIL_TraceHull( vecSrc + Vector( 0, 0, 50 ),
+			vecSrc + Vector( 0, 0, 50 ),
+			vecSatchelMins,
+			vecSatchelMaxs,
+			MASK_SOLID,
+			pMarine,
+			COLLISION_GROUP_NONE,
+			&tr );
+
+		if ( tr.startsolid || tr.allsolid || ( tr.DidHit() && tr.fraction <= 0 ) || tr.fraction >= 1.0f )
 		{
-			Vector vecSatchelMins = Vector(-26,-26,0);
-			Vector vecSatchelMaxs = Vector(26,26,60);
-			trace_t tr;
+			// Ok, fail
+			CBaseEntity::EmitSound( "ASW_Ammobag.Fail" );
+			return;
+		}
+	}
 
-			UTIL_TraceHull( vecSrc + Vector(0, 0, 30),
-						vecSrc - Vector( 0, 0, 30 ),
-						vecSatchelMins,
-						vecSatchelMaxs,
-						MASK_SOLID,
-						pMarine,
-						COLLISION_GROUP_NONE,
-						&tr );
+	vecSrc.z = tr.endpos.z;
 
-			if ( tr.startsolid || tr.allsolid || ( tr.DidHit() && tr.fraction <= 0 ) || tr.fraction > 1.0f ) // if there's something in the way, or no floor, don't deploy
-				return;
+	CASW_Ammo_Drop *pAmmoDrop = (CASW_Ammo_Drop *)CreateEntityByName( "asw_ammo_drop" );	
 
-			CASW_Ammo_Drop* pAmmoDrop = (CASW_Ammo_Drop *)CreateEntityByName( "asw_ammo_drop" );	
+	UTIL_TraceLine( vecSrc, vecSrc + Vector(0, 0, -60), 
+		MASK_SOLID_BRUSHONLY, this, COLLISION_GROUP_NONE, &tr);
 
-			UTIL_TraceLine( vecSrc, vecSrc + Vector(0, 0, -60), 
-				MASK_SOLID_BRUSHONLY, this, COLLISION_GROUP_NONE, &tr);
+	UTIL_SetOrigin( pAmmoDrop, tr.endpos );
+	pAmmoDrop->SetDeployer( pMarine );
+	DispatchSpawn( pAmmoDrop );
+	pAmmoDrop->PlayDeploySound();
 
-			UTIL_SetOrigin( pAmmoDrop, tr.endpos );
-			pAmmoDrop->Spawn();
-			pAmmoDrop->PlayDeploySound();
+	// Rotate it in the marine's facing direction
+	QAngle angMarine = pMarine->GetAbsAngles();
+	angMarine.x = 0;
+	angMarine.z = 0;
+	pAmmoDrop->SetAbsAngles( angMarine );
 
-			DispatchParticleEffect( "ammo_satchel_take_med", pAmmoDrop->GetAbsOrigin() + Vector( 0, 0, 4 ), vec3_angle );
+	CBaseEntity *pHelpHelpImBeingSupressed = (CBaseEntity*) te->GetSuppressHost();
+	te->SetSuppressHost( NULL );
+	DispatchParticleEffect( "ammo_satchel_take_med", pAmmoDrop->GetAbsOrigin() + Vector( 0, 0, 4 ), vec3_angle );
+	te->SetSuppressHost( pHelpHelpImBeingSupressed );
+	pMarine->OnWeaponFired( this, 1 );
+
+	IGameEvent * event = gameeventmanager->CreateEvent( "player_deploy_ammo" );
+	if ( event )
+	{
+		CASW_Marine *pMarine = GetMarine();
+		CASW_Player *pPlayer = NULL;
+
+		if ( pMarine )
+		{
+			pPlayer = pMarine->GetCommander();
 		}
 
-#endif				
+		event->SetInt( "userid", ( pPlayer ? pPlayer->GetUserID() : 0 ) );
 
-		m_nAmmoDrops -= 1;
-		if ( m_nAmmoDrops <= 0 )
-		{
-#ifndef CLIENT_DLL
-			pMarine->Weapon_Detach(this);
-			Kill();
+		gameeventmanager->FireEvent( event );
+	}
 #endif
-			pMarine->SwitchToNextBestWeapon( NULL );
-		}
+
+	m_iClip1--;
+	if ( m_iClip1 <= 0 )
+	{
+#ifndef CLIENT_DLL
+		pMarine->Weapon_Detach(this);
+		Kill();
+#endif
+		pMarine->SwitchToNextBestWeapon( NULL );
 	}
 }
 

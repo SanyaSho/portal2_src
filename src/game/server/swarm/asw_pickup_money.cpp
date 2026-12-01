@@ -12,8 +12,6 @@
 
 #define MONEY_MODEL "models/swarm/MortarBugProjectile/MortarBugProjectile.mdl"
 
-int CASW_Pickup_Money::m_nTrailSprite = 0;
-
 IMPLEMENT_SERVERCLASS_ST(CASW_Pickup_Money, DT_ASW_Pickup_Money)
 END_SEND_TABLE()
 
@@ -67,8 +65,7 @@ void CASW_Pickup_Money::Precache( void )
 	PrecacheModel( MONEY_MODEL );
 	PrecacheModel("sprites/redglow1.vmt");
 	PrecacheModel("sprites/bluelaser1.vmt");
-	PrecacheScriptSound("ASW_Money.Pickup");
-	m_nTrailSprite = PrecacheModel("sprites/twinkle01.vmt");
+	//PrecacheScriptSound("ASW_Money.Pickup");
 }
 
 void CASW_Pickup_Money::ItemTouch( CBaseEntity *pOther )
@@ -81,7 +78,7 @@ void CASW_Pickup_Money::ItemTouch( CBaseEntity *pOther )
 		return;
 
 	// Disappear with a satisfying sound and increment the player's money
-	EmitSound("ASW_Money.Pickup");	
+	//EmitSound("ASW_Money.Pickup");	
 	if ( ASWGameResource() )
 	{
 		ASWGameResource()->IncrementMoney( 10 );

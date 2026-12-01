@@ -17,6 +17,7 @@
 #include "asw_weapon_parse.h"
 #include "asw_equipment_list.h"
 #include "asw_circularprogressbar.h"
+#include <vgui/IInput.h>
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -29,17 +30,22 @@ using namespace vgui;
 DECLARE_HUDELEMENT( CASW_Hud_Master );
 DECLARE_HUD_MESSAGE( CASW_Hud_Master, ASWOrderUseItemFX );
 DECLARE_HUD_MESSAGE( CASW_Hud_Master, ASWOrderStopItemFX );
+DECLARE_HUD_MESSAGE( CASW_Hud_Master, ASWInvalidDesination );
 
-#define	NUM_USE_ITEM_ORDER_CLASSES	20
+/////////////////////////////////////////////
+// DO NOT CHANGE THE ORDER OF THESE UNLESS YOU
+// CHANGE THE ORDER IN THE PARTICLE SHEET AS WELL
+// "materialsrc\vgui\swarm\EquipIcons\particles\EquipUseIcons_particle.mks"
+// They need to match exactly!
+/////////////////////////////////////////////
+#define	NUM_USE_ITEM_ORDER_CLASSES	19
 const char *pszUseItemOrderClasses[NUM_USE_ITEM_ORDER_CLASSES] = {
 	"cancel",
-	"asw_weapon_bait",
 	"asw_weapon_buff_grenade",
 	"asw_weapon_freeze_grenades",
 	"asw_weapon_grenades",
 	"asw_weapon_laser_mines",
 	"asw_weapon_mines",
-	"asw_weapon_t75",
 	"asw_weapon_tesla_trap",
 	"asw_weapon_heal_grenade",
 	"asw_weapon_sentry",
@@ -52,6 +58,7 @@ const char *pszUseItemOrderClasses[NUM_USE_ITEM_ORDER_CLASSES] = {
 	"asw_weapon_welder",
 	"asw_weapon_stim",
 	"asw_weapon_ammo_satchel",
+	"hacking_icon",
 };
 
 CASW_Hud_Master::CASW_Hud_Master( const char *pElementName ) :
@@ -75,8 +82,8 @@ CASW_Hud_Master::CASW_Hud_Master( const char *pElementName ) :
 	m_pLocalMarineActiveWeapon = NULL;
 	m_flLastReloadProgress = 0;
 	m_flLastNextAttack = 0;
-	m_flLastActiveReloadStart = 0;
-	m_flLastActiveReloadEnd = 0;
+	m_flLastFastReloadStart = 0;
+	m_flLastFastReloadEnd = 0;
 
 	m_flLastHealthChangeTime = 0.0f;
 	m_flCurHealthPercent = 1.0f;
@@ -94,6 +101,7 @@ void CASW_Hud_Master::Init()
 
 	HOOK_HUD_MESSAGE( CASW_Hud_Master, ASWOrderUseItemFX );
 	HOOK_HUD_MESSAGE( CASW_Hud_Master, ASWOrderStopItemFX );
+	HOOK_HUD_MESSAGE( CASW_Hud_Master, ASWInvalidDesination );
 }
 
 void CASW_Hud_Master::VidInit()
@@ -243,49 +251,78 @@ void CASW_Hud_Master::OnThink()
 						m_SquadMateInfo[ nPosition ].nMaxClips *= 2;
 					}
 					m_SquadMateInfo[ nPosition ].flAmmoFraction = pMR->GetAmmoPercent();
+					//Msg( "Setting squadmate %d ammo to %f.  clip1 is %d max is %d\n", nPosition, pMR->GetAmmoPercent(),
+						//m_SquadMateInfo[ nPosition ].pWeapon->Clip1(), m_SquadMateInfo[ nPosition ].pWeapon->GetMaxClip1() );
 				}
 				else
 				{
 					m_SquadMateInfo[ nPosition ].nClips = 0;
 					m_SquadMateInfo[ nPosition ].nMaxClips = 0;
 					m_SquadMateInfo[ nPosition ].flAmmoFraction = 0;
+					//Msg( "Setting squadmate %d ammo to zero 1\n", nPosition );
 				}
 
 				
 
-				// TODO: Search primary and secondary slots for a usable item first
-				C_ASW_Weapon *pExtraItem = NULL;
-				for ( int k = 0; k < ASW_NUM_INVENTORY_SLOTS; k++ )
+				// Search primary and secondary slots for a usable item first
+				C_ASW_Weapon *( pExtraItem[ 2 ] ) = { NULL, NULL };
+				int nInventoryIndex[ 2 ];
+
+				int nItemCount = 0;
+				for ( int k = 0; k < ASW_NUM_INVENTORY_SLOTS && nItemCount < 2; k++ )
 				{
 					C_ASW_Weapon *pWeapon = pMarine->GetASWWeapon( k );
 					if ( !pWeapon )
 						continue;
 
 					const CASW_WeaponInfo* pInfo = pWeapon->GetWeaponInfo();
-					if ( !pInfo || !pInfo->m_bOffhandActivate )		// TODO: Fix for sentry guns
+					if ( !pInfo || !( pInfo->m_bOffhandActivate || ( pInfo->m_bHUDPlayerActivate && pMR->IsInhabited() ) ) )
 						continue;
 
-					pExtraItem = pWeapon;
-					m_SquadMateInfo[ nPosition ].nExtraItemInventoryIndex = k;
-					break;
+					pExtraItem[ nItemCount ] = pWeapon;
+					nInventoryIndex[ nItemCount ] = k;
+					nItemCount++;
 				}
- 				if ( pExtraItem )
+
+				bool bWalking = ( pPlayer->GetMarine() && pPlayer->GetMarine()->m_bWalking );
+				if ( bWalking )
 				{
-					m_SquadMateInfo[ nPosition ].pExtraItemInfo = pExtraItem->GetWeaponInfo();
-					m_SquadMateInfo[ nPosition ].nEquipmentListIndex = pExtraItem->GetEquipmentListIndex();
-					m_SquadMateInfo[ nPosition ].nExtraItemQuantity = pExtraItem->Clip1();
+					int poop = 1;
+					poop = 2;
+				}
+
+				int nItemSelect = bWalking ? 1 : 0;
+				int nItemShift = nItemSelect == 0 ? 1 : 0;
+
+ 				if ( pExtraItem[ nItemSelect ] )
+				{
+					m_SquadMateInfo[ nPosition ].pExtraItemInfo = pExtraItem[ nItemSelect ]->GetWeaponInfo();
+					m_SquadMateInfo[ nPosition ].nExtraItemInventoryIndex = nInventoryIndex[ nItemSelect ];
+					m_SquadMateInfo[ nPosition ].nEquipmentListIndex = pExtraItem[ nItemSelect ]->GetEquipmentListIndex();
+					m_SquadMateInfo[ nPosition ].nExtraItemQuantity = pExtraItem[ nItemSelect ]->Clip1();
 				}
 				else
 				{
 					m_SquadMateInfo[ nPosition ].pExtraItemInfo = NULL;
 				}
+
+				if ( pExtraItem[ nItemShift ] )
+				{
+					m_SquadMateInfo[ nPosition ].pExtraItemInfoShift = pExtraItem[ nItemShift ]->GetWeaponInfo();
+				}
+				else
+				{
+					m_SquadMateInfo[ nPosition ].pExtraItemInfoShift = NULL;
+				}
 			}
 			else
 			{
 				m_SquadMateInfo[ nPosition ].pExtraItemInfo = NULL;
+				m_SquadMateInfo[ nPosition ].pExtraItemInfoShift = NULL;
 				m_SquadMateInfo[ nPosition ].pWeapon = NULL;
 				m_SquadMateInfo[ nPosition ].nClips = 0;
 				m_SquadMateInfo[ nPosition ].flAmmoFraction = 0;
+				//Msg( "Setting squadmate %d ammo to zero 2\n", nPosition );
 			}
 
 			nPosition++;
@@ -294,10 +331,10 @@ void CASW_Hud_Master::OnThink()
 
 	for ( int i = nPosition; i < MAX_SQUADMATE_HUD_POSITIONS; i++ )
 	{
-		m_SquadMateInfo[ nPosition ].bPositionActive = false;
+		m_SquadMateInfo[ i ].bPositionActive = false;
 	}
 
-	UpdatePortraitVideo();
+	//UpdatePortraitVideo();
 
 	// loops through to see if we have effects that are flagged to die after a certain time
 	HotbarOrderEffectsList_t::IndexLocalType_t f = m_hHotbarOrderEffects.Head();
@@ -326,7 +363,7 @@ void CASW_Hud_Master::Paint( void )
 	C_ASW_Player *pPlayer = C_ASW_Player::GetLocalASWPlayer();
 	if ( !pPlayer )
 		return;
-
+ 
 	// gather data for local player
 	m_pLocalMarine = C_ASW_Marine::GetLocalMarine();		// only valid inside OnThink and Paint
 	m_hLocalMarine = m_pLocalMarine;		// take a handle copy for things like the CLocatorPanel which want to find this outside of our Paint
@@ -338,12 +375,12 @@ void CASW_Hud_Master::Paint( void )
 		// clips
 		int nTotalBullets = m_pLocalMarine->GetAmmoCount( m_pLocalMarineActiveWeapon->GetPrimaryAmmoType() );
 		int nMaxClip = m_pLocalMarineActiveWeapon->GetMaxClip1();
-		m_nLocalMarineClips = nTotalBullets / nMaxClip;		// TODO: Ammo bag?
+		m_nLocalMarineClips = nMaxClip == 0 ? 1 : nTotalBullets / nMaxClip;		// TODO: Ammo bag?
 
 		int nAmmoIndex = m_pLocalMarineActiveWeapon->GetPrimaryAmmoType();
 		int nGuns = m_pLocalMarine->GetNumberOfWeaponsUsingAmmo( nAmmoIndex );
 		int nMaxBullets = GetAmmoDef()->MaxCarry( nAmmoIndex, m_pLocalMarine ) * nGuns;
-		m_nLocalMarineMaxClips = nMaxBullets / nMaxClip;
+		m_nLocalMarineMaxClips = nMaxClip == 0 ? 1 : nMaxBullets / nMaxClip;
 
 		if ( m_pLocalMarineActiveWeapon->DisplayClipsDoubled() )
 		{
@@ -380,7 +417,7 @@ void CASW_Hud_Master::Paint( void )
 
 		m_colorMain =	Color( 255, 255, 255, 255 );
 		m_colorBG =		Color( 255, 255, 255, 255 );
-		m_colorDelay =	Color( 128, 128, 128, 255 );
+		m_colorDelay =	Color( 255, 255, 255, 255 );
 
 		// the Delay bar is fading or animating
 		if ( (m_flLastHealthChangeTime + flTimeToFade) >= gpGlobals->curtime && m_bFading )
@@ -442,7 +479,7 @@ void CASW_Hud_Master::Paint( void )
 // 			m_colorDelay = Color( 255, 240, 240, flAlphaDelay );
 // 		else if( m_bFading && m_flCurHealthPercent < m_flPrevHealthPercent )
 // 			m_colorDelay = Color( 255, 160, 32, flAlphaDelay );
-		m_colorDelay = Color( 128, 128, 128, flAlphaDelay );
+		m_colorDelay = Color( 255, 255, 255, flAlphaDelay );
 
 		if ( flHealthPercent < 0.6 )
 		{
@@ -483,9 +520,9 @@ void CASW_Hud_Master::Paint( void )
 		if ( i == nCurrentMarine )
 		{
 			m_nMarinePortrait_x = cursor_x;
-			cursor_x += YRES( 172 );
+			cursor_x += m_nSquadMates_x;
 		}
-		else
+		else if ( nSquadMate < MAX_SQUADMATE_HUD_POSITIONS )
 		{
 			m_SquadMateInfo[ nSquadMate ].xpos = cursor_x;
 			cursor_x += m_nSquadMates_spacing;
@@ -556,11 +593,40 @@ bool CASW_Hud_Master::LookupElementBounds( const char *elementName, int &x, int 
 		CASW_Weapon *pWeapon = m_hLocalMarine->GetASWWeapon( ASW_INVENTORY_SLOT_EXTRA );
 		if ( pWeapon )
 		{
-			const CASW_WeaponInfo *pInfo = pWeapon->GetWeaponInfo();
-			x = YRES( pInfo->m_iHUDIconOffsetX ) + m_nExtraItem_x + m_nMarinePortrait_x;
-			y = YRES( pInfo->m_iHUDIconOffsetY ) + m_nExtraItem_y + m_nMarinePortrait_y;
+			x = m_nExtraItem_x + m_nMarinePortrait_x;
+			y = m_nExtraItem_y + m_nMarinePortrait_y;
 			wide = m_nWeapon_w;
 			tall = m_nWeapon_t;
+		}
+	}
+	else if ( StringHasPrefix( elementName, "squadpanel" ) )
+	{
+		int nPanel = atoi( elementName + 10 ) - 1;
+
+		if ( nPanel < 0 && nPanel >= MAX_SQUADMATE_HUD_POSITIONS )
+		{
+			return false;
+		}
+
+		if ( m_SquadMateInfo[ nPanel ].hMarine.Get() == NULL )
+		{
+			return false;
+		}
+
+		CASW_Weapon *pWeapon = m_SquadMateInfo[ nPanel ].hMarine->GetASWWeapon( ASW_INVENTORY_SLOT_EXTRA );
+		if ( !pWeapon )
+		{
+			return false;
+		}
+
+		if ( pWeapon )
+		{
+			x = m_SquadMateInfo[ nPanel ].xpos;
+			y = m_nSquadMates_y;
+			x += m_nSquadMate_ExtraItem_x;
+			y += m_nSquadMate_ExtraItem_y;
+			wide = m_nSquadMate_ExtraItem_w;
+			tall = m_nSquadMate_ExtraItem_t;
 		}
 	}
 	else if ( V_strcmp( elementName, "altammo" ) == 0 )
@@ -653,7 +719,8 @@ void CASW_Hud_Master::PaintLocalMarinePortrait()
 		);
 
 	float flHealthFraction = m_pLocalMarineResource->GetHealthPercent();
-
+ 
+	// draw recent damage
 	surface()->DrawSetColor( m_colorDelay );
 	ASWCircularProgressBar::DrawCircleSegmentAtPosition(
 		m_nMarinePortrait_circle_x + m_nMarinePortrait_circle_bg_w * 0.5f,
@@ -661,17 +728,9 @@ void CASW_Hud_Master::PaintLocalMarinePortrait()
 		m_nMarinePortrait_circle_bg_w * 0.5f,
 		m_nMarinePortrait_circle_bg_t * 0.5f,
 		0.75f * ( m_flMainProgress ), 0.75f * ( m_flDelayProgress ), true, 180, -180,
-		HUD_UV_COORDS( Sheet1, UV_marine_health_circle_FG ) );
+		HUD_UV_COORDS( Sheet1, UV_marine_health_circle_FG_subtract ) );
 
-	surface()->DrawSetColor( Color( 255, 255, 255, 255 ) );
-	ASWCircularProgressBar::DrawCircleSegmentAtPosition(
-		m_nMarinePortrait_circle_x + m_nMarinePortrait_circle_bg_w * 0.5f,
-		m_nMarinePortrait_circle_y + m_nMarinePortrait_circle_bg_t * 0.5f,
-		m_nMarinePortrait_circle_bg_w * 0.5f,
-		m_nMarinePortrait_circle_bg_t * 0.5f,
-		0, flHealthFraction * 0.75f, true, 180, -180,
-		HUD_UV_COORDS( Sheet1, UV_marine_health_circle_FG ) );
-
+	// draw infestation
 	if ( m_pLocalMarineResource->IsInfested() )
 	{
 		float flInfestation = m_pLocalMarineResource->GetInfestedPercent();
@@ -683,9 +742,37 @@ void CASW_Hud_Master::PaintLocalMarinePortrait()
 			m_nMarinePortrait_circle_y + m_nMarinePortrait_circle_bg_t * 0.5f,
 			m_nMarinePortrait_circle_bg_w * 0.5f,
 			m_nMarinePortrait_circle_bg_t * 0.5f,
-			( flHealthFraction - flInfestation ) * 0.75f, ( flHealthFraction * 0.75f ), true, 180, -180,
+			flInfestation  * 0.75f, ( flHealthFraction * 0.75f ), true, 180, -180,
 			HUD_UV_COORDS( Sheet1, UV_marine_health_circle_FG_infested ) );
+
+		// draw uninfested health bar
+		float flUninfestedHealth = flHealthFraction - flInfestation;
+		if ( flUninfestedHealth > 0.0f )
+		{
+			surface()->DrawSetColor( Color( 255, 255, 255, 255 ) );
+			ASWCircularProgressBar::DrawCircleSegmentAtPosition(
+				m_nMarinePortrait_circle_x + m_nMarinePortrait_circle_bg_w * 0.5f,
+				m_nMarinePortrait_circle_y + m_nMarinePortrait_circle_bg_t * 0.5f,
+				m_nMarinePortrait_circle_bg_w * 0.5f,
+				m_nMarinePortrait_circle_bg_t * 0.5f,
+				0, flUninfestedHealth * 0.75f, true, 180, -180,
+				HUD_UV_COORDS( Sheet1, UV_marine_health_circle_FG ) );
+		}
 	}
+	else
+	{
+		// draw health bar
+		surface()->DrawSetColor( Color( 255, 255, 255, 255 ) );
+		ASWCircularProgressBar::DrawCircleSegmentAtPosition(
+			m_nMarinePortrait_circle_x + m_nMarinePortrait_circle_bg_w * 0.5f,
+			m_nMarinePortrait_circle_y + m_nMarinePortrait_circle_bg_t * 0.5f,
+			m_nMarinePortrait_circle_bg_w * 0.5f,
+			m_nMarinePortrait_circle_bg_t * 0.5f,
+			0, flHealthFraction * 0.75f, true, 180, -180,
+			HUD_UV_COORDS( Sheet1, UV_marine_health_circle_FG ) );
+	}
+
+	
 
 	// class icon/special status
 	surface()->DrawSetColor( 255, 255, 255, 255 );
@@ -702,13 +789,16 @@ void CASW_Hud_Master::PaintLocalMarinePortrait()
 		const CASW_WeaponInfo *pInfo = m_pLocalMarineActiveWeapon->GetWeaponInfo();
 		surface()->DrawSetTexture( m_nSheet_StencilID );
 
-		surface()->DrawTexturedSubRect(
-			m_nMarinePortrait_x + m_nMarinePortrait_bullets_icon_x,
-			m_nMarinePortrait_y + m_nMarinePortrait_bullets_icon_y,
-			m_nMarinePortrait_x + m_nMarinePortrait_bullets_icon_x + m_nMarinePortrait_bullets_icon_w,
-			m_nMarinePortrait_y + m_nMarinePortrait_bullets_icon_y + m_nMarinePortrait_bullets_icon_t,
-			HUD_UV_COORDS( Sheet_Stencil, UV_hud_ammo_bullets )
-			);
+		if ( pInfo->m_iShowBulletsOnHUD )
+		{
+			surface()->DrawTexturedSubRect(
+				m_nMarinePortrait_x + m_nMarinePortrait_bullets_icon_x,
+				m_nMarinePortrait_y + m_nMarinePortrait_bullets_icon_y,
+				m_nMarinePortrait_x + m_nMarinePortrait_bullets_icon_x + m_nMarinePortrait_bullets_icon_w,
+				m_nMarinePortrait_y + m_nMarinePortrait_bullets_icon_y + m_nMarinePortrait_bullets_icon_t,
+				HUD_UV_COORDS( Sheet_Stencil, UV_hud_ammo_bullets )
+				);
+		}
 
 		if ( pInfo->m_iShowGrenadesOnHUD )
 		{
@@ -961,14 +1051,39 @@ void CASW_Hud_Master::PaintLocalMarineInventory()
 				}
 				case ASW_INVENTORY_SLOT_EXTRA:
 				{
-					x += m_nExtraItem_x + m_nMarinePortrait_x;
-					y += m_nExtraItem_y + m_nMarinePortrait_y;
+					x = m_nExtraItem_x + m_nMarinePortrait_x;
+					y = m_nExtraItem_y + m_nMarinePortrait_y;
 					w = m_nExtraItem_w;
 					t = m_nExtraItem_t;
 					break;
 				}
 			}
+
+			// darken icon if we can't use the item right now
+			if ( pInfo->m_bShowBatteryCharge && pWeapon->GetBatteryCharge() < pWeapon->GetMinBatteryChargeToActivate() )
+			{
+				surface()->DrawSetColor( 33, 71, 96, 192 );
+			}
+
 			surface()->DrawTexturedRect( x, y, x + w, y + t );
+
+			if ( pInfo->m_bShowBatteryCharge )
+			{
+				x += m_nExtraItem_battery_x;
+				y += m_nExtraItem_battery_y;
+				w = m_nExtraItem_battery_w;
+				t = m_nExtraItem_battery_t;
+
+				float flCharge = pWeapon->GetBatteryCharge();
+				
+				surface()->DrawOutlinedRect( x, y, x + w, y + t );
+				// inset by 2 pixels
+				x += 2;
+				y += 2;
+				w = ( w - 4 ) * flCharge;
+				t -= 4;
+				surface()->DrawFilledRect( x, y, x + w, y + t );
+			}
 			// TODO: Powered up
 			// TODO: Weapon swaps
 		}
@@ -985,31 +1100,41 @@ void CASW_Hud_Master::PaintSquadMatesInventory()
 			int y = m_nSquadMates_y;
 
 			surface()->DrawSetColor( 66, 142, 192, 255 );
-			x += m_nSquadMate_ExtraItem_x + YRES( m_SquadMateInfo[ i ].pExtraItemInfo->m_iHUDIconOffsetX );
-			y += m_nSquadMate_ExtraItem_y + YRES( m_SquadMateInfo[ i ].pExtraItemInfo->m_iHUDIconOffsetY );
+			x += m_nSquadMate_ExtraItem_x;// + YRES( m_SquadMateInfo[ i ].pExtraItemInfo->m_iHUDIconOffsetX );
+			y += m_nSquadMate_ExtraItem_y;// + YRES( m_SquadMateInfo[ i ].pExtraItemInfo->m_iHUDIconOffsetY );
 
 			int w = m_nSquadMate_ExtraItem_w;
 			int h = m_nSquadMate_ExtraItem_t;
-
-			if ( !m_SquadMateInfo[ i ].pExtraItemInfo->m_bExtra )
-			{
-				//x -= m_nSquadMate_ExtraItem_w * 0.5f;
-				//m_nSquadMate_ExtraItem_y += m_nSquadMate_ExtraItem_t 
-				//m_nSquadMate_ExtraItem_t *= 0.75f;
-				//y = m_nSquadMate_ExtraItem_t * 2;	
-				w *= 2;
-
-				w *= 0.7f;
-				h *= 0.7f;
-
-				x += w * 0.2f;
-				y += w * 0.1f;
-			}
-
+			
 			surface()->DrawSetTexture( ASWEquipmentList()->GetEquipIconTexture( !m_SquadMateInfo[ i ].pExtraItemInfo->m_bExtra, m_SquadMateInfo[ i ].nEquipmentListIndex ) );
-			surface()->DrawTexturedRect( x, y, x + w, y + h );
+			if ( m_SquadMateInfo[ i ].pExtraItemInfo->m_bZoomHotbarIcon )
+			{
+				vgui::Vertex_t zoomed_hotbar_icon_points[4] = 
+				{ 
+					vgui::Vertex_t( Vector2D(x,		y),		Vector2D( 0.3f, 0.1f ) ), 
+					vgui::Vertex_t( Vector2D(x + w, y),		Vector2D( 0.7f, 0.1f ) ), 
+					vgui::Vertex_t( Vector2D(x + w, y + h),	Vector2D( 0.7f, 0.9f ) ), 
+					vgui::Vertex_t( Vector2D(x,		y + h),		Vector2D( 0.3f, 0.9f ) )
+				}; 	
+				vgui::surface()->DrawTexturedPolygon( 4, zoomed_hotbar_icon_points );
+			}
+			else
+			{
+				if ( !m_SquadMateInfo[ i ].pExtraItemInfo->m_bExtra )
+				{
+					x -= w * 0.5f;
+					w *= 2;
+
+					w *= 0.7f;
+					h *= 0.7f;
+
+					x += w * 0.2f;
+					y += w * 0.1f;
+				}
+
+				surface()->DrawTexturedRect( x, y, x + w, y + h );
+			}
 			// TODO: Powered up
-			// TODO: Charges
 			// TODO: Weapon swaps
 		}
 	}
@@ -1028,8 +1153,8 @@ void CASW_Hud_Master::PaintFastReload()
 	Color colorWindow =	Color( 170, 170, 170, 255 );
 	Color colorBar =	Color( 255, 255, 255, 255 );
 	float flAlphaFade = 1.0f;
-	bool bFailure = pWeapon->m_bActiveReloadFailure;
-	bool bSuccess = pWeapon->m_bActiveReloadSuccess;
+	bool bFailure = pWeapon->m_bFastReloadFailure;
+	bool bSuccess = pWeapon->m_bFastReloadSuccess;
 	float fStart = pWeapon->m_fReloadStart;
 	if ( !bFailure && !bSuccess )
 	{
@@ -1050,8 +1175,8 @@ void CASW_Hud_Master::PaintFastReload()
 	if ( !bFailure && !bSuccess )
 	{
 		m_flLastReloadProgress = flProgress;
-		m_flLastActiveReloadStart = ((pWeapon->m_fFastReloadStart - fStart) / fTotalTime)+0.015f;
-		m_flLastActiveReloadEnd = ((pWeapon->m_fFastReloadEnd - fStart) / fTotalTime)-0.015f;
+		m_flLastFastReloadStart = ((pWeapon->m_fFastReloadStart - fStart) / fTotalTime)+0.015f;
+		m_flLastFastReloadEnd = ((pWeapon->m_fFastReloadEnd - fStart) / fTotalTime)-0.015f;
 	}
 	//Msg( "C: %f - %f - %f Reload Progress = %f\n", gpGlobals->curtime, fFastStart, fFastEnd, flProgress );
 
@@ -1091,9 +1216,9 @@ void CASW_Hud_Master::PaintFastReload()
 
 	// draw fast section
 	surface()->DrawSetColor( colorWindow );
-	surface()->DrawFilledRect( x + m_nFastReload_w * m_flLastActiveReloadStart,
+	surface()->DrawFilledRect( x + m_nFastReload_w * m_flLastFastReloadStart,
 								y + 2,
-								x + m_nFastReload_w * m_flLastActiveReloadEnd,
+								x + m_nFastReload_w * m_flLastFastReloadEnd,
 								y2 - 2 );
 	
 	// draw progress
@@ -1120,29 +1245,6 @@ void CASW_Hud_Master::PaintText()
 										 m_nMarinePortrait_y + m_nMarinePortrait_weapon_name_y );
 		surface()->DrawUnicodeString( g_pVGuiLocalize->FindSafe( pInfo->szPrintName ) );
 
-		// low ammo
-		if ( ( int( gpGlobals->curtime*4 ) % 2 ) == 0 )
-		{
-			bool bReloading = ( m_pLocalMarineActiveWeapon && m_pLocalMarineActiveWeapon->IsReloading() );
-			if ( !bReloading )
-			{
-				if ( m_pLocalMarineResource->GetAmmoPercent() <= 0 )
-				{
-					surface()->DrawSetTextColor( 255, 0, 0, 255 );
-					surface()->DrawSetTextPos( m_nMarinePortrait_x + m_nMarinePortrait_low_ammo_x,
-						m_nMarinePortrait_y + m_nMarinePortrait_low_ammo_y );
-					surface()->DrawUnicodeString( g_pVGuiLocalize->FindSafe( "#asw_no_ammo" ) );
-				}
-				else if ( m_pLocalMarineResource->IsLowAmmo() )
-				{
-					surface()->DrawSetTextColor( 255, 0, 0, 255 );
-					surface()->DrawSetTextPos( m_nMarinePortrait_x + m_nMarinePortrait_low_ammo_x,
-						m_nMarinePortrait_y + m_nMarinePortrait_low_ammo_y );
-					surface()->DrawUnicodeString( g_pVGuiLocalize->FindSafe( "#asw_low_ammo" ) );
-				}
-			}
-		}
-
 		// > 5 clips
 		static wchar_t wszBullets[ 6 ];
 		if ( pInfo->m_iShowClipsOnHUD && m_nLocalMarineClips > 5 )
@@ -1153,13 +1255,42 @@ void CASW_Hud_Master::PaintText()
 			surface()->DrawUnicodeString( wszBullets );
 		}
 
+		// low ammo
+		if ( ( int( gpGlobals->curtime*4 ) % 2 ) == 0 )
+		{
+			bool bReloading = ( m_pLocalMarineActiveWeapon && m_pLocalMarineActiveWeapon->IsReloading() );
+			if ( !bReloading )
+			{
+				if ( m_pLocalMarineResource->GetAmmoPercent() <= 0 )
+				{
+					surface()->DrawSetTextColor( 200, 25, 25, 255 );
+					surface()->DrawSetTextPos( m_nMarinePortrait_x + m_nMarinePortrait_low_ammo_x,
+						m_nMarinePortrait_y + m_nMarinePortrait_low_ammo_y );
+					surface()->DrawUnicodeString( g_pVGuiLocalize->FindSafe( "#asw_no_ammo" ) );
+				}
+				else if ( m_pLocalMarineResource->IsLowAmmo() )
+				{
+					surface()->DrawSetTextColor( 200, 25, 25, 255 );
+					surface()->DrawSetTextPos( m_nMarinePortrait_x + m_nMarinePortrait_low_ammo_x,
+						m_nMarinePortrait_y + m_nMarinePortrait_low_ammo_y );
+					surface()->DrawUnicodeString( g_pVGuiLocalize->FindSafe( "#asw_low_ammo" ) );
+				}
+			}
+		}
+
+		// Bullet count also blinks the low ammo color if set above
 		surface()->DrawSetTextFont( m_hDefaultLargeFont );
+
+		if ( pInfo->m_iShowBulletsOnHUD )
+		{
+			_snwprintf( wszBullets, sizeof( wszBullets ), L"%03d", m_nLocalMarineBullets );
+			surface()->DrawSetTextPos( m_nMarinePortrait_x + m_nMarinePortrait_bullets_x,
+				m_nMarinePortrait_y + m_nMarinePortrait_bullets_y );
+			surface()->DrawUnicodeString( wszBullets );
+		}
+
+		// Back to white
 		surface()->DrawSetTextColor( 255, 255, 255, 255 );
-		
-		_snwprintf( wszBullets, sizeof( wszBullets ), L"%03d", m_nLocalMarineBullets );
-		surface()->DrawSetTextPos( m_nMarinePortrait_x + m_nMarinePortrait_bullets_x,
-			m_nMarinePortrait_y + m_nMarinePortrait_bullets_y );
-		surface()->DrawUnicodeString( wszBullets );
 
 		if ( pInfo->m_iShowGrenadesOnHUD )
 		{
@@ -1168,6 +1299,7 @@ void CASW_Hud_Master::PaintText()
 				m_nMarinePortrait_y + m_nMarinePortrait_grenades_y );
 			surface()->DrawUnicodeString( wszBullets );
 		}
+		
 	}
 
 	CASW_Weapon *pExtraItem = m_pLocalMarine ? m_pLocalMarine->GetASWWeapon( ASW_INVENTORY_SLOT_EXTRA ) : NULL;
@@ -1175,31 +1307,95 @@ void CASW_Hud_Master::PaintText()
 	{
 		int w, t;
 		// quantity for extra item
-		surface()->DrawSetTextColor( m_SquadMate_ExtraItem_quantity_color );
-		wchar_t wszQuantity[ 12 ];
-		_snwprintf( wszQuantity, sizeof( wszQuantity ), L"x%d", pExtraItem->Clip1() );
-		surface()->DrawSetTextFont( m_hDefaultSmallFont );	
-		surface()->GetTextSize( m_hDefaultSmallFont, wszQuantity, w, t );
-		surface()->DrawSetTextPos( m_nExtraItem_quantity_x + m_nMarinePortrait_x - w,
-			m_nExtraItem_quantity_y + m_nMarinePortrait_y - t );
-		surface()->DrawUnicodeString( wszQuantity );
+		if ( pExtraItem->GetWeaponInfo() )
+		{
+			if ( pExtraItem->GetWeaponInfo()->m_bShowCharges )
+			{
+				wchar_t wszQuantity[ 12 ];
+				_snwprintf( wszQuantity, sizeof( wszQuantity ), L"x%d", pExtraItem->Clip1() );
 
-		// show hotkey for this marine's extra item
-		const char *pszKey = ASW_FindKeyBoundTo( "+grenade1" );
+				surface()->DrawSetTextColor( m_SquadMate_ExtraItem_quantity_color );		
+				surface()->DrawSetTextFont( m_hDefaultSmallFont );	
+				surface()->GetTextSize( m_hDefaultSmallFont, wszQuantity, w, t );
+				surface()->DrawSetTextPos( m_nExtraItem_quantity_x + m_nMarinePortrait_x - w,
+					m_nExtraItem_quantity_y + m_nMarinePortrait_y - t );
+				surface()->DrawUnicodeString( wszQuantity );
+			}		
 
-		char szKey[ 12 ];
-		Q_snprintf( szKey, sizeof(szKey), "%s", pszKey );
-		Q_strupr( szKey );
+			if ( pExtraItem->GetWeaponInfo()->m_bShowLocalPlayerHotkey )
+			{
+				// show hotkey for this marine's extra item
+				const char *pszKey = ASW_FindKeyBoundTo( "+grenade1" );
+				
+				if ( pszKey )
+				{
+					wchar_t wszKey[ 12 ];
 
-		wchar_t wszKey[ 12 ];
-		g_pVGuiLocalize->ConvertANSIToUnicode( pszKey, wszKey, sizeof( wszKey )  );
+					wchar_t *pwchKeyName = g_pVGuiLocalize->Find( pszKey );
+					if ( !pwchKeyName || !pwchKeyName[ 0 ] )
+					{
+						char szKey[ 12 ];
+						Q_snprintf( szKey, sizeof(szKey), "%s", pszKey );
+						Q_strupr( szKey );
 
-		surface()->DrawSetTextColor( m_SquadMate_ExtraItem_hotkey_color );
-		surface()->DrawSetTextFont( m_hDefaultFont );	
-		surface()->GetTextSize( m_hDefaultFont, wszKey, w, t );
-		surface()->DrawSetTextPos( m_nExtraItem_hotkey_x + m_nMarinePortrait_x - w,
-			m_nExtraItem_hotkey_y + m_nMarinePortrait_y );
-		surface()->DrawUnicodeString( wszKey );	
+						g_pVGuiLocalize->ConvertANSIToUnicode( pszKey, wszKey, sizeof( wszKey )  );
+						pwchKeyName = wszKey;
+					}
+
+					surface()->DrawSetTextColor( m_SquadMate_ExtraItem_hotkey_color );
+					surface()->DrawSetTextFont( m_hDefaultFont );	
+					surface()->GetTextSize( m_hDefaultFont, pwchKeyName, w, t );
+					surface()->DrawSetTextPos( m_nExtraItem_hotkey_x + m_nMarinePortrait_x - w,
+						m_nExtraItem_hotkey_y + m_nMarinePortrait_y );
+					surface()->DrawUnicodeString( pwchKeyName );
+				}
+			}
+		}
+	}
+
+	// Charges for primary/secondary items
+	for ( int i = ASW_INVENTORY_SLOT_PRIMARY; i < ASW_INVENTORY_SLOT_EXTRA; i++ )
+	{
+		if ( !m_pLocalMarine )
+			continue;
+
+		CASW_Weapon *pWeapon = m_pLocalMarine->GetASWWeapon( i );
+		if ( pWeapon )
+		{
+			const CASW_WeaponInfo *pInfo = pWeapon->GetWeaponInfo();
+			if ( !pInfo->m_bShowCharges )
+				continue;
+
+			int x = m_nWeapon_w - YRES( 20 );
+			int y = m_nWeapon_t / 4;
+
+			switch( i )
+			{
+				case ASW_INVENTORY_SLOT_PRIMARY:
+				{
+					x += m_nPrimaryWeapon_x;
+					y += m_nPrimaryWeapon_y;
+					break;
+				}
+				case ASW_INVENTORY_SLOT_SECONDARY:
+				{
+					x += m_nSecondaryWeapon_x;
+					y += m_nSecondaryWeapon_y;
+					break;
+				}
+			}
+
+			int w, t;
+
+			wchar_t wszQuantity[ 12 ];
+			_snwprintf( wszQuantity, sizeof( wszQuantity ), L"x%d", pWeapon->Clip1() );
+	
+			surface()->DrawSetTextColor( ( pWeapon == m_pLocalMarineActiveWeapon ) ? Color( 255, 255, 255, 255 ) : Color( 66, 142, 192, 255 ) );
+			surface()->DrawSetTextFont( m_hDefaultSmallFont );	
+			surface()->GetTextSize( m_hDefaultSmallFont, wszQuantity, w, t );
+			surface()->DrawSetTextPos( x, y );
+			surface()->DrawUnicodeString( wszQuantity );
+		}
 	}
 }
 
@@ -1225,37 +1421,50 @@ void CASW_Hud_Master::PaintSquadMemberText( int nPosition )
 	if ( m_SquadMateInfo[ nPosition ].flHealthFraction <= 0 )
 		return;
 
+	if ( m_SquadMateInfo[ nPosition ].nClips > 5 )
+	{
+		static wchar_t wszBullets[ 6 ];
+		_snwprintf( wszBullets, sizeof( wszBullets ), L"x%d", m_SquadMateInfo[ nPosition ].nClips );
+		surface()->DrawSetTextPos( x + m_nSquadMate_clips_x + m_nSquadMate_clips_w,
+			y + m_nSquadMate_clips_y );
+		surface()->DrawUnicodeString( wszBullets );
+	}
+
 	if ( m_SquadMateInfo[ nPosition ].pExtraItemInfo )
 	{
 		int w, t;
 		// quantity for extra item
-		surface()->DrawSetTextColor( m_SquadMate_ExtraItem_quantity_color );
-		wchar_t wszQuantity[ 12 ];
-		_snwprintf( wszQuantity, sizeof( wszQuantity ), L"x%d", m_SquadMateInfo[ nPosition ].nExtraItemQuantity );
-		surface()->GetTextSize( m_hDefaultSmallFont, wszQuantity, w, t );
-		surface()->DrawSetTextPos( x + m_nSquadMate_ExtraItem_quantity_x - w,
-			y + m_nSquadMate_ExtraItem_quantity_y - t );
-		surface()->DrawUnicodeString( wszQuantity );
+		if ( m_SquadMateInfo[ nPosition ].pExtraItemInfo->m_bShowCharges )
+		{
+			surface()->DrawSetTextColor( m_SquadMate_ExtraItem_quantity_color );
+			wchar_t wszQuantity[ 12 ];
+			_snwprintf( wszQuantity, sizeof( wszQuantity ), L"x%d", m_SquadMateInfo[ nPosition ].nExtraItemQuantity );
+			surface()->GetTextSize( m_hDefaultSmallFont, wszQuantity, w, t );
+			surface()->DrawSetTextPos( x + m_nSquadMate_ExtraItem_quantity_x - w,
+				y + m_nSquadMate_ExtraItem_quantity_y - t );
+			surface()->DrawUnicodeString( wszQuantity );
+		}
 
-		// show hotkey for this marine's extra item
+		if ( ASWGameResource()->IsOfflineGame() || m_SquadMateInfo[ nPosition ].pExtraItemInfo->m_bShowMultiplayerHotkey )
+		{
+			// show hotkey for this marine's extra item
+			char szBinding[ 128 ];
+			Q_snprintf( szBinding, sizeof( szBinding ), "asw_squad_hotbar %d", nPosition + 1 );
+			const char *pszKey = ASW_FindKeyBoundTo( szBinding );
+			
+ 			char szKey[ 12 ];
+			Q_snprintf( szKey, sizeof(szKey), "%s", pszKey );
+			Q_strupr( szKey );
 
-		char szBinding[ 128 ];
-		Q_snprintf( szBinding, sizeof( szBinding ), "asw_squad_hotbar %d", nPosition + 1 );
-		const char *pszKey = ASW_FindKeyBoundTo( szBinding );
-		
- 		char szKey[ 12 ];
-		Q_snprintf( szKey, sizeof(szKey), "%s", pszKey );
-		Q_strupr( szKey );
+			wchar_t wszKey[ 12 ];
+			g_pVGuiLocalize->ConvertANSIToUnicode( pszKey, wszKey, sizeof( wszKey )  );
 
-		wchar_t wszKey[ 12 ];
-		g_pVGuiLocalize->ConvertANSIToUnicode( pszKey, wszKey, sizeof( wszKey )  );
-
-		surface()->DrawSetTextColor( m_SquadMate_ExtraItem_hotkey_color );
-		surface()->DrawSetTextFont( m_hDefaultFont );	
-		surface()->GetTextSize( m_hDefaultFont, wszKey, w, t );
-		surface()->DrawSetTextPos( x + m_nSquadMate_ExtraItem_hotkey_x - w,
-			y + m_nSquadMate_ExtraItem_hotkey_y );
-		surface()->DrawUnicodeString( wszKey );	
+			surface()->DrawSetTextColor( m_SquadMate_ExtraItem_hotkey_color );	
+			surface()->GetTextSize( m_hDefaultFont, wszKey, w, t );
+			surface()->DrawSetTextPos( x + m_nSquadMate_ExtraItem_hotkey_x - w,
+				y + m_nSquadMate_ExtraItem_hotkey_y );
+			surface()->DrawUnicodeString( wszKey );
+		}
 	}
 }
 
@@ -1267,7 +1476,7 @@ void CASW_Hud_Master::ActivateHotbarItem( int nSlot )
 	if ( !m_SquadMateInfo[ nSlot ].bPositionActive || !m_SquadMateInfo[ nSlot ].hMarine.Get() )
 		return;
 
-	if ( !m_SquadMateInfo[ nSlot ].pExtraItemInfo || !m_SquadMateInfo[ nSlot ].pExtraItemInfo->m_bOffhandActivate )	// TODO: Fix for sentry guns
+	if ( !m_SquadMateInfo[ nSlot ].pExtraItemInfo || !(m_SquadMateInfo[ nSlot ].pExtraItemInfo->m_bOffhandActivate || ( m_SquadMateInfo[ nSlot ].bInhabited && m_SquadMateInfo[ nSlot ].pExtraItemInfo->m_bHUDPlayerActivate ) ) )
 		return;
 
 	if ( m_SquadMateInfo[ nSlot ].hMarine->GetCommander() != C_ASW_Player::GetLocalASWPlayer() )
@@ -1299,12 +1508,38 @@ int CASW_Hud_Master::GetHotBarSlot( const char *szWeaponName )
 		{
 			if ( V_strcmp( m_SquadMateInfo[ i ].pExtraItemInfo->szClassName, szWeaponName ) == 0 )
 			{
-				return i + 1;
+				return i;
+			}
+		}
+	}
+
+	for ( int i = 0; i < MAX_SQUADMATE_HUD_POSITIONS; i++ )
+	{
+		if ( m_SquadMateInfo[ i ].bPositionActive && m_SquadMateInfo[ i ].pExtraItemInfoShift )
+		{
+			if ( V_strcmp( m_SquadMateInfo[ i ].pExtraItemInfoShift->szClassName, szWeaponName ) == 0 )
+			{
+				// Special value for SHIFT!
+				return 100 + i;
 			}
 		}
 	}
 
 	return -1;
+}
+
+bool CASW_Hud_Master::OwnsHotBarSlot( C_ASW_Player *pPlayer, int nSlot )
+{
+	if ( nSlot >= 100 )
+	{
+		nSlot -= 100;
+	}
+
+	C_ASW_Marine *pMarine = m_SquadMateInfo[ nSlot ].hMarine;
+	if ( !pMarine )
+		return false;
+
+	return ( pMarine->GetCommander() == pPlayer );
 }
 
 
@@ -1399,7 +1634,7 @@ void CASW_Hud_Master::MsgFunc_ASWOrderUseItemFX( bf_read &msg )
 
 	case ASW_USE_ORDER_HACK:
 		{
-			pszClassName = "asw_weapon_t75";	// for now, we're using the t75 icon for hacking
+			pszClassName = "hacking_icon";	// no weapon class associated with this
 		}
 		break;
 
@@ -1411,12 +1646,11 @@ void CASW_Hud_Master::MsgFunc_ASWOrderUseItemFX( bf_read &msg )
 		break;
 	}
 
-	//CNewParticleEffect *pEffect = pMarine->ParticleProp()->Create( "order_use_item", PATTACH_CUSTOMORIGIN, -1, vecPosition - pMarine->GetAbsOrigin() );
 	CNewParticleEffect *pEffect = pMarine->ParticleProp()->Create( "order_use_item", PATTACH_ABSORIGIN );
 	if ( pEffect )
 	{
 		pMarine->ParticleProp()->AddControlPoint( pEffect, 1, pMarine, PATTACH_CUSTOMORIGIN );
-		pEffect->SetControlPoint( 1, vecPosition );//vecPosition - pMarine->GetAbsOrigin()
+		pEffect->SetControlPoint( 1, vecPosition + Vector( 0.0f, 0.0f, 5.0f ) );
 		for ( int i = 0; i < NUM_USE_ITEM_ORDER_CLASSES; i++ )
 		{
 			if ( pszUseItemOrderClasses[i] && !Q_strcmp (  pszUseItemOrderClasses[i]  ,  pszClassName )  )
@@ -1449,4 +1683,45 @@ void CASW_Hud_Master::MsgFunc_ASWOrderStopItemFX( bf_read &msg )
 		StopItemFX( pMarine, gpGlobals->curtime + 2.0f );
 	else
 		StopItemFX( pMarine );
+}
+
+// used by blink and assault jets when player tries to jump to a bad spot
+void CASW_Hud_Master::MsgFunc_ASWInvalidDesination( bf_read &msg )
+{
+	int iMarine = msg.ReadShort();	
+	C_ASW_Marine *pMarine = dynamic_cast<C_ASW_Marine*>(ClientEntityList().GetEnt(iMarine));		// turn iMarine ent index into the marine
+	if ( !pMarine )
+		return;
+
+	Vector vecPosition;
+	vecPosition.x = msg.ReadFloat();
+	vecPosition.y = msg.ReadFloat();
+	vecPosition.z = msg.ReadFloat();
+	CNewParticleEffect *pEffect = pMarine->ParticleProp()->Create( "invalid_destination", PATTACH_ABSORIGIN );
+	if ( pEffect )
+	{
+		pMarine->ParticleProp()->AddControlPoint( pEffect, 1, pMarine, PATTACH_CUSTOMORIGIN );
+		pEffect->SetControlPoint( 1, vecPosition );
+	}
+	pMarine->EmitSound( "ASW_Weapon.InvalidDestination" );
+}
+
+extern int g_asw_iPlayerListOpen;
+
+bool CASW_Hud_Master::ShouldDraw()
+{
+	if ( g_asw_iPlayerListOpen > 0 )
+		return false;
+
+	return CASW_HudElement::ShouldDraw();
+}
+
+const HudSheetTexture_t* CASW_Hud_Master::GetDeadIconUVs()
+{
+	return &m_Sheet1[ UV_DeadIcon ];
+}
+
+int CASW_Hud_Master::GetDeadIconTextureID()
+{
+	return m_nSheet1ID;
 }

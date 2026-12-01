@@ -30,7 +30,9 @@ public:
 
     CASW_Weapon_Tesla_Gun(void);
 
-	void	PrimaryAttack( void );
+	virtual void PrimaryAttack( void );
+	virtual void SecondaryAttack() { PrimaryAttack(); }
+	virtual bool SecondaryAttackUsesPrimaryAmmo() { return true; }
     virtual void    Precache( void );
 
 	virtual bool Reload( void );
@@ -49,8 +51,7 @@ public:
 #endif
 
 	virtual const float GetAutoAimAmount() { return AUTOAIM_2DEGREES; };
-
-	void	SecondaryAttack( void )	{ PrimaryAttack(); };
+	virtual bool ShouldFlareAutoaim() { return true; }
 
 	void	WeaponIdle( void );
 	bool	Holster( CBaseCombatWeapon *pSwitchingTo = NULL );
@@ -58,6 +59,7 @@ public:
 	virtual bool HasAmmo();
 	virtual bool ShouldMarineMoveSlow();
 
+	virtual float GetWeaponDamage( void );
 	virtual float GetWeaponRange( void ) { return 240; }
 
 	virtual Class_T Classify( void ) { return (Class_T)CLASS_ASW_TESLA_GUN; }

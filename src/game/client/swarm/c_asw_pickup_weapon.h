@@ -2,6 +2,7 @@
 #define _DEFINED_C_ASW_PICKUP_WEAPON_H
 
 #include "c_asw_pickup.h"
+#include "utldict.h"
 
 class C_ASW_Pickup_Weapon : public C_ASW_Pickup
 {
@@ -13,11 +14,21 @@ public:
 	virtual bool AllowedToPickup(C_ASW_Marine *pMarine);
 	virtual bool GetUseAction(ASWUseAction &action, C_ASW_Marine *pUser);
 	virtual const char* GetWeaponClass() { return "asw_weapon_rifle"; }
+	virtual int GetUseIconTextureID() { return m_nUseIconTextureID; }
+	virtual void GetUseIconText( wchar_t *unicode, int unicodeBufferSizeInBytes );
+
+	virtual void InitPickup();
 
 	CNetworkVar(int, m_iBulletsInGun);
 	CNetworkVar(int, m_iClips);
 	CNetworkVar(int, m_iSecondary);
+
+	int m_nUseIconTextureID;
+	bool m_bWideIcon;
+	bool m_bSwappingWeapon;
 };
+
+extern CUtlDict< int, int > g_WeaponUseIcons;
 
 
 class C_ASW_Pickup_Weapon_Rifle : public C_ASW_Pickup_Weapon
@@ -26,7 +37,6 @@ public:
 	DECLARE_CLASS( C_ASW_Pickup_Weapon_Rifle, C_ASW_Pickup_Weapon );
 	DECLARE_CLIENTCLASS();
 
-	virtual int GetUseIconTextureID() { BaseClass::GetUseIconTextureID(); return s_nUseIconTakeRifle; }
 	virtual const char* GetWeaponClass() { return "asw_weapon_rifle"; }
 	C_ASW_Pickup_Weapon_Rifle();
 };
@@ -37,7 +47,6 @@ public:
 	DECLARE_CLASS( C_ASW_Pickup_Weapon_PRifle, C_ASW_Pickup_Weapon );
 	DECLARE_CLIENTCLASS();
 
-	virtual int GetUseIconTextureID() { BaseClass::GetUseIconTextureID(); return s_nUseIconTakePRifle; }
 	virtual const char* GetWeaponClass() { return "asw_weapon_prifle"; }
 	C_ASW_Pickup_Weapon_PRifle();
 };
@@ -48,7 +57,6 @@ public:
 	DECLARE_CLASS( C_ASW_Pickup_Weapon_Autogun, C_ASW_Pickup_Weapon );
 	DECLARE_CLIENTCLASS();
 
-	virtual int GetUseIconTextureID() { BaseClass::GetUseIconTextureID(); return s_nUseIconTakeAutogun; }
 	virtual const char* GetWeaponClass() { return "asw_weapon_autogun"; }
 	C_ASW_Pickup_Weapon_Autogun();
 };
@@ -59,7 +67,6 @@ public:
 	DECLARE_CLASS( C_ASW_Pickup_Weapon_Shotgun, C_ASW_Pickup_Weapon );
 	DECLARE_CLIENTCLASS();
 
-	virtual int GetUseIconTextureID() { BaseClass::GetUseIconTextureID(); return s_nUseIconTakeShotgun; }
 	virtual const char* GetWeaponClass() { return "asw_weapon_shotgun"; }
 	C_ASW_Pickup_Weapon_Shotgun();
 };
@@ -70,7 +77,6 @@ public:
 	DECLARE_CLASS( C_ASW_Pickup_Weapon_Assault_Shotgun, C_ASW_Pickup_Weapon );
 	DECLARE_CLIENTCLASS();
 
-	virtual int GetUseIconTextureID() { BaseClass::GetUseIconTextureID(); return s_nUseIconTakeVindicator; }
 	virtual const char* GetWeaponClass() { return "asw_weapon_vindicator"; }
 	C_ASW_Pickup_Weapon_Assault_Shotgun();
 };
@@ -81,7 +87,6 @@ public:
 	DECLARE_CLASS( C_ASW_Pickup_Weapon_Flamer, C_ASW_Pickup_Weapon );
 	DECLARE_CLIENTCLASS();
 
-	virtual int GetUseIconTextureID() { BaseClass::GetUseIconTextureID(); return s_nUseIconTakeFlamer; }
 	virtual const char* GetWeaponClass() { return "asw_weapon_flamer"; }
 	C_ASW_Pickup_Weapon_Flamer();
 };
@@ -92,7 +97,6 @@ public:
 	DECLARE_CLASS( C_ASW_Pickup_Weapon_Railgun, C_ASW_Pickup_Weapon );
 	DECLARE_CLIENTCLASS();
 
-	virtual int GetUseIconTextureID() { BaseClass::GetUseIconTextureID(); return s_nUseIconTakeRailgun; }
 	virtual const char* GetWeaponClass() { return "asw_weapon_railgun"; }
 	C_ASW_Pickup_Weapon_Railgun();
 };
@@ -103,7 +107,6 @@ public:
 	DECLARE_CLASS( C_ASW_Pickup_Weapon_Ricochet, C_ASW_Pickup_Weapon );
 	DECLARE_CLIENTCLASS();
 
-	virtual int GetUseIconTextureID() { BaseClass::GetUseIconTextureID(); return s_nUseIconTakeRailgun; }
 	virtual const char* GetWeaponClass() { return "asw_weapon_ricochet"; }
 	C_ASW_Pickup_Weapon_Ricochet();
 };
@@ -114,7 +117,6 @@ public:
 	DECLARE_CLASS( C_ASW_Pickup_Weapon_Flechette, C_ASW_Pickup_Weapon );
 	DECLARE_CLIENTCLASS();
 
-	virtual int GetUseIconTextureID() { BaseClass::GetUseIconTextureID(); return s_nUseIconTakeRailgun; }
 	virtual const char* GetWeaponClass() { return "asw_weapon_flechette"; }
 	C_ASW_Pickup_Weapon_Flechette();
 };
@@ -125,7 +127,6 @@ public:
 	DECLARE_CLASS( C_ASW_Pickup_Weapon_FireExtinguisher, C_ASW_Pickup_Weapon );
 	DECLARE_CLIENTCLASS();
 
-	virtual int GetUseIconTextureID() { BaseClass::GetUseIconTextureID(); return s_nUseIconTakeFireExt; }
 	virtual const char* GetWeaponClass() { return "asw_weapon_fire_extinguisher"; }
 	C_ASW_Pickup_Weapon_FireExtinguisher();
 };
@@ -136,7 +137,6 @@ public:
 	DECLARE_CLASS( C_ASW_Pickup_Weapon_Pistol, C_ASW_Pickup_Weapon );
 	DECLARE_CLIENTCLASS();
 
-	virtual int GetUseIconTextureID() { BaseClass::GetUseIconTextureID(); return s_nUseIconTakePistol; }
 	virtual const char* GetWeaponClass() { return "asw_weapon_pistol"; }
 	C_ASW_Pickup_Weapon_Pistol();
 };
@@ -147,7 +147,6 @@ public:
 	DECLARE_CLASS( C_ASW_Pickup_Weapon_Mining_Laser, C_ASW_Pickup_Weapon );
 	DECLARE_CLIENTCLASS();
 
-	virtual int GetUseIconTextureID() { BaseClass::GetUseIconTextureID(); return s_nUseIconTakeMiningLaser; }
 	virtual const char* GetWeaponClass() { return "asw_weapon_mining_laser"; }
 	C_ASW_Pickup_Weapon_Mining_Laser();
 };
@@ -158,7 +157,6 @@ public:
 	DECLARE_CLASS( C_ASW_Pickup_Weapon_Chainsaw, C_ASW_Pickup_Weapon );
 	DECLARE_CLIENTCLASS();
 
-	virtual int GetUseIconTextureID() { BaseClass::GetUseIconTextureID(); return s_nUseIconTakeChainsaw; }
 	virtual const char* GetWeaponClass() { return "asw_weapon_chainsaw"; }
 	C_ASW_Pickup_Weapon_Chainsaw();
 };
@@ -169,7 +167,6 @@ public:
 	DECLARE_CLASS( C_ASW_Pickup_Weapon_PDW, C_ASW_Pickup_Weapon );
 	DECLARE_CLIENTCLASS();
 
-	virtual int GetUseIconTextureID() { BaseClass::GetUseIconTextureID(); return s_nUseIconTakePDW; }
 	virtual const char* GetWeaponClass() { return "asw_weapon_pdw"; }
 	C_ASW_Pickup_Weapon_PDW();
 };
@@ -180,7 +177,6 @@ public:
 	DECLARE_CLASS( C_ASW_Pickup_Weapon_Grenades, C_ASW_Pickup_Weapon );
 	DECLARE_CLIENTCLASS();
 
-	virtual int GetUseIconTextureID() { BaseClass::GetUseIconTextureID(); return s_nUseIconTakeGrenades; }
 	virtual const char* GetWeaponClass() { return "asw_weapon_grenades"; }
 	C_ASW_Pickup_Weapon_Grenades();
 };

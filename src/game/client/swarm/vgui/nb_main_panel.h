@@ -17,7 +17,11 @@ class CNB_Lobby_Row;
 class CNB_Lobby_Row_Small;
 class CNB_Lobby_Tooltip;
 class CNB_Mission_Summary;
+class CNB_Header_Footer;
+class CNB_Button;
 // == MANAGED_CLASS_DECLARATIONS_END ==
+class CNB_Vote_Panel;
+class CBitmapButton;
 
 class CNB_Main_Panel : public vgui::EditablePanel
 {
@@ -36,18 +40,14 @@ public:
 	void SpendSkillPointsOnMarine( int nProfileIndex );
 	void ShowMissionDetails();
 	void ShowMissionOptions();
+	void ShowPromotionPanel();
 
 	vgui::DHANDLE<vgui::Panel> m_hSubScreen;
 	
 	// == MANAGED_MEMBER_POINTERS_START: Do not edit by hand ==
-	vgui::Label	*m_pTitle;
+	CNB_Header_Footer *m_pHeaderFooter;
 	vgui::Label	*m_pLeaderLabel;
-	vgui::Panel	*m_pTopBar;
-	vgui::Panel	*m_pTopBarLine;
-	vgui::Panel	*m_pBottomBar;
-	vgui::Panel	*m_pBottomBarLine;
-	vgui::Button	*m_pReadyButton;
-	vgui::Button	*m_pOptionsButton;
+	
 	vgui::ImagePanel	*m_pReadyCheckImage;
 	CNB_Lobby_Row	*m_pLobbyRow0;
 	CNB_Lobby_Row_Small	*m_pLobbyRow1;
@@ -56,8 +56,23 @@ public:
 	CNB_Lobby_Tooltip	*m_pLobbyTooltip;
 	CNB_Mission_Summary	*m_pMissionSummary;
 	// == MANAGED_MEMBER_POINTERS_END ==
+	CNB_Button	*m_pReadyButton;
+	CNB_Button	*m_pMissionDetailsButton;
+	CNB_Button	*m_pFriendsButton;
+	CNB_Button	*m_pPromotionButton;
+	CNB_Vote_Panel *m_pVotePanel;
+	CBitmapButton *m_pChatButton;
+	CBitmapButton *m_pVoteButton;
 
 	bool m_bLocalLeader;
+	uint64 m_FlyoutSteamID;
+
+	void ProcessSkillSpendQueue();
+	void OnFinishedSpendingSkillPoints();
+
+	static void QueueSpendSkillPoints( int nProfileIndex );
+	static void RemoveFromSpendQueue( int nProfileIndex );
+	static CUtlVector<int> s_QueuedSpendSkillPoints;	// queue of marine profile indices to spend points on
 };
 
 #endif // _INCLUDED_NB_MAIN_PANEL_H

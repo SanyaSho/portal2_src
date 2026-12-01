@@ -25,7 +25,7 @@ class CASW_VGUI_Fast_Reload : public vgui::Panel
 	virtual void PerformLayout();
 	virtual void PositionBars(C_ASW_Weapon *pWeapon);
 	
-	CPanelAnimationVarAliasType( int, m_nActiveReloadBarBG, "ActiveReloadBarBG", "vgui/swarm/HUD/HorizHealthBar", "textureid" );
+	CPanelAnimationVarAliasType( int, m_nFastReloadBarBG, "FastReloadBarBG", "vgui/swarm/HUD/HorizHealthBar", "textureid" );
 	CPanelAnimationVarAliasType( int, m_nWhiteTexture, "WhiteTexture", "vgui/white", "textureid" );
 
 	vgui::Panel *m_pBar;
@@ -34,8 +34,8 @@ class CASW_VGUI_Fast_Reload : public vgui::Panel
 
 	float m_flLastReloadProgress;
 	float m_flLastNextAttack;
-	float m_flLastActiveReloadStart;
-	float m_flLastActiveReloadEnd;
+	float m_flLastFastReloadStart;
+	float m_flLastFastReloadEnd;
 };
 
 #endif /* _INCLUDED_ASW_VGUI_FAST_RELOAD_H */

@@ -97,7 +97,7 @@ public:
 	virtual void CampaignLaunchMission(int iTargetMission);
 	virtual void NextCampaignMission(int iTargetMission);
 	virtual void CampaignSaveAndShow();
-	void LaunchCredits();
+	void LaunchCredits( vgui::Panel *pParent = NULL );
 	void LaunchCainMail();	// cain mail message to show in outro
 
 	virtual void PreThink( void );
@@ -119,6 +119,7 @@ public:
 	virtual bool Weapon_CanUse( CBaseCombatWeapon *pWeapon );
 	virtual CBaseCombatWeapon*	Weapon_OwnsThisType( const char *pszWeapon, int iSubType = 0 ) const;  // True if already owns a weapon of this class
 	virtual int Weapon_GetSlot( const char *pszWeapon, int iSubType = 0 ) const;  // Returns -1 if they don't have one
+	virtual void				UpdateClientData( void ) { }		// asw player doesn't carry weapons, so this is not needed
 
 	virtual int GetHealth() const;
 	virtual int GetMaxHealth() const;
@@ -135,8 +136,6 @@ public:
 	virtual const QAngle& EyeAnglesWithCursorRoll();
 	QAngle	m_angEyeAngles;
 	CInterpolatedVar< QAngle >	m_iv_angEyeAngles;
-	CNetworkVar( float, m_fCursorPosX );		// the centered Height relative position of the cursor
-	CNetworkVar( float, m_fCursorPosY );		// the centered Height relative position of the cursor
 	CNetworkHandle( C_ASW_Marine, m_hMarine );    // our currently controlled marine
 	CNetworkHandle( C_ASW_Marine, m_hSpectatingMarine );    // the marine we're spectating when dead
 	const Vector& GetCrosshairTracePos() { return m_vecCrosshairTracePos; }
@@ -160,7 +159,7 @@ public:
 	// searches for nearby entities that we can use (pickups, buttons, etc)
 	virtual void PlayerUse();
 	virtual void FindUseEntities();
-	void SortUsePair( CBaseEntity **pEnt1, CBaseEntity **pEnt2 );
+	void SortUsePair( CBaseEntity **pEnt1, CBaseEntity **pEnt2, int *pnFirstPriority, int *pnSecondPriority );
 	int GetUsePriority(CBaseEntity* pEnt);
 	//void SendUseIconMessage(int UseEntityIndex, int UseIconType);	// send a client cmd to the server
 	CBaseEntity* GetUseEntity(int i) { return m_hUseEntities[i].Get(); }
@@ -202,6 +201,8 @@ public:
 	void StopStimSound();
 
 	virtual CBaseEntity		*GetSoundscapeListener();
+
+	void UpdateRoomDetails();
 	
 	// hacking
 	virtual void SelectHackOption(int iHackOption);
@@ -216,6 +217,7 @@ public:
 	// voting
 	CNetworkVar(int, m_iLeaderVoteIndex);	// entindex of the player we want to be leader
 	CNetworkVar(int, m_iKickVoteIndex);		// entindex of the player we want to be kicked
+	CNetworkVar(int, m_iMapVoted);	// my yes/no vote status during a map vote
 
 	// music	
 	void StartStimMusic();
@@ -239,6 +241,9 @@ public:
 	C_BaseEntity* GetHighlightEntity() const { return m_hHighlightEntity.Get(); }
 	EHANDLE m_hHighlightEntity;
 
+	// status of selecting marine/weapons in the briefing
+	CNetworkVar( int, m_nChangingSlot );
+
 private:	
 	bool m_bCheckedLevel;	// have we checked the level name to see if this is a tutorial yet?
 	float m_fNextThinkPushAway;
@@ -253,15 +258,23 @@ private:
 	// Marine avoidance.
 	void AvoidMarines( CUserCmd *pCmd );
 
+	// setting soundscape per room in randomly generated maps
+	char m_szSoundscape[64];
+	CountdownTimer m_roomDetailsCheckTimer;
+
 	CHandle<C_EnvAmbientLight> m_hAmbientLight;
 
 public:
+	CSteamID GetSteamID();
 	// experience
 	int GetLevel();
 	int GetLevelBeforeDebrief();
-	int GetExperience() { return m_iExperience; }
+	int GetExperience();
 	int GetExperienceBeforeDebrief() { return m_iExperienceBeforeDebrief; }
+	int GetPromotion();
+	void AcceptPromotion();
 	int GetEarnedXP( CASW_Earned_XP_t nType ) { return m_iEarnedXP[ nType ]; }
+	int GetStatNumXP( CASW_Earned_XP_t nType ) { return m_iStatNumXP[ nType ]; }
 	void CalculateEarnedXP();
 
 	void RequestExperience();				// asks Steam for your current XP
@@ -270,13 +283,20 @@ public:
 	int GetWeaponLevelRequirement( const char *szWeaponClass );
 
 	const char* GetNextWeaponClassUnlocked();
+	const char* GetWeaponUnlockedAtLevel( int nLevel );
 
 	int32 m_iExperience;
 	int32 m_iExperienceBeforeDebrief;
+	int32 m_iPromotion;
 	int32 m_iEarnedXP[ ASW_NUM_XP_TYPES ];
+	int32 m_iStatNumXP[ ASW_NUM_XP_TYPES ];
+	CNetworkVar( int, m_iNetworkedXP );
+	CNetworkVar( int, m_iNetworkedPromotion );
 
 	bool m_bPendingSteamStats;
 	float m_flPendingSteamStatsStart;
+
+	CUtlVector<int> m_aNonLocalPlayerAchievementsEarned;	// list of achievements earned by this non-local player
 
 #if !defined(NO_STEAM)
 	STEAM_CALLBACK( C_ASW_Player, Steam_OnUserStatsReceived, UserStatsReceived_t, m_CallbackUserStatsReceived );

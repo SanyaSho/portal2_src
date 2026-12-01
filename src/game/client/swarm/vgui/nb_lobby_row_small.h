@@ -26,11 +26,13 @@ public:
 	virtual void OnTick();
 
 	virtual void UpdateDetails();
+	void UpdateChangingSlot();
 	
 	// == MANAGED_MEMBER_POINTERS_START: Do not edit by hand ==
 	vgui::ImagePanel	*m_pReadyCheckImage;
 	vgui::Panel	*m_pBackroundPlain;
 	// == MANAGED_MEMBER_POINTERS_END ==
+	vgui::ImagePanel	*m_pChangingSlot[ 4 ];
 };
 
 #endif // _INCLUDED_NB_LOBBY_ROW_SMALL_H

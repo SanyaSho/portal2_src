@@ -13,6 +13,9 @@
 #include "te_effect_dispatch.h"
 #include "asw_marine_speech.h"
 #include "asw_burning.h"
+#include "asw_game_resource.h"
+#include "asw_player.h"
+#include "asw_achievements.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -26,7 +29,9 @@
 #define EGG_HATCH_ANIM "egg_pop"
 
 #define ASW_EGG_HATCH_DELAY 3.0f
-#define ASW_EGG_BURST_DISTANCE 180.0f
+#define ASW_EGG_ALWAYS_BURST_DISTANCE 120.0f
+#define ASW_EGG_BURST_DISTANCE_EASY 250.0f
+#define ASW_EGG_BURST_DISTANCE 450.0f
 #define ASW_EGG_RESET_DELAY 20.0f
 
 
@@ -46,8 +51,9 @@ BEGIN_DATADESC( CASW_Egg )
 	DEFINE_THINKFUNC( SetupParasiteThink ),	
 	DEFINE_FUNCTION( EggTouch ),
 	DEFINE_KEYFIELD( m_sParasiteClass,				FIELD_STRING,	"ParasiteClass" ),
-	DEFINE_KEYFIELD( m_bFixedJumpDirection,			FIELD_BOOLEAN,		"FixedJumpDir" ),	
-	DEFINE_KEYFIELD(m_bSkipEggChatter, FIELD_BOOLEAN, "SkipEggChatter" ),
+	DEFINE_KEYFIELD( m_bFixedJumpDirection,			FIELD_BOOLEAN,	"FixedJumpDir" ),	
+	DEFINE_KEYFIELD( m_bSkipEggChatter,				FIELD_BOOLEAN,	"SkipEggChatter" ),
+	DEFINE_KEYFIELD( m_bSmallOpenRadius,			FIELD_BOOLEAN,	"SmallOpenRadius" ),
 	DEFINE_FIELD(m_fNextMarineCheckTime, FIELD_FLOAT),
 	DEFINE_FIELD(m_bOpen, FIELD_BOOLEAN),
 	DEFINE_FIELD(m_bOpening, FIELD_BOOLEAN),
@@ -60,6 +66,7 @@ BEGIN_DATADESC( CASW_Egg )
 	DEFINE_FIELD(m_hParasite, FIELD_EHANDLE),
 	DEFINE_FIELD( m_bOnFire, FIELD_BOOLEAN ),
 	DEFINE_FIELD(m_hBurner, FIELD_EHANDLE),
+	DEFINE_FIELD(m_hBurnerWeapon, FIELD_EHANDLE),
 	DEFINE_FIELD(m_fEggAwake, FIELD_FLOAT),
 	DEFINE_FIELD(m_fEggResetTime, FIELD_TIME),
 
@@ -83,6 +90,7 @@ CASW_Egg::CASW_Egg()
 	m_bHatched = false;
 	m_bMadeParasiteVisible = false;
 	m_hParasite = NULL;
+	m_bSmallOpenRadius = false;
 	m_hBurner = NULL;
 	m_fEggAwake = 0;
 	m_fEggResetTime = 0;
@@ -148,6 +156,11 @@ void CASW_Egg::Spawn( void )
 	m_iHealth = 50;
 	m_iMaxHealth = m_iHealth;
 	m_fNextMarineCheckTime = gpGlobals->curtime + random->RandomFloat(5.0f, 10.0f);
+
+	if ( ASWGameResource() && ASWGameResource()->m_iStartingEggsInMap >= 0 )
+	{
+		ASWGameResource()->m_iStartingEggsInMap++;
+	}
 }
 
 bool CASW_Egg::CreateVPhysics()
@@ -159,34 +172,31 @@ bool CASW_Egg::CreateVPhysics()
 void CASW_Egg::Precache()
 {
 	PrecacheModel(EGG_MODEL);
-	PrecacheModel( "models/swarm/Egg/eggtop7.mdl" );
-	PrecacheModel( "models/swarm/Egg/eggtop6.mdl" );
-	PrecacheModel( "models/swarm/Egg/eggtop4.mdl" );
-	PrecacheModel( "models/swarm/Egg/eggmiddle7.mdl" );
-	PrecacheModel( "models/swarm/Egg/eggmiddle6.mdl" );
-	PrecacheModel( "models/swarm/Egg/eggmiddle5.mdl" );
-	PrecacheModel( "models/swarm/Egg/eggmiddle2.mdl" );
-	PrecacheModel( "models/swarm/Egg/eggmiddle4.mdl" );
 	PrecacheParticleSystem( "egg_open" );
 	PrecacheParticleSystem( "egg_hatch" );
 	PrecacheParticleSystem( "egg_death" );
 
+	PrecacheModel ("models/aliens/egg/egggib_1.mdl"); 
+	PrecacheModel ("models/aliens/egg/egggib_2.mdl");
+	PrecacheModel ("models/aliens/egg/egggib_3.mdl");
+
 	PrecacheScriptSound("ASW_Egg.Open");
+	PrecacheScriptSound("ASW_Egg.Gib");
 	PrecacheScriptSound("ASW_Parasite.EggBurst");
 	BaseClass::Precache();
 	UTIL_PrecacheOther( "asw_parasite" );
 }
 
 
-int CASW_Egg::ShouldTransmit( const CCheckTransmitInfo *pInfo )
-{
-	return FL_EDICT_ALWAYS;
-}
-
-int CASW_Egg::UpdateTransmitState()
-{
-	return SetTransmitState( FL_EDICT_FULLCHECK );
-}
+// int CASW_Egg::ShouldTransmit( const CCheckTransmitInfo *pInfo )
+// {
+// 	return FL_EDICT_ALWAYS;
+// }
+// 
+// int CASW_Egg::UpdateTransmitState()
+// {
+// 	return SetTransmitState( FL_EDICT_FULLCHECK );
+// }
 
 void CASW_Egg::SetupParasiteThink()
 {
@@ -260,19 +270,46 @@ void CASW_Egg::AnimThink( void )
 			else
 				s_fNextSpottedChatterTime = gpGlobals->curtime + 1.0f;		
 		}
-		if (pMarine && marine_distance <= ASW_EGG_BURST_DISTANCE)	// returns the nearest marine to this point
+		float flOpenDist = ASW_EGG_BURST_DISTANCE;
+		if ( ASWGameRules() && ASWGameRules()->GetSkillLevel() == 1 )
 		{
-			Open(pMarine);
+			flOpenDist = ASW_EGG_BURST_DISTANCE_EASY;
 		}
-		else
+		if ( pMarine  )
+		{
+			//Msg( "Egg %d check.  Distance = %f\n", entindex(), marine_distance );
+			if ( marine_distance <= ASW_EGG_ALWAYS_BURST_DISTANCE )
+			{
+				Open(pMarine);
+			}
+			else if ( marine_distance <= ASW_EGG_BURST_DISTANCE && RandomFloat() < 0.1f )
+			{
+				Open(pMarine);
+			}
+		}
+		
+		if ( !m_bOpen )
 		{
 			// rethink interval based on how near the marines are
 			if (marine_distance == -1 || marine_distance > 4096)
+			{
 				m_fNextMarineCheckTime = gpGlobals->curtime + 5.0f;
-			else if (marine_distance > 1024)
-				m_fNextMarineCheckTime = gpGlobals->curtime + 2.0f;
+			}
 			else
-				m_fNextMarineCheckTime = gpGlobals->curtime + 1.0f;
+			{
+				if (ASWGameRules() && ASWGameRules()->GetSkillLevel() >= 4 )
+				{
+					m_fNextMarineCheckTime = gpGlobals->curtime + 1.5f;
+				}
+				else if (ASWGameRules() && ASWGameRules()->GetSkillLevel() == 3 )
+				{
+					m_fNextMarineCheckTime = gpGlobals->curtime + 2.0f;
+				}
+				else
+				{
+					m_fNextMarineCheckTime = gpGlobals->curtime + 2.4f;
+				}
+			}
 		}
 	}
 
@@ -383,8 +420,16 @@ void  CASW_Egg::Hatch(CBaseEntity* pOther)
 				CBaseEntity *pBurner = m_hBurner.Get();
 				if (!pBurner)
 					pBurner = this;
-				GetParasite()->ASW_Ignite(30, 0, pBurner);
+				GetParasite()->ASW_Ignite( 30, 0, pBurner, m_hBurnerWeapon.Get() );
 			}
+			else
+			{
+				if ( ASWGameResource() )
+				{
+					ASWGameResource()->m_iEggsHatched++;
+				}
+			}
+
 			GetParasite()->SetJumpFromEgg(true);
 			GetParasite()->IdleInEgg(false);
 			GetParasite()->Wake();
@@ -451,53 +496,7 @@ void CASW_Egg::CheckEggSize()
 
 void CASW_Egg::SpawnEffects(int flags)
 {
-#ifndef ASW_EGG_PHYSICS_GIBS
-	//Msg("CASW_Egg::SpawnEffects %d\n", flags);
-	// send a client effect to spawn some egg gibs
-	CEffectData	data;
-
-	data.m_vOrigin = WorldSpaceCenter();
-	data.m_vNormal = vec3_origin;		
-	data.m_nOtherEntIndex = entindex();
-	data.m_fFlags = flags;
-
-	DispatchEffect( "EggGibs", data );
-#else
-	// spawn our top fragments
-	IPhysicsObject *pPhysics = VPhysicsGetObject();
-	Vector velocity;
-	AngularImpulse angVelocity;
-	Vector origin;
-	QAngle angles;
-	AddSolidFlags( FSOLID_NOT_SOLID );
-	if ( pPhysics )
-	{
-		pPhysics->GetVelocity( &velocity, &angVelocity );
-		pPhysics->GetPosition( &origin, &angles );
-		pPhysics->RecheckCollisionFilter();
-	}
-	else
-	{
-		velocity = GetAbsVelocity();
-		QAngleToAngularImpulse( GetLocalAngularVelocity(), angVelocity );			
-		origin = GetAbsOrigin();
-		angles = GetAbsAngles();
-	}
-	angVelocity[0] = random->RandomFloat(-256,256);
-	angVelocity[1] = random->RandomFloat(-256,256);
-	breakablepropparams_t params( origin, angles, velocity, angVelocity );
-	params.impactEnergyScale = 0.1f; //m_impactEnergyScale;
-	params.defCollisionGroup = GetCollisionGroup();
-	if ( params.defCollisionGroup == COLLISION_GROUP_NONE )
-	{
-		// don't automatically make anything COLLISION_GROUP_NONE or it will
-		// collide with debris being ejected by breaking
-		params.defCollisionGroup = COLLISION_GROUP_INTERACTIVE;
-	}
-	// no damage/damage force? set a burst of 100 for some movement
-	params.defBurstScale = 100;
-	PropBreakableCreateAll( GetModelIndex(), pPhysics, params, this, -1, false );
-#endif
+	UTIL_ASW_EggGibs( WorldSpaceCenter(), flags, entindex() );
 }
 
 int CASW_Egg::OnTakeDamage( const CTakeDamageInfo &info )
@@ -513,7 +512,7 @@ int CASW_Egg::OnTakeDamage( const CTakeDamageInfo &info )
 		if (info.GetDamageType() & DMG_BURN ||
 			info.GetDamageType() & DMG_BLAST)
 		{
-			ASW_Ignite(30.0f, 0, info.GetAttacker());
+			ASW_Ignite(30.0f, 0, info.GetAttacker(), info.GetWeapon() );
 		}
 	}
 	return result;
@@ -524,7 +523,6 @@ void CASW_Egg::Event_Killed( const CTakeDamageInfo &info )
 	// make the egg shatter in however many stages are left
 	//if (m_lifeState == LIFE_DEAD)	// already dead?
 	//return;
-	//todo: spawn the egg stump
 	if (!m_bHatched)
 	{
 		SpawnEffects(EGG_FLAG_DIE);
@@ -543,6 +541,7 @@ void CASW_Egg::Event_Killed( const CTakeDamageInfo &info )
 	{
 		CTakeDamageInfo killsite(info.GetInflictor(), info.GetAttacker(), info.GetDamageForce(), info.GetDamagePosition(), 150,
 			info.GetDamageType());
+		killsite.SetWeapon( info.GetWeapon() );
 		GetParasite()->TakeDamage(killsite);
 	}
 
@@ -554,7 +553,21 @@ void CASW_Egg::Event_Killed( const CTakeDamageInfo &info )
 	{
 		pMarine->GetMarineResource()->m_iEggKills++;
 	}
-
+	if ( ASWGameResource() )
+	{
+		ASWGameResource()->m_iEggsKilled++;
+		//if ( ASWGameResource()->m_iStartingEggsInMap > 5 && ASWGameResource()->m_iEggsKilled >= ASWGameResource()->m_iStartingEggsInMap && ASWGameResource()->m_iEggsHatched <= 0 )
+		//{
+		//	for ( int i = 1; i <= gpGlobals->maxClients; i++ )	
+		//	{
+		//		CASW_Player* pPlayer = dynamic_cast<CASW_Player*>( UTIL_PlayerByIndex( i ) );
+		//		if ( !pPlayer || !pPlayer->IsConnected() || !pPlayer->GetMarine() )
+		//			continue;
+		//
+		//		pPlayer->AwardAchievement( ACHIEVEMENT_ASW_EGGS_BEFORE_HATCH );
+		//	}
+		//}
+	}
 
 	m_OnDestroyed.FireOutput(info.GetInflictor(), this);
 
@@ -562,6 +575,18 @@ void CASW_Egg::Event_Killed( const CTakeDamageInfo &info )
 
 	SetThink(&CASW_Egg::SUB_Remove);
 	SetNextThink(gpGlobals->curtime + 0.1f);
+
+	// break the egg
+	Vector	velocity;
+	velocity = Vector( RandomFloat( 50, 100 ), RandomFloat( 50, 100 ), RandomFloat( 100, 250 ) );
+	AngularImpulse	angVelocity = RandomAngularImpulse( -500.0f, 500.0f );
+	breakablepropparams_t params( GetAbsOrigin(), GetAbsAngles(), velocity, angVelocity );
+	params.impactEnergyScale = 1.0f;
+	params.defBurstScale = 100.0f;
+	params.defCollisionGroup = COLLISION_GROUP_DEBRIS;
+	PropBreakableCreateAll( GetModelIndex(), NULL, params, this, -1, true, true ); 
+
+	EmitSound("ASW_Egg.Gib");
 }
 
 void CASW_Egg::ParasiteDied(CASW_Parasite* pParasite)
@@ -569,7 +594,7 @@ void CASW_Egg::ParasiteDied(CASW_Parasite* pParasite)
 	m_hParasite = NULL;
 }
 
-void CASW_Egg::ASW_Ignite( float flFlameLifetime, float flSize, CBaseEntity *pAttacker )
+void CASW_Egg::ASW_Ignite( float flFlameLifetime, float flSize, CBaseEntity *pAttacker, CBaseEntity *pDamagingWeapon /*= NULL */ )
 {
 	if( IsOnFire() )
 		return;
@@ -577,9 +602,10 @@ void CASW_Egg::ASW_Ignite( float flFlameLifetime, float flSize, CBaseEntity *pAt
 	AddFlag( FL_ONFIRE );
 	m_bOnFire = true;
 	if (ASWBurning())
-		ASWBurning()->BurnEntity(this, pAttacker, flFlameLifetime, 0.4f, 5.0f * 0.4f);	// 5 dps, applied every 0.4 seconds
+		ASWBurning()->BurnEntity(this, pAttacker, flFlameLifetime, 0.4f, 5.0f * 0.4f, pDamagingWeapon );	// 5 dps, applied every 0.4 seconds
 
 	m_hBurner = pAttacker;
+	m_hBurnerWeapon = pDamagingWeapon;
 
 	m_OnIgnite.FireOutput( this, this );
 }
@@ -592,4 +618,33 @@ void CASW_Egg::Ignite( float flFlameLifetime, bool bNPCOnly, float flSize, bool 
 CASW_Parasite* CASW_Egg::GetParasite()
 {
 	return dynamic_cast<CASW_Parasite*>(m_hParasite.Get());
+}
+
+void CASW_Egg::TraceAttack( const CTakeDamageInfo &info, const Vector &vecDir, trace_t *ptr )
+{
+	if ( m_takedamage == DAMAGE_NO )
+		return;
+
+	CTakeDamageInfo subInfo = info;
+	m_nForceBone = ptr->physicsbone;		// save this bone for physics forces
+
+	Assert( m_nForceBone > -255 && m_nForceBone < 256 );	
+
+	if ( subInfo.GetDamage() >= 1.0 && !(subInfo.GetDamageType() & DMG_SHOCK )
+		&& !( subInfo.GetDamageType() & DMG_BURN ) )
+	{
+		Bleed( subInfo, ptr->endpos, vecDir, ptr );
+	}
+
+	if( !info.GetInflictor() )
+	{
+		subInfo.SetInflictor( info.GetAttacker() );
+	}
+
+	AddMultiDamage( subInfo, this );
+}
+
+void CASW_Egg::Bleed( const CTakeDamageInfo &info, const Vector &vecPos, const Vector &vecDir, trace_t *ptr )
+{
+	UTIL_ASW_DroneBleed( vecPos, -vecDir, 4 );
 }

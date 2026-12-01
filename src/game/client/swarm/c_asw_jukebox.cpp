@@ -7,7 +7,42 @@
 #include "fmtstr.h"
 
 const char *sz_PlaylistFilename = "scripts/jukebox_playlist.txt";
+
 CASWJukeboxPlaylist g_ASWJukebox;
+
+TrackInfo_t::TrackInfo_t()
+: m_szHexname( 0 )
+, m_szFilename( 0 )
+, m_szAlbum( 0 )
+, m_szArtist( 0 )
+, m_szGenre( 0 )
+, m_bIsMarkedForDeletion( false )
+{
+
+}
+
+TrackInfo_t::TrackInfo_t( const char *szFilename, const char *szHexname, const char *szAlbum, const char *szArtist, const char *szGenre )
+: m_szHexname( AllocPooledString( szHexname ) )
+, m_szFilename( AllocPooledString( szFilename ))
+, m_szAlbum( szAlbum )
+, m_szArtist( szArtist )
+, m_szGenre( szGenre )
+, m_bIsMarkedForDeletion( false )
+{}
+
+void TrackInfo_t::PrepareKVForListView( KeyValues *kv )
+{
+	// add the file to the list
+	kv->SetString("text", m_szFilename );
+	kv->SetString("genre", m_szGenre );
+	kv->SetString("artist", m_szArtist );
+	kv->SetString("album", m_szAlbum );
+}
+
+bool TrackInfo_t::operator==( const TrackInfo_t& rhs ) const
+{
+	return( FStrEq( m_szHexname, rhs.m_szHexname ) );
+}
 
 static void PlayRandomTrackFromJukebox( void )
 {
@@ -16,7 +51,6 @@ static void PlayRandomTrackFromJukebox( void )
 	IGameEvent * event = gameeventmanager->CreateEvent( "jukebox_play_random" );
 	if ( event )
 	{
-		//gameeventmanager->FireEventClientSide( event );
 		gameeventmanager->FireEvent( event );
 	}
 }
@@ -36,9 +70,15 @@ static ConCommand ASW_StopJukebox( "ASW_StopJukebox", StopJukebox, "Stop the juk
 static ConCommand ASW_PlayRandomTrackFromJukebox( "ASW_PlayRandomTrackFromJukebox", PlayRandomTrackFromJukebox, "Play a random track from the user's jukebox", FCVAR_DEVELOPMENTONLY );
 static ConVar ASW_JukeboxFadeOutTime( "ASW_JukeboxFadeOutTime", "1.0" );
 
-void CASWJukeboxPlaylist::AddMusicToPlaylist( const char *fullpath )
+void CASWJukeboxPlaylist::AddMusicToPlaylist( const char *szFilename, const char *szHexname, const char *szAlbum, const char *szArtist, const char *szGenre )
 {
-	//@TODO: Add select tracks to the playlist and export them to the playlist keyvalue file.
+	for( int i=0; i<m_CombatMusicPlaylist.Count(); ++i )
+	{
+		if( FStrEq( m_CombatMusicPlaylist[i].m_szHexname, szHexname ) )
+			return;
+	}
+	
+	m_CombatMusicPlaylist.AddToTail( TrackInfo_t( szFilename, szHexname, szAlbum, szArtist, szGenre ) );
 }
 
 void CASWJukeboxPlaylist::LoadPlaylistKV()
@@ -47,16 +87,15 @@ void CASWJukeboxPlaylist::LoadPlaylistKV()
 	if( pKV->LoadFromFile( filesystem, sz_PlaylistFilename ) )
 	{
 		// If the load succeeded, create the playlist
-		for( KeyValues *sub = pKV->FindKey( "combat" )->GetFirstValue(); sub != NULL; sub = sub->GetNextValue() )
+		for( KeyValues *sub = pKV->GetFirstSubKey(); sub != NULL; sub = sub->GetNextTrueSubKey() )
 		{
-			const char* sz_TrackName = sub->GetString();
-			m_CombatMusicPlaylist.AddToTail( AllocPooledString( CFmtStr( "%s%s", "*#_mp3/", sz_TrackName ) ) );
+			const char *szTrackName = sub->GetString("TrackName");
+			const char *szHexName = sub->GetString("HexName");
+			const char *szAlbum = sub->GetString("Album");
+			const char *szArtist = sub->GetString("Artist");
+			const char *szGenre = sub->GetString("Genre");
+			AddMusicToPlaylist( szTrackName, szHexName, szAlbum, szArtist, szGenre );
 		}
-	}
-	else
-	{
-		// Add the original music to the playlist
-		m_CombatMusicPlaylist.AddToTail( "asw_song.elevatorMusic" );
 	}
 }
 
@@ -89,7 +128,8 @@ void CASWJukeboxPlaylist::FireGameEvent( IGameEvent *event )
 	{
 		// Play some random music
 		float fadeInTime = event->GetFloat( "fadeintime" );
-		PlayRandomTrack( fadeInTime );
+		const char *szDefaultTrack = event->GetString( "defaulttrack" );
+		PlayRandomTrack( fadeInTime, szDefaultTrack );
 	}
 	else if( FStrEq( event->GetName(), "jukebox_stop" ) )
 	{
@@ -99,32 +139,45 @@ void CASWJukeboxPlaylist::FireGameEvent( IGameEvent *event )
 	}
 }
 
-void CASWJukeboxPlaylist::PlayRandomTrack( float fadeInTime /*= 1.0f */ )
+void CASWJukeboxPlaylist::PlayRandomTrack( float fadeInTime /*= 1.0f*/, const char *szDefaultTrack /*= null */ )
 {
 	// Choose a random track to play
 	int count = m_CombatMusicPlaylist.Count();
 	int index = 0;
-	if( count == 0 )
-		return;
-	else if( count > 1 )
-	{
-		do {
-			index = rand() % (count );
-		} while( index == m_iCurrentTrack );
-	}
-
+	CSoundPatch* pNewSound = NULL;
 	CLocalPlayerFilter filter;
-	CSoundPatch* pNewSound = CSoundEnvelopeController::GetController().SoundCreate( filter, 0, CHAN_STATIC, m_CombatMusicPlaylist[index], SNDLVL_NONE );
+	if( count == 0 )
+	{
+		DevMsg( "JUKEBOX: Playing Track: %s%s.mp3\n", "*#music/_mp3/", szDefaultTrack );
+		if( !Q_strcmp("", szDefaultTrack ) )
+			return;
+		pNewSound = CSoundEnvelopeController::GetController().SoundCreate( filter, 0, CHAN_STATIC, szDefaultTrack, SNDLVL_NONE );
+	}
+	else 
+	{
+		// If there's more than one track, randomize it so the current track doesn't repeat itself
+		if( count > 1 )
+		{
+			do {
+				index = rand() % (count );
+			} while( index == m_iCurrentTrack );
+		}
+
+		DevMsg( "JUKEBOX: Playing Track: %s%s.mp3\n", "*#music/_mp3/", m_CombatMusicPlaylist[index].m_szHexname );
+		pNewSound = CSoundEnvelopeController::GetController().SoundCreate( filter, 0, CHAN_STATIC, CFmtStr( "%s%s.mp3", "*#music/_mp3/", m_CombatMusicPlaylist[index].m_szHexname), SNDLVL_NONE );
+	}
 
 	if( !pNewSound )
 	{
-		Msg( CFmtStr( "ERROR: Jukebox cannot play track %s.\n", m_CombatMusicPlaylist[index] ) );
 		return;
 	}
 
-	// If combat music is playing, fade it out and play the new music once it's done
+	// If combat music is playing and there's more than one track, fade it out and play the new music once it's done
 	if( m_pCombatMusic )
 	{
+		if( count == 1 )
+			return;
+
 		StopTrack( false, fadeInTime );
 		CSoundEnvelopeController::GetController().Play( pNewSound, 0.0f, 100, 1.0f );	
 	}
@@ -156,4 +209,135 @@ void CASWJukeboxPlaylist::LevelShutdownPostEntity( void )
 {
 	// Stop music
 	StopTrack( true );
+	RemoveAllMusic();
+}
+
+void CASWJukeboxPlaylist::ExportPlayistKV( void )
+{
+	KeyValues *pPlaylistKV = new KeyValues("playlist");
+
+	for( int i=0; i<m_CombatMusicPlaylist.Count(); ++i )
+	{
+		KeyValues *pTrackKV = new KeyValues("Track");
+		pTrackKV->SetString( "TrackName", m_CombatMusicPlaylist[i].m_szFilename );
+		pTrackKV->SetString( "HexName", m_CombatMusicPlaylist[i].m_szHexname );
+		pTrackKV->SetString( "Album", m_CombatMusicPlaylist[i].m_szAlbum );
+		pTrackKV->SetString( "Artist", m_CombatMusicPlaylist[i].m_szArtist);
+		pTrackKV->SetString( "Genre", m_CombatMusicPlaylist[i].m_szGenre );
+		pPlaylistKV->AddSubKey( pTrackKV );
+	}
+	pPlaylistKV->SaveToFile( filesystem, sz_PlaylistFilename );
+	pPlaylistKV->deleteThis();
+}
+
+void CASWJukeboxPlaylist::SavePlaylist()
+{
+	Cleanup();
+	ExportPlayistKV();
+}
+
+const char * CASWJukeboxPlaylist::GetTrackName( int index )
+{
+	if( index >= m_CombatMusicPlaylist.Count() )
+		return NULL;
+	else
+		return m_CombatMusicPlaylist[index].m_szFilename;
+}
+
+const char * CASWJukeboxPlaylist::GetTrackArtist( int index )
+{
+	if( index >= m_CombatMusicPlaylist.Count() )
+		return NULL;
+	else
+		return m_CombatMusicPlaylist[index].m_szArtist;
+}
+
+const char * CASWJukeboxPlaylist::GetTrackAlbum( int index )
+{
+	if( index >= m_CombatMusicPlaylist.Count() )
+		return NULL;
+	else
+		return m_CombatMusicPlaylist[index].m_szAlbum;
+}
+
+const char * CASWJukeboxPlaylist::GetTrackGenre( int index )
+{
+	if( index >= m_CombatMusicPlaylist.Count() )
+		return NULL;
+	else
+		return m_CombatMusicPlaylist[index].m_szGenre;
+}
+
+int CASWJukeboxPlaylist::GetTrackCount()
+{
+	return m_CombatMusicPlaylist.Count();
+}
+
+void CASWJukeboxPlaylist::RemoveMusicFromPlaylist( const char* szHexnameToRemove )
+{
+	if( m_CombatMusicPlaylist.Count() > 0 )
+	{
+		TrackInfo_t temp;
+		temp.m_szHexname = szHexnameToRemove;
+
+		m_CombatMusicPlaylist.FindAndFastRemove( temp );
+		//m_CombatMusicPlaylist.Remove( szHexnameToRemove );
+	}
+}
+
+void CASWJukeboxPlaylist::PrepareTrackKV( int index, KeyValues *pKV )
+{
+	if( index >= m_CombatMusicPlaylist.Count() && !m_CombatMusicPlaylist[index].m_bIsMarkedForDeletion )
+		return;
+	else
+		m_CombatMusicPlaylist[index].PrepareKVForListView( pKV );
+}
+
+void CASWJukeboxPlaylist::MarkTrackForDeletion( int index )
+{
+	if( index >= m_CombatMusicPlaylist.Count() )
+		return;
+	else
+	{
+		if( index == m_iCurrentTrack )
+			StopTrack( true, 0.0f );
+
+		m_CombatMusicPlaylist[index].m_bIsMarkedForDeletion = true;
+
+		// Delete the audio file too
+		const char *szFullpath = CFmtStr( "%s%s.mp3", "sound/music/_mp3/", m_CombatMusicPlaylist[index].m_szHexname );
+		if( filesystem->FileExists( szFullpath, NULL ) )
+		{
+			filesystem->RemoveFile( szFullpath, NULL );
+		}
+	}
+}
+
+void CASWJukeboxPlaylist::Cleanup( void )
+{
+	for( int i=0; i<m_CombatMusicPlaylist.Count(); )
+	{
+		if( m_CombatMusicPlaylist[i].m_bIsMarkedForDeletion )
+			m_CombatMusicPlaylist.Remove( i );
+		else
+			++i;
+	}
+}
+
+void CASWJukeboxPlaylist::LevelInitPostEntity( void )
+{
+	RemoveAllMusic();
+	// Load the saved playlist
+	LoadPlaylistKV();
+}
+
+void CASWJukeboxPlaylist::RemoveAllMusic( void )
+{
+	StopTrack( true, 0.0f );
+	m_CombatMusicPlaylist.RemoveAll();
+}
+
+bool CASWJukeboxPlaylist::IsMusicPlaying( void )
+{
+	return m_pCombatMusic != NULL;
 }

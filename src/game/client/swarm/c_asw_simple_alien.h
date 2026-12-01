@@ -3,6 +3,7 @@
 
 #include "iasw_client_aim_target.h"
 #include "asw_shareddefs.h"
+#include "glow_outline_effect.h"
 
 class C_ASW_Simple_Alien : public C_BaseAnimating, public IASW_Client_Aim_Target
 {
@@ -28,7 +29,7 @@ public:
 	// aim target interface
 	IMPLEMENT_AUTO_LIST_GET();
 	virtual float GetRadius() { return 23; }
-	virtual bool IsAimTarget() { return true; }
+	virtual bool IsAimTarget() { return false; }		// disabled this: no autoaiming at grubs
 	virtual const Vector& GetAimTargetPos(const Vector &vecFiringSrc, bool bWeaponPrefersFlatAiming);
 	virtual const Vector& GetAimTargetRadiusPos(const Vector &vecFiringSrc) { return m_vecLastRenderedPos; }
 
@@ -43,6 +44,8 @@ public:
 private:
 	C_ASW_Simple_Alien( const C_ASW_Simple_Alien & ); // not defined, not accessible
 	static float sm_flLastFootstepTime;
+
+	//CGlowObject m_GlowObject;
 };
 
 #endif /* _INCLUDED_C_ASW_SIMPLE_ALIEN_H */

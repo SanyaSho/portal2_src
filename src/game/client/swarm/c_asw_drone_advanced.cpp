@@ -18,7 +18,6 @@ END_PREDICTION_DATA()
 
 ConVar cl_asw_drone_travel_yaw("cl_asw_drone_travel_yaw", "0", FCVAR_CHEAT, "Show the clientside estimated travel yaw for swarm drones");
 ConVar cl_asw_drone_travel_yaw_rate("cl_asw_drone_travel_yaw_rate", "4.0f", FCVAR_CHEAT, "How fast the drones alter their move_yaw param");
-ConVar asw_drone_layers("asw_drone_layers", "1", 0, "Apply drone animation layers");
 ConVar asw_debug_drone_pose( "asw_debug_drone_pose", "0", FCVAR_NONE, "Set to drone entity index to output drone pose params" );
 ConVar asw_drone_jump_pitch_min( "asw_drone_jump_pitch_min", "-45", FCVAR_NONE, "Min pitch for drone's jumping pose parameter" );
 ConVar asw_drone_jump_pitch_max( "asw_drone_jump_pitch_max", "45", FCVAR_NONE, "Min pitch for drone's jumping pose parameter" );
@@ -325,24 +324,13 @@ void C_ASW_Drone_Advanced::UpdatePoseParams()
 	}
 }
 
-// hardcoded 55 to match with the gun offset in the marine's autoaim
+// hardcoded to match with the gun offset in the marine's autoaim
 	//  this is to generally keep the marine's gun horizontal, so guns like the shotgun can more easily hit multiple enemies in one shot
 const Vector& C_ASW_Drone_Advanced::GetAimTargetPos(const Vector &vecFiringSrc, bool bWeaponPrefersFlatAiming)
 { 
 	static Vector aim_pos;
 	aim_pos = m_vecLastRenderedPos - (WorldSpaceCenter() - GetAbsOrigin());	// last rendered stores our worldspacecenter, so convert to back origin
-	if (bWeaponPrefersFlatAiming)
-	{		
-		aim_pos.z += 55;
-	}
-	else
-	{
-		aim_pos.z += 48;  // aims in the middle of the drone's upper body
-
-		//if (vecFiringSrc.DistToSqr(aim_pos) < 2500)	// if we're really close to the marine, move our position up a bit, since his gun tip will be above our head and we don't want it tilting down too much
-			//aim_pos.z += 4;
-	}
-
+	aim_pos.z += ASW_MARINE_GUN_OFFSET_Z;
 	return aim_pos;
 }
 

@@ -111,7 +111,7 @@ public:
 	virtual void InitFrom(CASW_Marine* pMarine, CASW_Weapon* pWeapon);
 	virtual void InitWeapon(CASW_Marine* pMarine, CASW_Weapon* pWeapon);
 
-	int m_nAmmoDrops;
+	//int m_nAmmoDrops;
 };
 
 class CASW_Pickup_Weapon_Medical_Satchel : public CASW_Pickup_Weapon

@@ -17,6 +17,7 @@ public:
 	DECLARE_DATADESC();
 #endif
 					
+	CASW_Grenade_Vindicator();
 	virtual ~CASW_Grenade_Vindicator( void );
 	void Spawn();
 	void Precache();
@@ -28,8 +29,6 @@ public:
 	virtual void CreateEffects();
 	virtual void KillEffects();
 	virtual float GetEarliestTouchDetonationTime();
-
-	static int m_nTrailSprite;
 
 	virtual void SetFuseLength(float fSeconds);
 	virtual void SetClusters(int iClusters, bool bMaster = false) { m_iClusters = iClusters; m_bMaster = bMaster;}

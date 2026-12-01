@@ -51,6 +51,7 @@ void CASW_Campaign_Info::ClearCampaign()
 	}
 	m_iNumMissions = 0;
 	m_CampaignName = NULL_STRING;
+	m_szCampaignFilename[0] = 0;
 	m_CampaignTextureName = NULL_STRING;
 	m_IntroMap = NULL_STRING;
 	m_OutroMap = NULL_STRING;
@@ -71,6 +72,7 @@ bool CASW_Campaign_Info::LoadCampaign(const char *szCampaignName)
 		return false;
 	}
 
+	Q_snprintf( m_szCampaignFilename, sizeof( m_szCampaignFilename ), "%s", szCampaignName );
 	m_CampaignName = MAKE_STRING(m_CampaignKeyValues->GetString("CampaignName"));
 	m_IntroMap = MAKE_STRING(m_CampaignKeyValues->GetString("IntroMap"));
 	m_OutroMap = MAKE_STRING(m_CampaignKeyValues->GetString("OutroMap"));
@@ -78,6 +80,7 @@ bool CASW_Campaign_Info::LoadCampaign(const char *szCampaignName)
 	m_CampaignTextureLayer1 = MAKE_STRING(m_CampaignKeyValues->GetString("CampaignTextureLayer1"));
 	m_CampaignTextureLayer2 = MAKE_STRING(m_CampaignKeyValues->GetString("CampaignTextureLayer2"));
 	m_CampaignTextureLayer3 = MAKE_STRING(m_CampaignKeyValues->GetString("CampaignTextureLayer3"));
+	m_CustomCreditsFile = MAKE_STRING(m_CampaignKeyValues->GetString("CustomCreditsFile", "scripts/asw_credits"));
 	m_iGalaxyX = m_CampaignKeyValues->GetInt("GalaxyX");
 	m_iGalaxyY = m_CampaignKeyValues->GetInt("GalaxyY");
 	m_iSearchLightX[0] = m_CampaignKeyValues->GetInt("Searchlight1X");
@@ -112,6 +115,8 @@ bool CASW_Campaign_Info::LoadCampaign(const char *szCampaignName)
 			m_pMission[m_iNumMissions]->m_LocationDescription = MAKE_STRING(pkvMission->GetString("LocationDescription"));
 			m_pMission[m_iNumMissions]->m_ThreatString = MAKE_STRING(pkvMission->GetString("ThreatString"));
 			m_pMission[m_iNumMissions]->m_Briefing = MAKE_STRING(pkvMission->GetString("ShortBriefing"));
+			m_pMission[m_iNumMissions]->m_bAlwaysVisible = pkvMission->GetBool( "AlwaysVisible" );
+			m_pMission[m_iNumMissions]->m_bNeedsMoreThanOneMarine = pkvMission->GetBool( "NeedsMoreThanOneMarine", false );
 
 			m_iNumMissions++;
 		}
@@ -224,7 +229,6 @@ CASW_Campaign_Info::CASW_Campaign_Mission_t* CASW_Campaign_Info::GetMission(int 
 {
 	if (iMissionIndex < 0 || iMissionIndex >=ASW_MAX_CAMPAIGN_MISSIONS)
 	{
-		Msg("Warning: CASW_Campaign_Info::GetMission out of bounds %d\n", iMissionIndex);
 		return NULL;
 	}
 	return m_pMission[iMissionIndex];
@@ -234,4 +238,9 @@ void CASW_Campaign_Info::GetGalaxyPos(int &x, int &y)
 {
 	x = m_iGalaxyX;
 	y = m_iGalaxyY;
+}
+
+bool CASW_Campaign_Info::IsJacobCampaign()
+{
+	return !Q_stricmp( m_szCampaignFilename, "jacob" );
 }

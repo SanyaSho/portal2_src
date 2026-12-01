@@ -37,7 +37,6 @@
 #include <vgui_controls/Button.h>
 #include "controller_focus.h"
 #include "iclientmode.h"
-#include "MissionPanel.h"
 
 // ASW HUD
 #include "vgui\asw_vgui_info_message.h"
@@ -95,6 +94,10 @@
 #include "c_asw_sentry_base.h"
 #include "asw_weapon_sniper_rifle.h"
 #include "asw_melee_system.h"
+#include "c_asw_jukebox.h"
+#include "missionchooser/iasw_mission_chooser.h"
+#include "missionchooser/iasw_random_missions.h"
+
 #if defined( CASW_Player )
 	#undef CASW_Player
 #endif
@@ -102,7 +105,6 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
-extern ConVar asw_tutorial;
 extern ConVar asw_controls;
 extern ConVar asw_marine_collision;
 ConVar g_DrawPlayer("asw_drawplayermesh", "0", FCVAR_ARCHIVE, "Draw the player entity or not");
@@ -188,6 +190,9 @@ extern ConVar cl_forwardspeed;
 extern ConVar cl_backspeed;
 extern ConVar cl_sidespeed;
 
+extern ConVar asw_marine_death_cam_time;
+extern ConVar asw_time_scale_delay;
+
 extern float g_fMarinePoisonDuration;
 
 // -------------------------------------------------------------------------------- //
@@ -261,9 +266,9 @@ IMPLEMENT_NETWORKCLASS_ALIASED( ASW_Player, DT_ASW_Player )
 
 BEGIN_NETWORK_TABLE( C_ASW_Player, DT_ASW_Player )
 	RecvPropBool( RECVINFO( m_fIsWalking ) ),
-	RecvPropVector( RECVINFO( m_angEyeAngles ) ),
-	RecvPropFloat(RECVINFO(m_fCursorPosX) ),
-	RecvPropFloat(RECVINFO(m_fCursorPosY) ),
+	RecvPropFloat( RECVINFO( m_angEyeAngles[0] ) ),
+	RecvPropFloat( RECVINFO( m_angEyeAngles[1] ) ),
+	RecvPropFloat( RECVINFO( m_angEyeAngles[2] ) ),
 	RecvPropEHandle( RECVINFO( m_hMarine ) ),
 	RecvPropEHandle( RECVINFO( m_hSpectatingMarine ) ),
 	RecvPropInt		(RECVINFO(m_iHealth)),
@@ -275,13 +280,17 @@ BEGIN_NETWORK_TABLE( C_ASW_Player, DT_ASW_Player )
 	RecvPropFloat(RECVINFO(m_fMapGenerationProgress) ),
 	RecvPropTime( RECVINFO( m_flUseKeyDownTime ) ),
 	RecvPropEHandle( RECVINFO ( m_hUseKeyDownEnt ) ),
+	RecvPropInt		(RECVINFO(m_nChangingSlot)),
+	RecvPropInt		(RECVINFO(m_iMapVoted)),
+	RecvPropInt		(RECVINFO(m_iNetworkedXP)),
+	RecvPropInt		(RECVINFO(m_iNetworkedPromotion)),
 END_RECV_TABLE()
 
 BEGIN_PREDICTION_DATA( C_ASW_Player )
 	DEFINE_PRED_FIELD( m_fIsWalking, FIELD_BOOLEAN, FTYPEDESC_INSENDTABLE ),
 	DEFINE_PRED_FIELD( m_iHealth, FIELD_INTEGER, FTYPEDESC_INSENDTABLE ),
 	DEFINE_PRED_FIELD( m_hHighlightEntity, FIELD_EHANDLE, FTYPEDESC_NOERRORCHECK ),
-	DEFINE_PRED_FIELD( m_flUseKeyDownTime, FIELD_TIME, FTYPEDESC_NOERRORCHECK ),
+	DEFINE_PRED_FIELD( m_flUseKeyDownTime, FIELD_FLOAT, FTYPEDESC_NOERRORCHECK ),
 	DEFINE_PRED_FIELD( m_hUseKeyDownEnt, FIELD_EHANDLE, FTYPEDESC_NOERRORCHECK ),
 END_PREDICTION_DATA()
 
@@ -329,14 +338,20 @@ C_ASW_Player::C_ASW_Player() :
 	m_bStartedStimMusic = false;
 	m_iExperience = 0;
 	m_iExperienceBeforeDebrief = 0;
+	m_iPromotion = 0;
 	m_bPendingSteamStats = false;
 	m_flPendingSteamStatsStart = 0.0f;
 	m_hUseKeyDownEnt = NULL;
 	m_flUseKeyDownTime = 0.0f;
+	m_roomDetailsCheckTimer.Invalidate();
+	m_szSoundscape[0] = 0;
 	for ( int i = 0; i < ASW_NUM_XP_TYPES; i++ )
 	{
 		m_iEarnedXP[ i ] = 0;
+		m_iStatNumXP[ i ] = 0;
 	}
+
+	m_nChangingSlot = 0;
 }
 
 
@@ -468,8 +483,8 @@ void C_ASW_Player::SelectTumbler(int iTumblerImpulse)
 
 void C_ASW_Player::SendRosterSelectCommand( const char *command, int index, int nPreferredSlot )
 {
-	if ( m_bPendingSteamStats && !asw_roster_select_bypass_steam.GetBool() && ( gpGlobals->curtime - m_flPendingSteamStatsStart ) < 2.0f )
-		return;
+	//if ( m_bPendingSteamStats && !asw_roster_select_bypass_steam.GetBool() && ( gpGlobals->curtime - m_flPendingSteamStatsStart ) < 2.0f )
+		//return;
 
 	char buffer[64];
 	if ( index >= 0 && index < ASW_NUM_MARINE_PROFILES )
@@ -551,7 +566,7 @@ void C_ASW_Player::RosterDeselectMarine(int iProfileIndex)
 	engine->ClientCmd(buffer);
 }
 
-void C_ASW_Player::RosterSpendSkillPoint(int iProfileIndex, int iSkillIndex)
+void C_ASW_Player::RosterSpendSkillPoint( int iProfileIndex, int nSkillSlot )
 {
 	if (!ASWGameResource())
 		return;
@@ -561,7 +576,7 @@ void C_ASW_Player::RosterSpendSkillPoint(int iProfileIndex, int iSkillIndex)
 		return;
 	}
 
-	if (iSkillIndex < 0 || iSkillIndex >= ASW_NUM_MARINE_SKILLS - 1)		// -1 since the last skill is 'spare' points
+	if (nSkillSlot < 0 || nSkillSlot >= ASW_SKILL_SLOT_SPARE )
 	{
 		//Msg("bad skill index\n");
 		return;
@@ -571,13 +586,29 @@ void C_ASW_Player::RosterSpendSkillPoint(int iProfileIndex, int iSkillIndex)
 	C_BaseEntity::EmitSound( filter, -1 /*SOUND_FROM_LOCAL_PLAYER*/, "ASWInterface.SkillUpgrade2" );
 
 	char buffer[64];
-	Q_snprintf(buffer, sizeof(buffer), "cl_spendskill %d %d", iProfileIndex, iSkillIndex);
+	Q_snprintf(buffer, sizeof(buffer), "cl_spendskill %d %d", iProfileIndex, nSkillSlot);
 	//Msg("Sending command %s\n", buffer);
 	engine->ClientCmd(buffer);
 }
 
 void C_ASW_Player::LoadoutSelectEquip(int iMarineIndex, int iInvSlot, int iEquipIndex)
 {
+	CASW_EquipItem *pWeapon = ASWEquipmentList()->GetItemForSlot( iInvSlot, iEquipIndex );
+	if ( pWeapon )
+	{
+		if ( !IsWeaponUnlocked( STRING( pWeapon->m_EquipClass ) ) )
+		{
+			if ( iInvSlot == ASW_INVENTORY_SLOT_EXTRA )
+			{
+				iEquipIndex = ASWEquipmentList()->GetExtraIndex( "asw_weapon_medkit" );
+			}
+			else
+			{
+				iEquipIndex = 0;
+			}
+		}
+	}
+
 	int iProfileIndex = -1;
 	if ( ASWGameResource() )
 	{
@@ -656,6 +687,31 @@ void C_ASW_Player::LoadoutSendStored(C_ASW_Marine_Resource *pMR)
 	pCVar = cvar->FindVar(buffer);
 	if (pCVar)
 		iExtra = pCVar->GetInt();
+
+	CASW_EquipItem *pPrimary = ASWEquipmentList()->GetRegular( iPrimary );
+	if ( pPrimary )
+	{
+		if ( !IsWeaponUnlocked( STRING( pPrimary->m_EquipClass ) ) )
+		{
+			iPrimary = 0;
+		}
+	}
+	CASW_EquipItem *pSecondary = ASWEquipmentList()->GetRegular( iSecondary );
+	if ( pSecondary )
+	{
+		if ( !IsWeaponUnlocked( STRING( pSecondary->m_EquipClass ) ) )
+		{
+			iSecondary = 0;
+		}
+	}
+	CASW_EquipItem *pExtra = ASWEquipmentList()->GetExtra( iExtra );
+	if ( pExtra )
+	{
+		if ( !IsWeaponUnlocked( STRING( pExtra->m_EquipClass ) ) )
+		{
+			iExtra = ASWEquipmentList()->GetExtraIndex( "asw_weapon_medkit" );
+		}
+	}
 
 	char mbuffer[64];
 	Q_snprintf(mbuffer, sizeof(mbuffer), "cl_loadouta %d %d %d %d", iRosterIndex, iPrimary, iSecondary, iExtra);
@@ -753,14 +809,7 @@ void C_ASW_Player::LaunchBriefingFrame(void)
 	}
 	else if (ASWGameRules())
 	{				
-		if ( ASWGameRules()->IsLobbyMap() )
-		{
-			// check if this is a lobby map, if so then launch the campaign page instead of the briefing page
-			LaunchCampaignFrame();
-			::input->CAM_ToFirstPerson();
-			return;
-		}
-		else if (ASWGameRules()->IsIntroMap())			
+		if (ASWGameRules()->IsIntroMap())			
 		{		
 			::input->CAM_ToFirstPerson();
 			new CASW_VGUI_Skip_Intro(GetClientMode()->GetViewport(), "SkipIntro");
@@ -911,6 +960,9 @@ void C_ASW_Player::ClientThink()
 	// check for stims	
 	if ( ASWGameRules() )
 	{
+		bool bDeathCam = ( gpGlobals->curtime >= ASWGameRules()->m_fMarineDeathTime && gpGlobals->curtime <= ASWGameRules()->m_fMarineDeathTime + asw_time_scale_delay.GetFloat() + asw_marine_death_cam_time.GetFloat() + 1.5f );
+
+		// This isn't a death cam slowdown
 		float f = GameTimescale()->GetCurrentTimescale();
 
 		static float lastTimescale = -1;
@@ -923,9 +975,13 @@ void C_ASW_Player::ClientThink()
 					EmitSound("noslow.BulletTimeIn");
 					EmitSound("noslow.SingleBreath");
 				}
-				StartStimMusic();
+
+				if ( !bDeathCam )
+				{
+					StartStimMusic();
+				}
+
 				m_bPlayingSingleBreathSound = true;
-				//CASW_VGUI_Stylin_Cam::EnableStylinCamera();
 			}
 			else
 			{
@@ -1022,14 +1078,6 @@ void C_ASW_Player::ClientThink()
 			if (!m_bCheckedLevel)
 			{
 				m_bCheckedLevel = true;	
-				if (ASWGameRules()->IsTutorialMap())
-				{				
-					asw_tutorial.SetValue(1);
-				}
-				else
-				{
-					asw_tutorial.SetValue(0);
-				}
 			}
 		}
 		else if (ASWGameRules()->GetGameState() == ASW_GS_DEBRIEF)
@@ -1193,6 +1241,87 @@ void C_ASW_Player::ClientThink()
 	C_ASW_Snow_Volume::UpdateSnow(this);
 
 	UpdateLocalMarineGlow();
+
+	if ( missionchooser->RandomMissions() && missionchooser->RandomMissions()->ValidMapLayout() )
+	{
+		UpdateRoomDetails();
+	}
+}
+
+void ForceSoundscape( const char *pSoundscapeName, float radius );
+
+void C_ASW_Player::UpdateRoomDetails()
+{
+	VPROF("C_ASW_Player::UpdateRoomDetails");
+	if ( m_roomDetailsCheckTimer.HasStarted() && !m_roomDetailsCheckTimer.IsElapsed() )
+		return;
+
+	m_roomDetailsCheckTimer.Start( 1.0f );		// check soundscape every second
+
+	if ( !missionchooser || !missionchooser->RandomMissions() || !ASWGameRules() || ASWGameRules()->GetGameState() != ASW_GS_INGAME )
+	{
+		return;
+	}
+
+	C_ASW_Marine *pMarine = GetMarine();
+	if ( !pMarine )
+	{
+		pMarine = GetSpectatingMarine();
+	}
+
+	Vector vecAmbientPos = vec3_origin;
+	if ( pMarine )
+	{
+		vecAmbientPos = pMarine->GetAbsOrigin();
+	}
+	else
+	{
+		vecAmbientPos = GetAbsOrigin();
+	}
+
+	IASW_Random_Missions *pRandomMissions = missionchooser->RandomMissions();
+	IASW_Room_Details* pRoom = pRandomMissions->GetRoomDetails( vecAmbientPos );
+
+	if ( pRoom )
+	{
+		// update soundscape
+		static char szSoundscape[64];
+		pRoom->GetSoundscape( szSoundscape, 64 );
+		if ( szSoundscape[0] && Q_stricmp( szSoundscape, m_szSoundscape ) )
+		{
+			Q_strcpy( m_szSoundscape, szSoundscape );
+			ForceSoundscape( m_szSoundscape, 36.0f );
+		}
+
+		// update ambient light
+		if ( !m_hAmbientLight.Get() )
+		{
+			C_EnvAmbientLight *pAmbient = new C_EnvAmbientLight;
+			if ( pAmbient )
+			{
+				if ( pAmbient->InitializeAsClientEntity( NULL, false ) )
+				{
+					pAmbient->InitSpatialEntity();
+					pAmbient->SetFalloff( -1, -1 );			// make it global
+					pAmbient->SetColor( Vector( 1, 1, 1 ) );
+					pAmbient->SetCurWeight( 1.0f );
+					pAmbient->SetEnabled( true );
+					m_hAmbientLight = pAmbient;
+				}
+			}
+		}
+		if ( m_hAmbientLight.Get() )
+		{
+			Vector vecTargetColor = m_hAmbientLight->GetTargetColor();
+			Vector vecNewColor = pRoom->GetAmbientLight();
+			if ( vecTargetColor != vecNewColor )
+			{
+				// change to the new ambient light setting
+				//Msg( "player set local ambient light to %f %f %f\n", VectorExpand( vecNewColor ) );
+				m_hAmbientLight->SetColor( vecNewColor, 2.0f );
+			}
+		}
+	}
 }
 
 void C_ASW_Player::ShowMessageLog()
@@ -1253,21 +1382,34 @@ void C_ASW_Player::OnDataChanged( DataUpdateType_t updateType )
 			int nSlot = C_BasePlayer::GetSplitScreenSlotForPlayer( this );
 			ACTIVE_SPLITSCREEN_PLAYER_GUARD( nSlot );
 			
+#ifdef USE_MEDAL_STORE
 			// inform server of our persistent counts
 			int iKills, iMissions, iCampaigns;
 			GetMedalStore()->GetCounts(iMissions, iCampaigns, iKills, (gpGlobals->maxClients <= 1));
 			char buffer[48];
 			Q_snprintf(buffer, sizeof(buffer), "cl_ccounts %d %d %d", iMissions, iCampaigns, iKills);
 			engine->ClientCmd(buffer);
-
+#endif
 			// inform server of our autoreload preferences
 			engine->ClientCmd( VarArgs( "cl_autoreload %d\n", asw_auto_reload.GetInt() ) );
 
 			// tell other players that we're fully connected
 			engine->ClientCmd( "cl_fullyjoined\n" );
+
+			GetClientModeASW()->ClearCurrentColorCorrection();
 		}
 
 		RequestExperience();
+
+#ifndef USE_XP_FROM_STEAM
+		if ( IsLocalPlayer( this ) )
+		{
+			KeyValues *kv = new KeyValues( "XPUpdate" );
+			kv->SetInt( "xp", m_iExperience );
+			kv->SetInt( "pro", m_iPromotion );
+			engine->ServerCmdKeyValues( kv );		// kv gets deleted in here
+		}
+#endif
 
 		// We want to think every frame.
 		SetNextClientThink( CLIENT_THINK_ALWAYS );
@@ -2574,6 +2716,10 @@ void C_ASW_Player::StartStimMusic()
 	CLocalPlayerFilter filter;	
 	if (!m_pStimMusic)		
 	{
+		// Check if custom combat music is playing
+		if( g_ASWJukebox.IsMusicPlaying() )
+			return;
+
 		if ( Q_strlen( asw_stim_music.GetString() ) > 0 )
 		{
 			char soundname[ 512 ];
@@ -2681,11 +2827,19 @@ void __MsgFunc_LaunchCampaignMap( bf_read &msg )
 }
 USER_MESSAGE_REGISTER( LaunchCampaignMap );
 
-void C_ASW_Player::LaunchCredits()
+void C_ASW_Player::LaunchCredits( vgui::Panel *pParent /*= NULL*/ )
 {
-	CreditsPanel *pPanel = new CreditsPanel( GetClientMode()->GetViewport(), "Credits" );
+	if ( !pParent )
+	{
+		pParent = GetClientMode()->GetViewport();
+	}
+
+	CreditsPanel *pPanel = new CreditsPanel( pParent, "Credits" );
 	vgui::HScheme scheme = vgui::scheme()->LoadSchemeFromFile("resource/SwarmSchemeNew.res", "SwarmSchemeNew");
 	pPanel->SetScheme(scheme);
+	pPanel->SetZPos( 200 );
+	//pPanel->MakePopup();
+	//pPanel->MoveToFront();
 }
 
 void C_ASW_Player::LaunchCainMail()
@@ -2737,4 +2891,20 @@ bool C_ASW_Player::IsSniperScopeActive()
 		return pSniper->IsZoomed();
 	}
 	return false;
+}
+
+CSteamID C_ASW_Player::GetSteamID()
+{
+	int iIndex = entindex();
+	player_info_t pi;
+	if ( engine->GetPlayerInfo(iIndex, &pi) )
+	{
+		if ( pi.friendsID )
+		{
+			CSteamID steamIDForPlayer( pi.friendsID, 1, steamapicontext->SteamUtils()->GetConnectedUniverse(), k_EAccountTypeIndividual );
+			return steamIDForPlayer;
+		}
+	}
+	CSteamID invalid;
+	return invalid;
 }

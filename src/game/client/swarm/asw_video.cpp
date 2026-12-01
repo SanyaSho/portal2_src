@@ -57,7 +57,7 @@ void CASW_Video_Face_BIKHandles::Init( int nCharacterVoiceType )
 {
 	Shutdown();
 
-#if !defined( _GAMECONSOLE ) || defined( BINK_ENABLED_FOR_CONSOLE )
+#if !defined( _X360 ) || defined( BINK_ENABLED_FOR_X360 )
 	char szMaterialName[ FILENAME_MAX ];
 	char szFileName[ FILENAME_MAX ];
 
@@ -81,7 +81,7 @@ void CASW_Video_Face_BIKHandles::Shutdown( void )
 	if ( !m_bInitialized )
 		return;
 
-#if !defined( _GAMECONSOLE ) || defined( BINK_ENABLED_FOR_CONSOLE )
+#if !defined( _X360 ) || defined( BINK_ENABLED_FOR_X360 )
 	for ( int i = 0; i < ASW_VIDEO_FACE_TYPE_TOTAL; ++i )
 	{
 		// Shut down this video
@@ -103,7 +103,7 @@ void CASW_Video_Face_BIKHandles::Buffer( void )
 	if ( m_nBufferCount > 3 || !m_bInitialized )
 		return;
 
-#if !defined( _GAMECONSOLE ) || defined( BINK_ENABLED_FOR_CONSOLE )
+#if !defined( _X360 ) || defined( BINK_ENABLED_FOR_X360 )
 	for ( int i = 0; i < ASW_VIDEO_FACE_TYPE_TOTAL; ++i )
 	{
 		if ( m_BIKHandles[ i ] != BIKHANDLE_INVALID )
@@ -183,7 +183,7 @@ void CASW_Video::OnVideoOver()
 //-----------------------------------------------------------------------------
 bool CASW_Video::BeginPlayback( int nFaceType )
 {
-#if !defined( _GAMECONSOLE ) || defined( BINK_ENABLED_FOR_CONSOLE )
+#if !defined( _X360 ) || defined( BINK_ENABLED_FOR_X360 )
 	// Load and create our BINK video
 	CASW_Video_Face_BIKHandles *pHandles = GetVideoFaceBIKHandles();
 	if ( !pHandles->IsInitialized() )
@@ -217,7 +217,7 @@ bool CASW_Video::BeginPlayback( int nFaceType )
 
 void CASW_Video::Update()
 {
-#if !defined( _GAMECONSOLE ) || defined( BINK_ENABLED_FOR_CONSOLE )
+#if !defined( _X360 ) || defined( BINK_ENABLED_FOR_X360 )
 	if ( !m_bStarted )
 	{
 		BeginPlayback( m_nLoopVideo );
@@ -291,7 +291,7 @@ int CASW_Video::GetCurrentVideo( void ) const
 
 IMaterial* CASW_Video::GetMaterial()
 {
-#if !defined( _GAMECONSOLE ) || defined( BINK_ENABLED_FOR_CONSOLE )
+#if !defined( _X360 ) || defined( BINK_ENABLED_FOR_X360 )
 	return bik->GetMaterial( GetVideoFaceBIKHandles()->GetBIKHandle( GetCurrentVideo() ) );
 #else
 	return NULL;

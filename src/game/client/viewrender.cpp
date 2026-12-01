@@ -375,6 +375,7 @@ void Aperture_QueuePhotoView( EHANDLE hPhotoEntity, ITexture *pRenderTarget )
 
 static int ComputeSimpleWorldModelDrawFlags()
 {
+#if defined( PORTAL ) 
 #if 0
 	// Some spew to track portal distances
 	static int nLastFrame = -1;
@@ -409,6 +410,7 @@ static int ComputeSimpleWorldModelDrawFlags()
 			}
 		}
 	}
+#endif // PORTAL
 
 	return 0;
 }
@@ -1294,12 +1296,21 @@ void CViewRender::DrawRenderablesInList( CViewModelRenderablesList::RenderGroups
 		Assert( pRenderable );
 
 		// Non-view models wanting to render in view model list...
+#ifdef SWARM_DLL
+		if ( pRenderable->ShouldDraw() )
+		{
+			Assert( !IsSplitScreenSupported() || pRenderable->ShouldDrawForSplitScreenUser( nSlot ) );
+			m_pCurrentlyDrawingEntity = pRenderable->GetIClientUnknown()->GetBaseEntity();
+			pRenderable->DrawModel( STUDIO_RENDER | flags, renderGroups[i].m_InstanceData );
+		}
+#else
 		Assert( pRenderable->ShouldDraw() );
 		Assert( ( g_pPortalRender->GetViewRecursionLevel() > 0 ) || !IsSplitScreenSupported() || pRenderable->ShouldDrawForSplitScreenUser( nSlot ) );
 		m_pCurrentlyDrawingEntity = pRenderable->GetIClientUnknown()->GetBaseEntity();
 		int nDrawFlags = STUDIO_RENDER | flags;
 		nDrawFlags |= renderGroups[i].m_InstanceData.m_bTwoPass ? STUDIO_TWOPASS : 0;
 		pRenderable->DrawModel( nDrawFlags, renderGroups[i].m_InstanceData );
+#endif
 	}
 	m_pCurrentlyDrawingEntity = NULL;
 }
@@ -3282,6 +3293,7 @@ void CViewRender::DetermineWaterRenderInfo( const VisibleFogVolumeInfo_t &fogVol
 			IMaterialVar *pReflectEntitiesVar = pWaterMaterial->FindVar( "$reflectentities", NULL, false );
 			info.m_bReflectEntities = pReflectEntitiesVar && (pReflectEntitiesVar->GetIntValueFast() != 0);
 
+#if defined ( PORTAL2 )
 			// -- PORTAL 2 console perf hack --
 			//
 			// Force this check on consoles even if the VMT says $reflectentities / $forceexpensive / etc.
@@ -3303,6 +3315,7 @@ void CViewRender::DetermineWaterRenderInfo( const VisibleFogVolumeInfo_t &fogVol
 					info.m_bReflectEntities = false;
 				}
 			}
+#endif
 		}
 
 		IMaterialVar *pReflect2DSkybox = pWaterMaterial->FindVar( "$reflect2dskybox", NULL, false );
@@ -3928,6 +3941,10 @@ bool CViewRender::DrawOneMonitor( ITexture *pRenderTarget, int cameraNum, C_Poin
 	fogparams_t oldFogParams;
 	float flOldZFar = 0.0f;
 
+#ifdef SWARM_DLL
+	bool bSky = pCameraEnt->IsSkyEnabled();
+#endif
+
 	bool fogEnabled = pCameraEnt->IsFogEnabled();
 
 	CViewSetup monitorView = cameraView;
@@ -3980,7 +3997,11 @@ bool CViewRender::DrawOneMonitor( ITexture *pRenderTarget, int cameraNum, C_Poin
 	pRenderContext->SetFlashlightState( nullFlashlight, matIdentity );
 	
  	render->Push3DView( pRenderContext, monitorView, VIEW_CLEAR_DEPTH | VIEW_CLEAR_COLOR, pRenderTarget, GetFrustum() );
+ #ifdef SWARM_DLL
+ 	ViewDrawScene( false, bSky ? SKYBOX_2DSKYBOX_VISIBLE : SKYBOX_NOT_VISIBLE, monitorView, 0, VIEW_MONITOR );
+ #else
 	ViewDrawScene( false, SKYBOX_2DSKYBOX_VISIBLE, monitorView, 0, VIEW_MONITOR );
+ #endif
  	render->PopView( pRenderContext, GetFrustum() );
 
 	// Reset the world fog parameters.
@@ -4655,6 +4676,37 @@ static void DrawClippedDepthBox( IClientRenderable *pEnt, float *pClipPlane )
 	pRenderContext->Flush( false );
 }
 
+#ifdef SWARM_DLL
+static inline bool BlurTest( IClientRenderable *pRenderable, int drawFlags, bool bPreDraw, const RenderableInstance_t &instance )
+{
+	if( CurrentViewID() == VIEW_MONITOR )
+		return false;
+
+	if( !bPreDraw )
+		return false;
+
+	IClientUnknown *pUnknown = pRenderable->GetIClientUnknown();
+	if( !pUnknown )
+		return false;
+
+	IClientEntity *pClientEntity = pUnknown->GetIClientEntity();
+	if( !pClientEntity )
+		return false;
+
+	if( pClientEntity->IsBlurred() )
+	{
+		const CViewSetup *pViewSetup = view->GetViewSetup();
+		if( pViewSetup )
+		{
+			BlurEntity( pRenderable, bPreDraw, drawFlags, instance, *pViewSetup, pViewSetup->x, pViewSetup->y, pViewSetup->width, pViewSetup->height );
+			return true;
+		}
+	}
+
+	return false;
+}
+#endif
+
 
 //-----------------------------------------------------------------------------
 // Unified bit of draw code for opaque and translucent renderables
@@ -4674,7 +4726,14 @@ static inline void DrawRenderable( IClientRenderable *pEnt, int flags, const Ren
 			DrawClippedDepthBox( pEnt, pRenderClipPlane );
 		Assert( view->GetCurrentlyDrawingEntity() == NULL );
 		view->SetCurrentlyDrawingEntity( pEnt->GetIClientUnknown()->GetBaseEntity() );
+#ifdef SWARM_DLL
+		bool bBlockNormalDraw = BlurTest( pEnt, flags, true, instance );
+		if( !bBlockNormalDraw )
+			pEnt->DrawModel( flags, instance );
+		BlurTest( pEnt, flags, false, instance );
+#else
 		pEnt->DrawModel( flags, instance );
+#endif
 		view->SetCurrentlyDrawingEntity( NULL );
 
 		if( !materials->UsingFastClipping() )	
@@ -4684,7 +4743,14 @@ static inline void DrawRenderable( IClientRenderable *pEnt, int flags, const Ren
 	{
 		Assert( view->GetCurrentlyDrawingEntity() == NULL );
 		view->SetCurrentlyDrawingEntity( pEnt->GetIClientUnknown()->GetBaseEntity() );
+#ifdef SWARM_DLL
+		bool bBlockNormalDraw = BlurTest( pEnt, flags, true, instance );
+		if( !bBlockNormalDraw )
+			pEnt->DrawModel( flags, instance );
+		BlurTest( pEnt, flags, false, instance );
+#else
 		pEnt->DrawModel( flags, instance );
+#endif
 		view->SetCurrentlyDrawingEntity( NULL );
 	}
 }
@@ -6482,6 +6548,7 @@ bool CBaseWorldView::AdjustView( float waterHeight )
 		angles[2] = -angles[2];
 		origin[2] -= fHeightDiff;
 
+#if defined ( PORTAL2 )
 		// PORTAL2-specific code
 		if( m_bCustomViewMatrix )
 		{
@@ -6520,6 +6587,7 @@ bool CBaseWorldView::AdjustView( float waterHeight )
 
 			m_matCustomViewMatrix = newCustomMatrix.As3x4();
 		}
+#endif
 
 		return true;
 	}
@@ -6752,10 +6820,12 @@ void CBaseWorldView::DrawExecute( float waterHeight, view_id_t viewID, float wat
 		BeginConsoleZPass();
 	}
 
+#ifdef PORTAL
 	if ( IsMainView( viewID ) )
 	{
 		g_pPortalRender->DrawEarlyZPortals( (CViewRender*)view );
 	}
+#endif // PORTAL
 
 	CUtlVector< CClientRenderablesList::CEntry * > arrFastClippedOpaqueRenderables( (CClientRenderablesList::CEntry **)stackalloc( m_pRenderablesList->m_RenderGroupCounts[RENDER_GROUP_OPAQUE] * sizeof( CClientRenderablesList::CEntry * ) ), m_pRenderablesList->m_RenderGroupCounts[RENDER_GROUP_OPAQUE] );
 	CUtlVector< CClientRenderablesList::CEntry * > *pArrFastClippedOpaqueRenderables = (r_deferopaquefastclipped.GetBool() && !m_bDrawWorldNormal && r_entityclips.GetBool() && materials->UsingFastClipping()) ? &arrFastClippedOpaqueRenderables : NULL;

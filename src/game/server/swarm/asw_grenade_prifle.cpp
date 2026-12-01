@@ -10,13 +10,15 @@
 #include "te_effect_dispatch.h"
 #include "IEffects.h"
 #include "particle_parse.h"
+#include "asw_player.h"
+#include "asw_achievements.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
 #define STUN_GRENADE_MODEL "models/swarm/grenades/StunGrenadeProjectile.mdl"
 
-ConVar asw_stun_grenade_time("asw_stun_grenade_time", "6.0", 0, "How long stun grenades stun aliens for");
+ConVar asw_stun_grenade_time("asw_stun_grenade_time", "6.0", FCVAR_CHEAT, "How long stun grenades stun aliens for");
 
 LINK_ENTITY_TO_CLASS( asw_grenade_prifle, CASW_Grenade_PRifle );
 
@@ -45,6 +47,9 @@ void CASW_Grenade_PRifle::Spawn()
 
 void CASW_Grenade_PRifle::Detonate()
 {
+	if ( !ASWGameResource() )
+		return;
+
 	m_takedamage	= DAMAGE_NO;	
 
 	CPASFilter filter( GetAbsOrigin() );
@@ -80,6 +85,8 @@ void CASW_Grenade_PRifle::Detonate()
 
 	UTIL_ASW_ScreenShake( GetAbsOrigin(), 25.0, 150.0, 1.0, 750, SHAKE_START );
 
+	int nPreviousStunnedAliens = ASWGameResource()->m_iElectroStunnedAliens;
+
 	// do just 1 damage...
 	CTakeDamageInfo info( this, GetOwnerEntity(), 1, DMG_SHOCK );
 	info.SetWeapon( m_hCreatorWeapon );
@@ -87,10 +94,17 @@ void CASW_Grenade_PRifle::Detonate()
 
 	// count as a shot fired
 	CASW_Marine *pMarine = dynamic_cast<CASW_Marine*>(GetOwnerEntity());
-	if (pMarine && pMarine->GetMarineResource())
+	if ( pMarine && pMarine->GetMarineResource() )
 	{
-		pMarine->GetMarineResource()->UsedWeapon(NULL, 1);
-		pMarine->OnWeaponFired( m_hCreatorWeapon.Get() );
+		CASW_Marine_Resource *pMR = pMarine->GetMarineResource();
+		pMR->UsedWeapon(NULL, 1);
+
+		int nAliensStunned = ASWGameResource()->m_iElectroStunnedAliens - nPreviousStunnedAliens;
+		if ( nAliensStunned >= 6 && pMR->IsInhabited() && pMR->GetCommander() )
+		{
+			 //pMR->GetCommander()->AwardAchievement( ACHIEVEMENT_ASW_STUN_GRENADE );
+			 pMR->m_bStunGrenadeMedal = true;
+		}
 	}
 
 	UTIL_Remove( this );
@@ -98,7 +112,6 @@ void CASW_Grenade_PRifle::Detonate()
 
 void CASW_Grenade_PRifle::Precache( void )
 {
-	PrecacheModel( "models/swarm/PRifle/stungrenadefxmodel.mdl" );
 	PrecacheModel( STUN_GRENADE_MODEL );
 
 	BaseClass::Precache();

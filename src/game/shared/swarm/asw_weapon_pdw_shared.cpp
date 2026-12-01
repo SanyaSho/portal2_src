@@ -46,7 +46,7 @@ BEGIN_PREDICTION_DATA( CASW_Weapon_PDW )
 #endif
 END_PREDICTION_DATA()
 
-LINK_ENTITY_TO_CLASS( asw_weapon_pdw, CASW_Weapon_PDW );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_weapon_pdw, ASW_Weapon_PDW );
 PRECACHE_WEAPON_REGISTER(asw_weapon_pdw);
 
 ConVar asw_pdw_max_shooting_distance( "asw_pdw_max_shooting_distance", "400", FCVAR_REPLICATED, "Maximum distance of the hitscan weapons." );
@@ -227,7 +227,7 @@ void CASW_Weapon_PDW::PrimaryAttack()
 		if (pMarine && pMarine->GetMarineResource())
 		{		
 			pMarine->GetMarineResource()->UsedWeapon(this, info.m_iShots);
-			pMarine->OnWeaponFired( this );
+			pMarine->OnWeaponFired( this, info.m_iShots );
 		}
 #endif
 
@@ -258,8 +258,10 @@ float CASW_Weapon_PDW::GetWeaponDamage()
 	//float flDamage = 18.0f;
 	float flDamage = GetWeaponInfo()->m_flBaseDamage;
 
-	if (GetMarine())
-		flDamage = MarineSkills()->GetSkillBasedValueByMarine(GetMarine(), ASW_MARINE_SKILL_ACCURACY, ASW_MARINE_SUBSKILL_ACCURACY_PDW_DMG);
+	if ( GetMarine() )
+	{
+		flDamage += MarineSkills()->GetSkillBasedValueByMarine(GetMarine(), ASW_MARINE_SKILL_ACCURACY, ASW_MARINE_SUBSKILL_ACCURACY_PDW_DMG);
+	}
 
 	//CALL_ATTRIB_HOOK_FLOAT( flDamage, mod_damage_done );
 

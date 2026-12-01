@@ -2,6 +2,7 @@
 #define _INCLUDED_C_ASW_LASER_MINE_H
 
 #include "c_basecombatcharacter.h"
+#include "asw_shareddefs.h"
 
 struct dlight_t;
 
@@ -26,6 +27,8 @@ public:
 	CNetworkVar( bool, m_bFriendly );
 	CNetworkVar( bool, m_bMineActive );
 
+	// Classification
+	virtual Class_T		Classify( void ) { return (Class_T) CLASS_ASW_LASER_MINE_PROJECTILE; }
 private:
 	C_ASW_Laser_Mine( const C_ASW_Laser_Mine & ); // not defined, not accessible
 };

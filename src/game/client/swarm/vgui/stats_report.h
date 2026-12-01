@@ -7,6 +7,7 @@
 
 #include <vgui/VGUI.h>
 #include <vgui_controls/EditablePanel.h>
+#include "steam/steam_api.h"
 
 namespace vgui
 {
@@ -17,6 +18,7 @@ namespace vgui
 class ObjectiveMap;
 class StatGraphPlayer;
 class DebriefTextPage;
+class CAvatarImagePanel;
 
 
 #define ASW_STATS_REPORT_MAX_PLAYERS 4
@@ -38,13 +40,13 @@ public:
 	virtual void OnCommand( const char *command );
 
 	void SetStatCategory( int nCategory );
-
-	vgui::Panel *m_pTitleBar;
-	vgui::Label *m_pTitle;
+	void SetPlayerNames( void );
 
 	ObjectiveMap *m_pObjectiveMap;
 	vgui::Button *m_pCategoryButtons[ ASW_STATS_REPORT_CATEGORIES ];
 	vgui::Label *m_pPlayerNames[ ASW_STATS_REPORT_MAX_PLAYERS ];
+	vgui::ImagePanel *m_pReadyCheckImages[ ASW_STATS_REPORT_MAX_PLAYERS ];
+	CAvatarImagePanel *m_pAvatarImages[ ASW_STATS_REPORT_MAX_PLAYERS ];
 	vgui::Panel *m_pPlayerNamesPosition;
 	StatGraphPlayer *m_pStatGraphPlayer;
 

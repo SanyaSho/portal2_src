@@ -54,7 +54,7 @@ BEGIN_PREDICTION_DATA( CASW_Weapon_Flamer )
 #endif
 END_PREDICTION_DATA()
 
-LINK_ENTITY_TO_CLASS( asw_weapon_flamer, CASW_Weapon_Flamer );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_weapon_flamer, ASW_Weapon_Flamer );
 PRECACHE_WEAPON_REGISTER(asw_weapon_flamer);
 
 #ifndef CLIENT_DLL
@@ -83,19 +83,59 @@ CASW_Weapon_Flamer::CASW_Weapon_Flamer()
 
 CASW_Weapon_Flamer::~CASW_Weapon_Flamer()
 {
-
+#ifdef CLIENT_DLL
+	if ( m_hPilotLight )
+	{
+		ParticleProp()->StopEmissionAndDestroyImmediately( m_hPilotLight );
+		m_hPilotLight = NULL;
+	}
+#endif
 }
 
 void CASW_Weapon_Flamer::Spawn()
 {
 	BaseClass::Spawn();
-
-#ifdef CLIENT_DLL
-	SetNextClientThink( CLIENT_THINK_ALWAYS );
-#endif
 }
 
 #ifdef CLIENT_DLL
+void CASW_Weapon_Flamer::OnDataChanged( DataUpdateType_t updateType )
+{
+	BaseClass::OnDataChanged( updateType );
+
+	if ( updateType == DATA_UPDATE_CREATED )
+	{
+		SetNextClientThink( CLIENT_THINK_ALWAYS );
+
+		if ( !m_hPilotLight )
+		{
+			m_hPilotLight = ParticleProp()->Create( "asw_flamethrower_pilot_sml", PATTACH_POINT_FOLLOW, "flame" );
+
+			if ( m_hPilotLight )
+				m_hPilotLight->SetControlPoint( 1, Vector( 1, 0, 0 ) );
+		}
+	}
+
+	ACTIVE_SPLITSCREEN_PLAYER_GUARD_VGUI( GET_ACTIVE_SPLITSCREEN_SLOT() );
+
+	if ( m_hPilotLight )
+	{
+		int iPilot = (m_bSwitchingWeapons || !IsVisible() || !GetMarine() || m_bIsFiring || m_bIsSecondaryFiring || IsReloading() || (Clip1() <= 0)) ? 0 : 1;
+
+		m_hPilotLight->SetControlPoint( 1, Vector( iPilot, 0, 0 ) );
+	}
+}
+
+void CASW_Weapon_Flamer::UpdateOnRemove()
+{
+	BaseClass::UpdateOnRemove();
+
+	if ( m_hPilotLight )
+	{
+		ParticleProp()->StopEmissionAndDestroyImmediately( m_hPilotLight );
+		m_hPilotLight = NULL;
+	}
+}
+
 void CASW_Weapon_Flamer::ClientThink()
 {
 	BaseClass::ClientThink();
@@ -105,7 +145,6 @@ void CASW_Weapon_Flamer::ClientThink()
 		if( !pEffect )
 		{
 			pEffect = ParticleProp()->Create( "asw_flamethrower", PATTACH_POINT_FOLLOW, "muzzle" ); 
-			//EmitSound( "ASW_Weapon_Freezer.OnLoop" );
 		}
 	}
 	else
@@ -114,8 +153,6 @@ void CASW_Weapon_Flamer::ClientThink()
 		{
 			pEffect->StopEmission();
 			pEffect = NULL;
-			//StopSound( "ASW_Weapon_Freezer.OnLoop" );
-			//EmitSound( "ASW_Weapon_Freezer.Stop" );
 		}
 	}
 
@@ -124,7 +161,6 @@ void CASW_Weapon_Flamer::ClientThink()
 		if( !pExtinguishEffect )
 		{
 			pExtinguishEffect = ParticleProp()->Create( "asw_fireextinguisher", PATTACH_POINT_FOLLOW, "muzzle" ); 
-			//EmitSound( "ASW_Weapon_Freezer.OnLoop" );
 		}
 	}
 	else
@@ -133,8 +169,6 @@ void CASW_Weapon_Flamer::ClientThink()
 		{
 			pExtinguishEffect->StopEmission();
 			pExtinguishEffect = NULL;
-			//StopSound( "ASW_Weapon_Freezer.OnLoop" );
-			//EmitSound( "ASW_Weapon_Freezer.Stop" );
 		}
 	}
 }
@@ -234,6 +268,8 @@ void CASW_Weapon_Flamer::PrimaryAttack( void )
 
 			if (ASWGameRules())
 				ASWGameRules()->m_fLastFireTime = gpGlobals->curtime;
+
+			pMarine->OnWeaponFired( this, 1 );
 		}
 #endif
 
@@ -354,6 +390,8 @@ void CASW_Weapon_Flamer::SecondaryAttack( void )
 				filter.SetIgnorePredictionCull(true);
 				DispatchEffect( filter, 0.0, "ExtinguisherCloud", data );		
 			}
+
+			pMarine->OnWeaponFired( this, 1, true );
 		}
 #endif
 		// decrement ammo
@@ -410,8 +448,10 @@ float CASW_Weapon_Flamer::GetWeaponDamage()
 	//float flDamage = 35.0f;
 	float flDamage = GetWeaponInfo()->m_flBaseDamage;
 
-	if (GetMarine())
-		flDamage = MarineSkills()->GetSkillBasedValueByMarine(GetMarine(), ASW_MARINE_SKILL_ACCURACY, ASW_MARINE_SUBSKILL_ACCURACY_FLAMER_DMG);
+	if ( GetMarine() )
+	{
+		flDamage += MarineSkills()->GetSkillBasedValueByMarine(GetMarine(), ASW_MARINE_SKILL_ACCURACY, ASW_MARINE_SUBSKILL_ACCURACY_FLAMER_DMG);
+	}
 
 	//CALL_ATTRIB_HOOK_FLOAT( flDamage, mod_damage_done );
 

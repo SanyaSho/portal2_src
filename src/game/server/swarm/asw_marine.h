@@ -6,6 +6,7 @@
 #include "asw_vphysics_npc.h"
 #include "asw_shareddefs.h"
 #include "asw_playeranimstate.h"
+#include "asw_lag_compensation.h"
 
 class CASW_Player;
 class CASW_Marine_Resource;
@@ -29,6 +30,8 @@ class CASW_Use_Area;
 class CASW_SquadFormation;
 class CAI_Hint;
 class CASW_Alien_Goo;
+class CASW_BuffGrenade_Projectile;
+class CBaseTrigger;
 
 #define ASW_MAX_FOLLOWERS 6
 #define ASW_INVALID_FOLLOW_SLOT -1
@@ -43,7 +46,7 @@ class CASW_Alien_Goo;
 #define ASW_FOLLOW_MODE_SIGHT_HEIGHT 64.0f
 
 // marine sight cone using the old follow mode
-#define ASW_DUMB_FOLLOW_MODE_SIGHT_RANGE 256.0f
+#define ASW_DUMB_FOLLOW_MODE_SIGHT_RANGE 200.0f
 #define ASW_DUMB_FOLLOW_MODE_SIGHT_HEIGHT 64.0f
 
 // AI marines can always see aliens within the close combat sight range
@@ -73,6 +76,7 @@ public:
 	virtual void PrecacheSpeech();
 	
 	virtual void	Spawn( void );
+	virtual void	NPCInit();
 	virtual void	UpdateOnRemove();
 	void	SetModelFromProfile();
 	void	SelectModelFromProfile();
@@ -170,6 +174,10 @@ public:
 	virtual void SetPlayerAvoidState();
 	virtual unsigned int PhysicsSolidMaskForEntity() const;
 	bool TeleportStuckMarine();
+	bool TeleportToFreeNode();
+	CNetworkVar( bool, m_bWalking );
+
+	CASW_Lag_Compensation m_LagCompensation;
 
 	// Texture names and surface data, used by CASW_MarineGameMovement
 	int				m_surfaceProps;
@@ -203,10 +211,12 @@ public:
 	bool m_bMeleeMadeContact;
 	int m_iMeleeAllowMovement;
 	bool m_bMeleeKeyReleased; 
+#ifdef MELEE_CHARGE_ATTACKS
 	bool m_bMeleeHeavyKeyHeld;
+	CNetworkVar( float, m_flMeleeHeavyKeyHoldStart );
+#endif
 	bool m_bMeleeChargeActivate;
 	int m_iUsableItemsOnMeleePress;
-	CNetworkVar( float, m_flMeleeHeavyKeyHoldStart );
 	virtual void HandlePredictedAnimEvent( int event, const char* options );
 	int m_iPredictedEvent[ASW_MAX_PREDICTED_MELEE_EVENTS];
 	float m_flPredictedEventTime[ASW_MAX_PREDICTED_MELEE_EVENTS];
@@ -215,8 +225,17 @@ public:
 	int m_iOnLandMeleeAttackID;
 	float GetBaseMeleeDamage() { return m_flBaseMeleeDamage; }
 	float m_flBaseMeleeDamage;
+	bool m_bPlayedMeleeHitSound;
+	bool HasPowerFist();
 
 	CNetworkVar( bool, m_bNoAirControl );
+
+	// jump jets
+	CNetworkVar( int, m_iJumpJetting );
+	Vector m_vecJumpJetStart;
+	Vector m_vecJumpJetEnd;
+	float m_flJumpJetStartTime;
+	float m_flJumpJetEndTime;
 
 	// powerups are designed so that you can only have one at a time
 	void AddPowerup( int iType, float flExpireTime = -1 );
@@ -229,10 +248,11 @@ public:
 	CNetworkVar( bool, m_bPowerupExpires );
 	//CNetworkVar( int, m_iPowerupCount );
 
-	void AddDamageBuff( float flDuration ) { m_flDamageBuffEndTime = MAX( GetDamageBuffEndTime(), gpGlobals->curtime + flDuration ); }
+	void AddDamageBuff( CASW_BuffGrenade_Projectile *pBuffGrenade, float flDuration ) { m_hLastBuffGrenade = pBuffGrenade; m_flDamageBuffEndTime = MAX( GetDamageBuffEndTime(), gpGlobals->curtime + flDuration ); }
 	void RemoveDamageBuff() { m_flDamageBuffEndTime = 0.0f; }
 	float GetDamageBuffEndTime() { return m_flDamageBuffEndTime.Get(); }
 	CNetworkVar( float, m_flDamageBuffEndTime );
+	CHandle<CASW_BuffGrenade_Projectile> m_hLastBuffGrenade;
 
 	void AddElectrifiedArmor( float flDuration ) { m_flElectrifiedArmorEndTime = MAX( GetElectrifiedArmorEndTime(), gpGlobals->curtime + flDuration ); }
 	float GetElectrifiedArmorEndTime() { return m_flElectrifiedArmorEndTime.Get(); }
@@ -240,6 +260,9 @@ public:
 	CNetworkVar( float, m_flElectrifiedArmorEndTime );
 	
 	void ApplyPassiveArmorEffects( CTakeDamageInfo &dmgInfo ) RESTRICT ;
+	void ApplyPassiveMeleeDamageEffects( CTakeDamageInfo &dmgInfo );
+
+	CBaseTrigger* IsInEscapeVolume();		// returns pointer to current escape volume, if marine is in the exit
 
 	// Custom conditions, schedules and tasks
 	enum
@@ -248,6 +271,10 @@ public:
 		COND_ASW_BEGIN_RAPPEL,
 		COND_SQUADMATE_WANTS_AMMO,
 		COND_SQUADMATE_NEEDS_AMMO,	// out of ammo
+		COND_PATH_BLOCKED_BY_PHYSICS_PROP,
+		COND_PROP_DESTROYED,
+		COND_COMPLETELY_OUT_OF_AMMO,
+		COND_ASW_ORDER_TIME_OUT,
 		NEXT_CONDITION,
 
 		SCHED_ASW_HOLD_POSITION = BaseClass::NEXT_SCHEDULE,
@@ -264,6 +291,9 @@ public:
 		SCHED_ASW_RAPPEL,
 		SCHED_ASW_CLEAR_RAPPEL_POINT, // Get out of the way for the next guy		
 		SCHED_ASW_GIVE_AMMO, // ammo bag
+		SCHED_MELEE_ATTACK_PROP1, // melee a physics prop, typically because it's obstructing
+		SCHED_ENGAGE_AND_MELEE_ATTACK1,
+		SCHED_ASW_HEAL_MARINE,
 		NEXT_SCHEDULE,
 
 		TASK_ASW_TRACK_AND_FIRE = BaseClass::NEXT_TASK,		
@@ -274,6 +304,7 @@ public:
 		TASK_ASW_OVERKILL_SHOOT,
 		TASK_ASW_GET_PATH_TO_ORDER_POS,
 		TASK_ASW_GET_PATH_TO_FOLLOW_TARGET,
+		TASK_ASW_GET_PATH_TO_PROP,
 		TASK_ASW_FACE_RANDOM_WAIT,
 		TASK_ASW_FACE_FOLLOW_WAIT,
 		TASK_ASW_GET_BACK_OFF_PATH,
@@ -283,18 +314,23 @@ public:
 		TASK_ASW_RAPPEL,
 		TASK_ASW_HIT_GROUND,
 		TASK_ASW_ORDER_TO_DEPLOY_SPOT,
-
 		TASK_ASW_GET_PATH_TO_GIVE_AMMO,
 		TASK_ASW_MOVE_TO_GIVE_AMMO,
 		TASK_ASW_SWAP_TO_AMMO_BAG,
 		TASK_ASW_GIVE_AMMO_TO_MARINE,
-
+		TASK_ASW_GET_PATH_TO_HEAL,
+		TASK_ASW_MOVE_TO_HEAL,
+		TASK_ASW_SWAP_TO_HEAL_GUN,
+		TASK_ASW_HEAL_MARINE,
 		NEXT_TASK,
 	};
 
 	// asw schedule stuff
+	virtual bool OnObstructionPreSteer( AILocalMoveGoal_t *pMoveGoal, float distClear, AIMoveResult_t *pResult );
+	virtual void GatherConditions();
 	virtual void BuildScheduleTestBits();
 	virtual int SelectSchedule();
+	virtual int SelectMeleeSchedule();
 	virtual int SelectFollowSchedule();
 	virtual int TranslateSchedule( int scheduleType );
 	int SelectHackingSchedule();
@@ -310,6 +346,7 @@ public:
 
 private:
 	EHANDLE m_hAlienGooTarget;
+	EHANDLE m_hPhysicsPropTarget;
 public:
 	float m_flLastGooScanTime;
 	CBaseEntity *BestAlienGooTarget();
@@ -318,6 +355,11 @@ public:
 	EHANDLE GetAlienGooTarget() const { return m_hAlienGooTarget.Get(); }
 	bool EngageNewAlienGooTarget();
 
+	void SetPhysicsPropTarget( CBaseEntity *pPhysicsPropTarget ) { m_hPhysicsPropTarget = pPhysicsPropTarget; }
+	EHANDLE GetPhysicsPropTarget() { return m_hPhysicsPropTarget.Get(); }
+	EHANDLE GetPhysicsPropTarget() const { return m_hPhysicsPropTarget.Get(); }
+	void CheckForDisablingAICollision( CBaseEntity *pEntity );
+
 	virtual const Vector &		GetEnemyLKP() const;
 
 	// hacking
@@ -325,6 +367,7 @@ public:
 	void OnWeldStarted();
 	void OnWeldFinished();
 	bool m_bWaitingForWeld;
+	float m_flBeginWeldTime;
 	
 	// orders and holding position	
 	virtual bool OverrideMoveFacing( const AILocalMoveGoal_t &move, float flInterval );
@@ -346,6 +389,14 @@ public:
 	float m_fNewRandomFacingTime;
 	bool NeedToUpdateSquad(); // whether I am a squad leader and should update the follow positions for my squad
 	bool NeedToFollowMove();
+	bool m_bWasFollowing;	// were we previously doing follow orders?
+
+	void RecalculateAIYawOffset();
+	float m_flAIYawOffset;	// AI marine will offset his yaw by this amount.  this value changes periodically to make the marine seem less robotic
+	float m_flNextYawOffsetTime;	// time at which to recalculate the yaw offset
+	CNetworkVar( bool, m_bAICrouch );		// if set, the AI will appear crouched when still
+	float m_flLastEnemyYaw;
+	float m_flLastEnemyYawTime;
 
 	void OrderHackArea( CASW_Use_Area *pArea );
 
@@ -434,6 +485,10 @@ public:
 	int SelectGiveAmmoSchedule( void );
 	CHandle<CASW_Marine> m_hGiveAmmoTarget;
 
+	CHandle<CASW_Marine> m_hHealTarget;
+	bool CanHeal() const;
+	int SelectHealSchedule();
+
 	// weapons
 	virtual bool Weapon_Switch( CBaseCombatWeapon *pWeapon, int viewmodelindex=0 ) ;
 	virtual bool Weapon_CanSwitchTo( CBaseCombatWeapon *pWeapon );
@@ -447,12 +502,13 @@ public:
 	virtual CBaseCombatWeapon* ASWAnim_GetActiveWeapon();
 	CASW_Weapon* GetActiveASWWeapon( void ) const;	
 	virtual Vector Weapon_ShootPosition();					// source point for firing weapons	
+	virtual bool IsFiring();
 
 	void DoDamagePowerupEffects( CBaseEntity *pTarget, CTakeDamageInfo &info, const Vector &vecDir, trace_t *ptr );
 	int m_iDamageAttributeEffects;
 	virtual void FireBullets( const FireBulletsInfo_t &info );
 	virtual void FireRegularBullets( const FireBulletsInfo_t &info );
-	virtual void FirePenetratingBullets( const FireBulletsInfo_t &info, int iMaxPenetrate, float fPenetrateChance, int iSeedPlus, bool bAllowChange=true, Vector *pPiercingTracerEnd=NULL);
+	virtual void FirePenetratingBullets( const FireBulletsInfo_t &info, int iMaxPenetrate, float fPenetrateChance, int iSeedPlus, bool bAllowChange=true, Vector *pPiercingTracerEnd=NULL, bool bSegmentTracer = true );
 	virtual void FireBouncingBullets( const FireBulletsInfo_t &info, int iMaxBounce, int iSeedPlus=0 );
 	CBaseCombatWeapon* GetLastWeaponSwitchedTo();
 	EHANDLE m_hLastWeaponSwitchedTo;
@@ -464,8 +520,10 @@ public:
 	virtual void DoImpactEffect( trace_t &tr, int nDamageType );
 	void MakeTracer( const Vector &vecTracerSrc, const trace_t &tr, int iTracerType );
 	void MakeUnattachedTracer( const Vector &vecTracerSrc, const trace_t &tr, int iTracerType );
-	void OnWeaponFired( const CBaseEntity *pWeapon );
+	void OnWeaponFired( const CBaseEntity *pWeapon, int nShotsFired, bool bIsSecondary = false );
 	float m_flLastAttributeExplosionSound;
+	int m_nFastReloadsInARow;
+	CNetworkVar( float, m_flPreventLaserSightTime );
 
 	// AI control of firing
 	bool AIWantsToFire();
@@ -490,9 +548,9 @@ public:
 	Vector m_vecOverkillPos;
 
 	// health related
-	void AddSlowHeal(int iHealAmount, float flHealRateScale, CASW_Marine *pMedic);
+	void AddSlowHeal(int iHealAmount, float flHealRateScale, CASW_Marine *pMedic, CBaseEntity* pHealingWeapon = NULL );
 	CNetworkVar(bool, m_bSlowHeal);
-	int m_iSlowHealAmount;
+	CNetworkVar(int, m_iSlowHealAmount);
 	float m_flHealRateScale;
 	float m_fNextSlowHealTick;
 	void MeleeBleed(CTakeDamageInfo* info);
@@ -501,8 +559,9 @@ public:
 	bool m_bPlayedCureScream;	// have we played a scream sound for our parasite?
 	bool IsInfested();
 	CNetworkVar(float, m_fInfestedTime);	// how much time left on the infestation
+	CNetworkVar(float, m_fInfestedStartTime);	// when the marine first got infested
 	int m_iInfestCycle;	
-	virtual void ASW_Ignite( float flFlameLifetime, float flSize, CBaseEntity *pAttacker );
+	virtual void ASW_Ignite( float flFlameLifetime, float flSize, CBaseEntity *pAttacker, CBaseEntity *pDamagingWeapon = NULL );
 	virtual void Ignite( float flFlameLifetime, bool bNPCOnly = true, float flSize = 0.0f, bool bCalledByLevelDesigner = false );
 	virtual void Extinguish();
 	virtual	bool		AllowedToIgnite( void );
@@ -515,6 +574,7 @@ public:
 	void Suicide();
 	bool IsWounded() const;	// less than 60% health
 	int OnTakeDamage_Alive( const CTakeDamageInfo &info );
+	virtual bool CorpseGib( const CTakeDamageInfo &info );
 	virtual bool ShouldGib( const CTakeDamageInfo &info );
 	virtual bool Event_Gibbed( const CTakeDamageInfo &info );
 	virtual bool HasHumanGibs() { return true; }
@@ -630,10 +690,11 @@ public:
 
 	// stumbling
 	void Stumble( CBaseEntity *pSource, const Vector &vecStumbleDir, bool bShort );
-	void Knockdown( CBaseEntity *pSource, const Vector &vecKnockdownDir );
+	void Knockdown( CBaseEntity *pSource, const Vector &vecKnockdownDir, bool bForce = false );
 	int GetForcedActionRequest() { return m_iForcedActionRequest.Get(); }
 	void ClearForcedActionRequest() { m_iForcedActionRequest = 0; }
 	bool CanDoForcedAction( int iForcedAction );		// check if we're allowed to perform a forced action (certain abilities limit this)
+	void RequestForcedAction( int iForcedAction ) { m_iForcedActionRequest = iForcedAction; }
 	CNetworkVar( int, m_iForcedActionRequest );
 
 	void SetNextStumbleTime( float flStumbleTime ) { m_flNextStumbleTime = flStumbleTime; }

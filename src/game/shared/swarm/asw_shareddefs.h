@@ -6,6 +6,9 @@
 
 #include "const.h"
 
+#define ASW_MAX_PLAYER_NAME_LENGTH 32
+#define ASW_MAX_PLAYER_NAME_LENGTH_3D 20
+
 enum ASW_Inventory_slot_t
 {
 	ASW_INVENTORY_SLOT_PRIMARY = 0,
@@ -28,13 +31,30 @@ enum ASW_UseOrderTypes_t
 #define ASW_MAX_ENTRIES_PER_TUMBLER 8
 #define ASW_MIN_ENTRIES_PER_TUMBLER 4
 
-#define ENGINEERING_AURA_RADIUS 500
+bool MedalMatchesAchievement( int nMedalIndex, int nAchievementIndex );
+int GetAchievementIndexForMedal( int nMedalIndex );
+
+enum ASW_Skill_Slot
+{
+	ASW_SKILL_SLOT_0 = 0,
+	ASW_SKILL_SLOT_1,
+	ASW_SKILL_SLOT_2,
+	ASW_SKILL_SLOT_3,
+	ASW_SKILL_SLOT_4,
+	ASW_SKILL_SLOT_SPARE,
+
+	ASW_NUM_SKILL_SLOTS
+};
+
+#define ASW_SKILL_POINTS_PER_MISSION 2
+
+#define ENGINEERING_AURA_RADIUS 300
 
 #define ASW_MAX_PLAYERS 6			// currently limiting the game to 6 players, more than that feels chaotic
 
 #define ASW_MAX_READY_PLAYERS 8		// max number of slots for ready players in the game resource
 
-#define ASW_MAX_MARINE_RESOURCES 12
+#define ASW_MAX_MARINE_RESOURCES 5
 #define ASW_MAX_OBJECTIVES 25
 
 #define ASW_PLAYER_MAX_USE_ENTS 3
@@ -42,7 +62,8 @@ enum ASW_UseOrderTypes_t
 #define ASW_PLAYER_VIEW_OFFSET	Vector( 0, 0, 53.5 )
 #define ASW_MARINE_GUN_OFFSET_X		25.0f
 #define ASW_MARINE_GUN_OFFSET_Y		4.0f
-#define ASW_MARINE_GUN_OFFSET_Z		55.0f
+#define ASW_MARINE_GUN_OFFSET_Z		34.0f
+		// was: 55.0f
 
 #define PUSHAWAY_THINK_INTERVAL		(1.0f / 20.0f)
 
@@ -76,6 +97,14 @@ enum ASW_Melee_Movement_t
 	MELEE_MOVEMENT_ANIMATION_ONLY,
 	MELEE_MOVEMENT_FALLING_ONLY,
 	MELEE_MOVEMENT_FULL,
+};
+
+enum ASW_Jump_Jet_t
+{
+	JJ_NONE = 0,
+	JJ_CHARGE = 1,
+	JJ_JUMP_JETS = 2,
+	JJ_BLINK = 3,
 };
 
 // hack options
@@ -128,8 +157,7 @@ enum
 #define	SWARM_HARVESTER_MODEL	"models/swarm/harvester/Harvester.mdl"
 #define	SWARM_SHIELDBUG_MODEL	"models/swarm/Shieldbug/Shieldbug.mdl"
 #define	SWARM_NEW_SHIELDBUG_MODEL	"models/aliens/Shieldbug/Shieldbug.mdl"
-#define SWARM_MORTARBUG_MODEL	"models/swarm/mortarbug/mortarbug_model.mdl"
-#define SWARM_NEW_MORTARBUG_MODEL	"models/aliens/mortar/mortar.mdl"
+#define SWARM_MORTARBUG_MODEL	"models/aliens/mortar/mortar.mdl"
 #define	SWARM_NEW_HARVESTER_MODEL	"models/aliens/harvester/harvester.mdl"
 
 #define ASW_BLIP_SPEECH_INTERVAL 10.0f
@@ -160,7 +188,7 @@ enum ASW_Orders
 };
 
 // Map markers
-#define ASW_NUM_MAP_MARKS 6
+#define ASW_NUM_MAP_MARKS 32
 
 enum MapMarkType
 {
@@ -193,6 +221,7 @@ struct ObjectiveMapMark
 #define EGG_FLAG_OPEN					0x0001
 #define EGG_FLAG_HATCH					0x0002
 #define EGG_FLAG_DIE					0x0004
+#define EGG_FLAG_GRUBSACK_DIE			0x0008
 
 // door healths and break fractions
 #define ASW_DOOR_REINFORCED_HEALTH 2400
@@ -209,9 +238,8 @@ struct ObjectiveMapMark
 
 enum {
 	ASW_VOTE_NONE = 0,
-	ASW_VOTE_CAMPAIGN,
 	ASW_VOTE_SAVED_CAMPAIGN,
-	ASW_VOTE_SINGLE_MISSION,
+	ASW_VOTE_CHANGE_MISSION,
 };
 
 #define ASW_GIBFLAG_ON_FIRE 0x001
@@ -242,6 +270,8 @@ enum
 
 	ASW_COLLISION_GROUP_BLOCK_ALIENS,				// asw
 	ASW_COLLISION_GROUP_IGNORE_NPCS,		// asw (fire walls spreading, collides with everything but aliens, marines) NOTE: Has to be after any NPC collision groups
+	ASW_COLLISION_GROUP_FLAMER_PELLETS,		// the pellets that the flamer shoots.  Doesn not collide with small aliens or marines, DOES collide with doors and shieldbugs
+	ASW_COLLISION_GROUP_EXTINGUISHER_PELLETS,	// the pellets that the extinguisher shoots. Hits lots of things, but not other weapons
 	ASW_COLLISION_GROUP_PASSABLE,		// asw (stuff you can walk through) NOTE: Has to be LAST!
 
 	HL2COLLISION_GROUP_COMBINE_BALL_NPC,
@@ -297,6 +327,8 @@ bool IsAlienClass( Class_T npc_class );
 bool IsDamagingWeaponClass( Class_T entity_class );
 bool IsWeaponClass( Class_T entity_class );
 bool IsBulletBasedWeaponClass( Class_T entity_class );
+bool IsSentryClass( Class_T entity_class );
+bool CanMarineGetStuckOnProp( const char *szModelName );
 //-----------------------------------------------------------------------------
 // Alien projectiles
 //-----------------------------------------------------------------------------
@@ -518,13 +550,26 @@ enum
 	CLASS_ASW_GRENADE_PRIFLE,
 	CLASS_ASW_TESLA_GUN,
 	CLASS_ASW_HEAL_GUN,
-	CLASS_ASW_SENTRY_GUN_BASE,
-	CLASS_ASW_SENTRY_CANNON_BASE,
-	CLASS_ASW_SENTRY_FLAMER_BASE,
-	CLASS_ASW_SENTRY_FREEZE_BASE,
+	CLASS_ASW_SENTRY_GUN_CASE,
+	CLASS_ASW_SENTRY_CANNON_CASE,
+	CLASS_ASW_SENTRY_FLAMER_CASE,
+	CLASS_ASW_SENTRY_FREEZE_CASE,
 	CLASS_ASW_NORMAL_ARMOR,
-
-
+	CLASS_ASW_MORTAR_SHELL,
+	CLASS_ASW_SMART_BOMB,
+	CLASS_ASW_FIST,
+	CLASS_ASW_BLINK,
+	CLASS_ASW_JUMP_JET,
+	CLASS_ASW_AMMO_SATCHEL,
+	CLASS_ASW_TESLA_TRAP_PROJECTILE,
+	CLASS_ASW_LASER_MINE_PROJECTILE,
+	CLASS_ASW_EXPLOSIVE_BARREL,
+	CLASS_ASW_HEALGRENADE_PROJECTILE,
+	CLASS_ASW_REMOTE_TURRET,
+	CLASS_ASW_FIRE,
+	CLASS_ASW_PHYSICS_PROP,
+	CLASS_ASW_SENTRY_BASE,		// bottom part of a deployed sentry gun
+	
 	// Add new classes here ^^^^
 
 	LAST_ASW_ENTITY_CLASS,
@@ -537,6 +582,31 @@ enum
 	HITGROUP_BONE_SHIELD = HITGROUP_GEAR + 1,
 };
 
+#define ASW_XP_CAP 42250
+
 extern ConVar asw_visrange_generic;
+
+#ifdef CLIENT_DLL
+
+// interface for entities that want to show health bars
+DECLARE_AUTO_LIST( IHealthTrackedAutoList );
+
+abstract_class IHealthTracked : public IHealthTrackedAutoList
+{
+public:
+	IHealthTracked( bool bAutoAdd = true ) : IHealthTrackedAutoList( bAutoAdd ) {}
+	virtual void PaintHealthBar( class CASWHud3DMarineNames *pSurface ) = 0;
+};
+
+#endif
+
+enum CASW_Flock_Leader_State
+{
+	ASW_FL_CHASING = 0,
+	ASW_FL_CHARGING,
+	ASW_FL_FLEEING,
+
+	NUM_FLOCK_LEADER_STATES,
+};
 
 #endif // ASW_SHAREDDEFS_H

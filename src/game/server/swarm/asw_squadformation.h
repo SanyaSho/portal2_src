@@ -49,7 +49,7 @@ public:
 	bool Remove( CASW_Marine *pMarine, bool bIgnoreAssert = false ); // ret true if this marine was actually found and removed
 	bool Remove( unsigned int slotnum ); // ret true if this marine was actually found and removed
 
-	void ChangeLeader( CASW_Marine *pNewLeader );
+	void ChangeLeader( CASW_Marine *pNewLeader, bool bUpdateLeaderPos = false );
 
 	/// reorganize the follower slots so that each follower has the least distance to move
 	void RecomputeFollowerOrder( const Vector &vProjectedLeaderPos, QAngle qLeaderAim ) ; 
@@ -95,6 +95,7 @@ protected:
 #endif
 	bool m_bRearGuard[MAX_SQUAD_SIZE];			// is this hint the rearmost? if so, marine faces backwards
 	bool m_bStandingInBeacon[MAX_SQUAD_SIZE];
+	bool m_bFleeingBoomerBombs[MAX_SQUAD_SIZE];
 
 	// clumsy holdovers from old system, should be replaced
 	// with proper movement histories with prediction

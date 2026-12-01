@@ -12,19 +12,14 @@
 
 bool ShouldPlayChatterDirectly( int iChatterType )
 {
-#ifdef ASW_OLD_CHATTER_SYSTEM
 	return ( iChatterType == CHATTER_PAIN_LARGE ||
 			 iChatterType == CHATTER_PAIN_SMALL ||
 			 iChatterType == CHATTER_DIE ||
 			 iChatterType == CHATTER_MARINE_DOWN );
-#else  // disabled because the RR system doesn't yet have this idea of playing arbitrary sounds on one client
-	return false;
-#endif
 }
 
 void ASW_SpeechCallback( const CEffectData & data )
 {
-#ifdef ASW_OLD_CHATTER_SYSTEM
 	Vector vecPosition;
 	vecPosition = data.m_vOrigin;
 	C_ASW_Marine *pSpeaker = dynamic_cast<C_ASW_Marine*>(data.GetEntity());
@@ -53,9 +48,6 @@ void ASW_SpeechCallback( const CEffectData & data )
 	}
 	
 	pSpeaker->EmitSound( soundname );
-#else
-#pragma message("ASW_SpeechCallback needs to be updated to use RRs properly")
-#endif
 }
 
 DECLARE_CLIENT_EFFECT( ASWSpeech, ASW_SpeechCallback );

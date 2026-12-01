@@ -10,12 +10,17 @@
 #pragma once
 #endif
 
+#ifdef PORTAL
 #include "portal2/player_pickup.h" 
+#endif
 
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
-class C_BreakableProp : public C_BaseAnimating, public CDefaultPlayerPickupVPhysics
+class C_BreakableProp : public C_BaseAnimating
+#ifdef PORTAL
+	, public CDefaultPlayerPickupVPhysics
+#endif
 {
 public:
 	DECLARE_CLASS( C_BreakableProp, C_BaseAnimating );

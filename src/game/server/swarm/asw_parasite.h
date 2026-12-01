@@ -31,6 +31,7 @@ public:
 	bool CorpseGib( const CTakeDamageInfo &info );
 	void BuildScheduleTestBits( void );
 	void GatherEnemyConditions( CBaseEntity *pEnemy );
+	virtual bool CanBeSeenBy( CAI_BaseNPC *pNPC );
 	void StartTask(const Task_t *pTask);
 	void RunTask( const Task_t *pTask );
 	int SelectSchedule();
@@ -55,7 +56,7 @@ public:
 	bool m_bJumpFromEgg;
 	float m_flEggJumpDistance;
 	void IdleInEgg(bool b);
-	bool bDoEggIdle;
+	CNetworkVar( bool, m_bDoEggIdle );
 	virtual void UpdateSleepState(bool bInPVS);
 	Activity TranslateActivity( Activity baseAct, Activity *pIdealWeaponActivity );
 	void UpdatePlaybackRate();
@@ -72,6 +73,7 @@ public:
 	// sounds
 	virtual void AlertSound();
 	virtual void PainSound( const CTakeDamageInfo &info );
+	virtual void DeathSound( const CTakeDamageInfo &info );
 	virtual void AttackSound();
 	virtual void IdleSound();
 	virtual void PrescheduleThink();
@@ -87,7 +89,7 @@ public:
 	void FinishedInfesting();
 	void InfestMarine(CASW_Marine* pMarine);
 	void InfestColonist(CASW_Colonist* pColonist);
-	bool m_bInfesting;
+	CNetworkVar(bool, m_bInfesting);
 	bool m_bDefanged;	// if the parasite is defanged, he won't infest, just do melee damage on contact
 
 	// parasites can be spawned by a parent Harvester, who wishes to be notified when we die
@@ -98,6 +100,10 @@ public:
 
 	static float s_fNextSpottedChatterTime;
 	static float s_fLastHarvesiteAttackSound;
+
+	void StartInfestation();
+	bool CheckInfestTarget( CBaseEntity *pOther );
+	EHANDLE m_hPrepareToInfest;
 
 protected:
 	DEFINE_CUSTOM_AI;

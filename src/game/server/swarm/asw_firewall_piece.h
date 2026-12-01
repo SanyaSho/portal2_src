@@ -26,6 +26,7 @@ public:
 	int m_iRightFire;
 	float m_fSpawnTime;
 	float m_fFireDuration;
+	EHANDLE m_hCreatorWeapon;
 };
 
 

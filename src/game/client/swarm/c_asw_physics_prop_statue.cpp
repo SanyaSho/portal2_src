@@ -46,13 +46,13 @@ void C_ASWStatueProp::OnDataChanged( DataUpdateType_t updateType )
 {
 	BaseClass::OnDataChanged( updateType );
 
+	Vector vecSurroundMins, vecSurroundMaxs;
+	vecSurroundMins = CollisionProp()->OBBMins();
+	vecSurroundMaxs = CollisionProp()->OBBMaxs();
+
 	if ( updateType == DATA_UPDATE_CREATED )
 	{
 		// for calculating the aim target radius
-		Vector vecSurroundMins, vecSurroundMaxs;
-		vecSurroundMins = CollisionProp()->OBBMins();
-		vecSurroundMaxs = CollisionProp()->OBBMaxs();
-
 		m_flAimTargetRadius = (((vecSurroundMaxs.x - vecSurroundMins.x)+(vecSurroundMaxs.y - vecSurroundMins.y)+(vecSurroundMaxs.z - vecSurroundMins.z)) / 3) / 2;
 	}
 
@@ -61,14 +61,21 @@ void C_ASWStatueProp::OnDataChanged( DataUpdateType_t updateType )
 	{
 		m_bShattered = true;
 
-		// Here's the networked data to use with my effect
-		//m_nShatterFlags;
-		//m_vShatterPosition;
-		//m_vShatterForce;
+		float xSize = vecSurroundMaxs.x - vecSurroundMins.x;
+		float ySize = vecSurroundMaxs.y - vecSurroundMins.y;
+		float flSize = ( xSize + ySize ) / 218.0f; // this is the size of the drone BBox
+		if ( flSize < 0.5f )
+			flSize = 0.5f;
+		else if ( flSize > 2.5f )
+			flSize = 2.5f;
 
 		//NDebugOverlay::Cross3D( m_vShatterPosition, 16, 255, 0, 0, true, 30 );
-		ParticleProp()->Create( "freeze_statue_shatter", PATTACH_ABSORIGIN_FOLLOW, -1, m_vShatterPosition - GetAbsOrigin() );
+		CUtlReference<CNewParticleEffect> pEffect;
+		pEffect = ParticleProp()->Create( "freeze_statue_shatter", PATTACH_ABSORIGIN_FOLLOW, -1, m_vShatterPosition - GetAbsOrigin() );
+		pEffect->SetControlPoint( 1, Vector( flSize, 0, 0 ) );
 
+		// NOT USED ANYMORE
+		/*
 		// copied directly from c_asw_clientragdoll
 		KeyValues * modelKeyValues = new KeyValues("");
 		if ( modelKeyValues->LoadFromBuffer( modelinfo->GetModelName( GetModel() ), modelinfo->GetModelKeyValueText( GetModel() ) ) )
@@ -112,11 +119,6 @@ void C_ASWStatueProp::OnDataChanged( DataUpdateType_t updateType )
 					//Vector vDirection;
 					//VectorRotate( vBaseDirection, aGibAngles, vDirection );
 
-					/*
-					Vector vDirection = GetLocalVelocity();
-					EstimateAbsVelocity( vDirection );
-					vDirection *= -1;
-					*/
 					Vector vecToTarget = vGibOrigin - m_vShatterPosition;
 					VectorNormalize( vecToTarget );
 					Vector vecForce = vecToTarget * 200 + Vector( 0, 0, 32 );
@@ -129,6 +131,7 @@ void C_ASWStatueProp::OnDataChanged( DataUpdateType_t updateType )
 
 			modelKeyValues->deleteThis();
 		}
+		*/
 	}
 }
 

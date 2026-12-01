@@ -24,6 +24,7 @@
 
 #include "filesystem.h"
 #include "fmtstr.h"
+#include "cdll_util.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -73,7 +74,7 @@ CBaseModFrame::CBaseModFrame( vgui::Panel *parent, const char *panelName, bool o
 
 	Q_snprintf(m_ResourceName, sizeof( m_ResourceName ), "Resource/UI/BaseModUI/%s.res", panelName);
 
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	m_PassUnhandledInput = false;
 #endif
 	m_NavBack = NULL;
@@ -237,7 +238,7 @@ void CBaseModFrame::OnKeyCodePressed(KeyCode keycode)
 	}
 }
 
-#ifndef _GAMECONSOLE
+#ifndef _X360
 void CBaseModFrame::OnKeyCodeTyped( vgui::KeyCode code )
 {
 	// For PC, this maps space bar to OK and esc to cancel
@@ -293,12 +294,12 @@ void CBaseModFrame::OnOpen()
 	SetAlpha(255);//make sure we show up.
 	Activate();
 
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	if(m_ActiveControl != 0)
 	{
 		m_ActiveControl->NavigateTo();
 	}
-#endif // _GAMECONSOLE
+#endif // _X360
 
 	// close active menu if there is one
 	FlyoutMenu::CloseActiveMenu();
@@ -595,13 +596,24 @@ void CBaseModFrame::LoadControlSettings( const char *dialogResourceName, const c
 
 		// check the skins directory first, if an explicit pathID hasn't been set
 		bool bSuccess = false;
-		if ( !IsGameConsole() && !pathID )
+		if ( !IsX360() && !pathID )
 		{
 			bSuccess = rDat->LoadFromFile( g_pFullFileSystem, dialogResourceName, "SKIN" );
 		}
 		if ( !bSuccess )
 		{
 			bSuccess = rDat->LoadFromFile( g_pFullFileSystem, dialogResourceName, pathID );
+		}
+		if ( bSuccess )
+		{
+			//if ( IsX360() )
+			//{
+			//	rDat->ProcessResolutionKeys( surface()->GetResolutionKey() );
+			//}
+			if ( pConditions && pConditions->GetFirstSubKey() )
+			{
+				GetBuildGroup()->ProcessConditionalKeys( rDat, pConditions );
+			}
 		}
 	}
 
@@ -777,7 +789,7 @@ bool CBaseModFrame::CheckAndDisplayErrorIfNotLoggedIn()
 	if ( !IsPC() )
 		return false;
 
-#ifndef _GAMECONSOLE
+#ifndef _X360
 #ifndef SWDS
 	// if we have Steam interfaces and user is logged on, everything is OK
 	if ( steamapicontext && steamapicontext->SteamUser() && steamapicontext->SteamMatchmaking() )
@@ -859,8 +871,38 @@ void CBaseModFrame::DrawGenericBackground()
 {
 	int wide, tall;
 	GetSize( wide, tall );
-	DrawHollowBox( 0, 0, wide, tall, Color( 150, 150, 150, 255 ), 1.0f );
-	DrawBox( 2, 2, wide-4, tall-4, Color( 48, 48, 48, 255 ), 1.0f );
+	int iHalfWide = wide * 0.5f;
+	//DrawHollowBox( 0, 0, wide, tall, Color( 150, 150, 150, 255 ), 1.0f );
+	//DrawBox( 2, 2, wide-4, tall-4, Color( 48, 48, 48, 255 ), 1.0f );
+
+	float flAlpha = 200.0f / 255.0f;
+
+	// fill background
+	vgui::surface()->DrawSetColor( Color( 0, 0, 0, 255 * flAlpha ) );
+	vgui::surface()->DrawFilledRect( 0, 0, GetWide(), GetTall() );
+
+	vgui::surface()->DrawSetColor( Color( 53, 86, 117, 255 * flAlpha ) );
+	//vgui::surface()->DrawFilledRect( 0, YRES( 4 ), wide, tall - YRES( 4 ) );
+
+	int nBarPosY = YRES( 4 );
+	int nBarHeight = tall - nBarPosY * 2;
+	vgui::surface()->DrawFilledRectFade( iHalfWide, nBarPosY, wide, nBarPosY + nBarHeight, 255, 0, true );
+	vgui::surface()->DrawFilledRectFade( 0, nBarPosY, iHalfWide, nBarPosY + nBarHeight, 0, 255, true );
+
+	nBarPosY = tall - YRES( 2 );
+	vgui::surface()->DrawFilledRectFade( iHalfWide, nBarPosY, wide, nBarPosY + nBarHeight, 255, 0, true );
+	vgui::surface()->DrawFilledRectFade( 0, nBarPosY, iHalfWide, nBarPosY + nBarHeight, 0, 255, true );
+
+	// draw highlights
+	nBarHeight = YRES( 2 );
+	nBarPosY = 0;
+	vgui::surface()->DrawSetColor( Color( 97, 210, 255, 255 * flAlpha ) );
+	vgui::surface()->DrawFilledRectFade( iHalfWide, nBarPosY, wide, nBarPosY + nBarHeight, 255, 0, true );
+	vgui::surface()->DrawFilledRectFade( 0, nBarPosY, iHalfWide, nBarPosY + nBarHeight, 0, 255, true );
+
+	nBarPosY = tall - YRES( 2 );
+	vgui::surface()->DrawFilledRectFade( iHalfWide, nBarPosY, wide, nBarPosY + nBarHeight, 255, 0, true );
+	vgui::surface()->DrawFilledRectFade( 0, nBarPosY, iHalfWide, nBarPosY + nBarHeight, 0, 255, true );
 }
 
 #define VERTICAL_GAP			10
@@ -956,7 +998,7 @@ void CBaseModFrame::DrawDialogBackground( const char *pMajor, const wchar_t *pMa
 
 	if ( pMetrics )
 	{
-		if ( IsGameConsole() )
+		if ( IsX360() )
 		{
 			int panelX, panelY;
 			GetPos( panelX, panelY );

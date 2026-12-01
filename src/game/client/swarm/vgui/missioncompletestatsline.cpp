@@ -29,13 +29,15 @@ MissionCompleteStatsLine::MissionCompleteStatsLine(Panel *parent, const char *na
 		m_pBarIcons[i] = new vgui::ImagePanel(this, "BarIcon");
 		m_pBarIcons[i]->SetShouldScaleImage(true);
 	}
-	m_pBarIcons[0]->SetImage("swarm/Briefing/statkilled");
-	m_pBarIcons[1]->SetImage("swarm/Briefing/stataccuracy");
-	m_pBarIcons[2]->SetImage("swarm/Briefing/statfriendly");
-	m_pBarIcons[3]->SetImage("swarm/Briefing/statdamage");
-	m_pBarIcons[4]->SetImage("swarm/Briefing/statshots2");
-	m_pBarIcons[5]->SetImage("swarm/Briefing/statshots2");	// changed later when we know our marine
-	m_pBarIcons[6]->SetImage("swarm/Briefing/statskillpoints");
+
+	// not used and the icons no longer exist
+	//m_pBarIcons[0]->SetImage("swarm/Briefing/statkilled");
+	//m_pBarIcons[1]->SetImage("swarm/Briefing/stataccuracy");
+	//m_pBarIcons[2]->SetImage("swarm/Briefing/statfriendly");
+	//m_pBarIcons[3]->SetImage("swarm/Briefing/statdamage");
+	//m_pBarIcons[4]->SetImage("swarm/Briefing/statshots2");
+	//m_pBarIcons[5]->SetImage("swarm/Briefing/statshots2");	// changed later when we know our marine
+	//m_pBarIcons[6]->SetImage("swarm/Briefing/statskillpoints");
 
 	// make the FF and damage taken bars be red
 	//m_pStats[2]->SetColors(Color(255,255,255,255), Color(255,0,0,255), Color(64,0,0,255));

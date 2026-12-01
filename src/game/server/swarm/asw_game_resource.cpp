@@ -35,18 +35,15 @@ IMPLEMENT_SERVERCLASS_ST(CASW_Game_Resource, DT_ASW_Game_Resource)
 	SendPropEHandle (SENDINFO(m_hCampaignSave) ),
 	SendPropBool (SENDINFO(m_bOneMarineEach)),
 	SendPropInt(SENDINFO(m_iMaxMarines)),
+	SendPropBool (SENDINFO(m_bOfflineGame)),
 
 	// marine skills
-	SendPropArray3( SENDINFO_ARRAY3( m_iSkillClass1 ), SendPropInt( SENDINFO_ARRAY( m_iSkillClass1 ), ASW_NUM_MARINE_PROFILES, SPROP_UNSIGNED ) ),
-	SendPropArray3( SENDINFO_ARRAY3( m_iSkillClass2 ), SendPropInt( SENDINFO_ARRAY( m_iSkillClass2 ), ASW_NUM_MARINE_PROFILES, SPROP_UNSIGNED ) ),
-	SendPropArray3( SENDINFO_ARRAY3( m_iSkillClass3 ), SendPropInt( SENDINFO_ARRAY( m_iSkillClass3 ), ASW_NUM_MARINE_PROFILES, SPROP_UNSIGNED ) ),
-	SendPropArray3( SENDINFO_ARRAY3( m_iSkillAccuracy ), SendPropInt( SENDINFO_ARRAY( m_iSkillAccuracy ), ASW_NUM_MARINE_PROFILES, SPROP_UNSIGNED ) ),
-	SendPropArray3( SENDINFO_ARRAY3( m_iSkillGrenades ), SendPropInt( SENDINFO_ARRAY( m_iSkillGrenades ), ASW_NUM_MARINE_PROFILES, SPROP_UNSIGNED ) ),
-	SendPropArray3( SENDINFO_ARRAY3( m_iSkillHealth ), SendPropInt( SENDINFO_ARRAY( m_iSkillHealth ), ASW_NUM_MARINE_PROFILES, SPROP_UNSIGNED ) ),
-	SendPropArray3( SENDINFO_ARRAY3( m_iSkillMelee ), SendPropInt( SENDINFO_ARRAY( m_iSkillMelee ), ASW_NUM_MARINE_PROFILES, SPROP_UNSIGNED ) ),
-	SendPropArray3( SENDINFO_ARRAY3( m_iSkillReloading ), SendPropInt( SENDINFO_ARRAY( m_iSkillReloading ), ASW_NUM_MARINE_PROFILES, SPROP_UNSIGNED ) ),
-	SendPropArray3( SENDINFO_ARRAY3( m_iSkillAgility ), SendPropInt( SENDINFO_ARRAY( m_iSkillAgility ), ASW_NUM_MARINE_PROFILES, SPROP_UNSIGNED ) ),
-	SendPropArray3( SENDINFO_ARRAY3( m_iSkillSpare ), SendPropInt( SENDINFO_ARRAY( m_iSkillSpare ), ASW_NUM_MARINE_PROFILES, SPROP_UNSIGNED ) ),
+	SendPropArray3( SENDINFO_ARRAY3( m_iSkillSlot0 ), SendPropInt( SENDINFO_ARRAY( m_iSkillSlot0 ), ASW_NUM_MARINE_PROFILES, SPROP_UNSIGNED ) ),
+	SendPropArray3( SENDINFO_ARRAY3( m_iSkillSlot1 ), SendPropInt( SENDINFO_ARRAY( m_iSkillSlot1 ), ASW_NUM_MARINE_PROFILES, SPROP_UNSIGNED ) ),
+	SendPropArray3( SENDINFO_ARRAY3( m_iSkillSlot2 ), SendPropInt( SENDINFO_ARRAY( m_iSkillSlot2 ), ASW_NUM_MARINE_PROFILES, SPROP_UNSIGNED ) ),
+	SendPropArray3( SENDINFO_ARRAY3( m_iSkillSlot3 ), SendPropInt( SENDINFO_ARRAY( m_iSkillSlot3 ), ASW_NUM_MARINE_PROFILES, SPROP_UNSIGNED ) ),
+	SendPropArray3( SENDINFO_ARRAY3( m_iSkillSlot4 ), SendPropInt( SENDINFO_ARRAY( m_iSkillSlot4 ), ASW_NUM_MARINE_PROFILES, SPROP_UNSIGNED ) ),
+	SendPropArray3( SENDINFO_ARRAY3( m_iSkillSlotSpare ), SendPropInt( SENDINFO_ARRAY( m_iSkillSlotSpare ), ASW_NUM_MARINE_PROFILES, SPROP_UNSIGNED ) ),
 
 	// player specific medals
 	SendPropArray( SendPropString( SENDINFO_ARRAY( m_iszPlayerMedals ), 0, SendProxy_String_tToString ), m_iszPlayerMedals ),
@@ -55,6 +52,9 @@ IMPLEMENT_SERVERCLASS_ST(CASW_Game_Resource, DT_ASW_Game_Resource)
 	SendPropArray3( SENDINFO_ARRAY3( m_iLeaderVotes ), SendPropInt( SENDINFO_ARRAY( m_iLeaderVotes ), ASW_MAX_READY_PLAYERS, SPROP_UNSIGNED ) ),
 
 	SendPropInt(SENDINFO(m_iMoney)),
+	SendPropInt(SENDINFO(m_iNextCampaignMission)),
+
+	SendPropInt(SENDINFO(m_nDifficultySuggestion)),
 
 	SendPropFloat( SENDINFO(m_fMapGenerationProgress) ),
 	SendPropString( SENDINFO(m_szMapGenerationStatus) ),
@@ -90,6 +90,11 @@ END_DATADESC()
 
 CASW_Game_Resource *g_pASWGameResource = NULL;
 
+extern bool g_bOfflineGame;
+
+int CASW_Game_Resource::s_nNumConsecutiveFailures = 0;
+bool CASW_Game_Resource::s_bLeaderGivenDifficultySuggestion = false;
+
 CASW_Game_Resource::CASW_Game_Resource()
 {
 	g_pASWGameResource = this;
@@ -99,6 +104,13 @@ CASW_Game_Resource::CASW_Game_Resource()
 	m_bOneMarineEach = false;
 	m_iNumMarinesSelected = 0;
 	m_iRandomMapSeed = 0;
+	m_iNextCampaignMission = -1;
+	m_iEggsHatched = 0;
+	m_iEggsKilled = 0;
+	m_iStartingEggsInMap = -1;
+	m_bAwardedDamageAmpAchievement = false;
+	m_iAliensKilledWithDamageAmp = 0;
+	m_iElectroStunnedAliens = 0;
 	for (int i=0;i<ASW_MAX_READY_PLAYERS;i++)
 	{
 		m_bPlayerReady.Set(i, false);
@@ -121,6 +133,7 @@ CASW_Game_Resource::CASW_Game_Resource()
 		m_hScannerInfo = pScanner;
 	}
 
+	m_bOfflineGame = g_bOfflineGame;
 	m_iCampaignGame = 0;
 	m_szCampaignSaveName[0] = '\0';
 	// query map's launch options to see if we're in campaign mode
@@ -413,6 +426,7 @@ void CASW_Game_Resource::SetLeader(CASW_Player *pPlayer)
 		m_iLeaderIndex = -1;
 		return;
 	}
+
 	m_Leader = pPlayer;
 	m_iLeaderIndex = pPlayer->entindex();
 	
@@ -448,9 +462,9 @@ CASW_Campaign_Save* CASW_Game_Resource::CreateCampaignSave()
 	return pSave;
 }
 
-void CASW_Game_Resource::UpdateMarineSkills(CASW_Campaign_Save *pCampaign)
+void CASW_Game_Resource::UpdateMarineSkills( CASW_Campaign_Save *pCampaign )
 {
-	if (!pCampaign)
+	if ( !pCampaign || pCampaign->UsingFixedSkillPoints() )
 	{
 		// update skills with defaults
 		for (int iProfileIndex=0;iProfileIndex<ASW_NUM_MARINE_PROFILES;iProfileIndex++)
@@ -458,35 +472,21 @@ void CASW_Game_Resource::UpdateMarineSkills(CASW_Campaign_Save *pCampaign)
 			CASW_Marine_Profile *pProfile = MarineProfileList()->m_Profiles[iProfileIndex];
 			if (pProfile)
 			{
-				m_iSkillClass1.Set(iProfileIndex, pProfile->m_iSingleMissionSkills[0]);
-				m_iSkillClass2.Set(iProfileIndex, pProfile->m_iSingleMissionSkills[1]);
-				m_iSkillClass3.Set(iProfileIndex, pProfile->m_iSingleMissionSkills[2]);
-
-				m_iSkillAccuracy.Set(iProfileIndex, pProfile->m_iSingleMissionSkills[3]);
-				m_iSkillGrenades.Set(iProfileIndex, pProfile->m_iSingleMissionSkills[4]);
-				m_iSkillHealth.Set(iProfileIndex, pProfile->m_iSingleMissionSkills[5]);
-
-				m_iSkillMelee.Set(iProfileIndex, pProfile->m_iSingleMissionSkills[6]);
-				m_iSkillReloading.Set(iProfileIndex, pProfile->m_iSingleMissionSkills[7]);
-				m_iSkillAgility.Set(iProfileIndex, pProfile->m_iSingleMissionSkills[8]);
-
-				m_iSkillSpare.Set(iProfileIndex, pProfile->m_iSingleMissionSkills[9]);
+				m_iSkillSlot0.Set( iProfileIndex, pProfile->m_iStaticSkills[ ASW_SKILL_SLOT_0 ] );
+				m_iSkillSlot1.Set( iProfileIndex, pProfile->m_iStaticSkills[ ASW_SKILL_SLOT_1 ] );
+				m_iSkillSlot2.Set( iProfileIndex, pProfile->m_iStaticSkills[ ASW_SKILL_SLOT_2 ] );
+				m_iSkillSlot3.Set( iProfileIndex, pProfile->m_iStaticSkills[ ASW_SKILL_SLOT_3 ] );
+				m_iSkillSlot4.Set( iProfileIndex, pProfile->m_iStaticSkills[ ASW_SKILL_SLOT_4 ] );
+				m_iSkillSlotSpare.Set( iProfileIndex, pProfile->m_iStaticSkills[ ASW_SKILL_SLOT_SPARE ] );
 			}
 			else
 			{
-				m_iSkillClass1.Set(iProfileIndex, 0);
-				m_iSkillClass2.Set(iProfileIndex, 0);
-				m_iSkillClass3.Set(iProfileIndex, 0);
-
-				m_iSkillAccuracy.Set(iProfileIndex, 0);
-				m_iSkillGrenades.Set(iProfileIndex, 0);
-				m_iSkillHealth.Set(iProfileIndex, 0);
-
-				m_iSkillMelee.Set(iProfileIndex, 0);
-				m_iSkillReloading.Set(iProfileIndex, 0);
-				m_iSkillAgility.Set(iProfileIndex, 0);
-
-				m_iSkillSpare.Set(iProfileIndex, 0);
+				m_iSkillSlot0.Set( iProfileIndex, 0 );
+				m_iSkillSlot1.Set( iProfileIndex, 0 );
+				m_iSkillSlot2.Set( iProfileIndex, 0 );
+				m_iSkillSlot3.Set( iProfileIndex, 0 );
+				m_iSkillSlot4.Set( iProfileIndex, 0 );
+				m_iSkillSlotSpare.Set( iProfileIndex, 0 );
 			}
 		}
 	}
@@ -495,44 +495,34 @@ void CASW_Game_Resource::UpdateMarineSkills(CASW_Campaign_Save *pCampaign)
 		// get skills from the campaign save
 		for (int iProfileIndex=0;iProfileIndex<ASW_NUM_MARINE_PROFILES;iProfileIndex++)
 		{
-			m_iSkillClass1.Set(iProfileIndex, pCampaign->m_iMarineSkill[iProfileIndex][ASW_MARINE_SKILL_CLASS1]);
-			m_iSkillClass2.Set(iProfileIndex, pCampaign->m_iMarineSkill[iProfileIndex][ASW_MARINE_SKILL_CLASS2]);
-			m_iSkillClass3.Set(iProfileIndex, pCampaign->m_iMarineSkill[iProfileIndex][ASW_MARINE_SKILL_CLASS3]);
-
-			m_iSkillAccuracy.Set(iProfileIndex, pCampaign->m_iMarineSkill[iProfileIndex][ASW_MARINE_SKILL_ACCURACY]);
-			m_iSkillGrenades.Set(iProfileIndex, pCampaign->m_iMarineSkill[iProfileIndex][ASW_MARINE_SKILL_GRENADES]);
-			m_iSkillHealth.Set(iProfileIndex, pCampaign->m_iMarineSkill[iProfileIndex][ASW_MARINE_SKILL_HEALTH]);
-
-			m_iSkillMelee.Set(iProfileIndex, pCampaign->m_iMarineSkill[iProfileIndex][ASW_MARINE_SKILL_MELEE]);
-			m_iSkillReloading.Set(iProfileIndex, pCampaign->m_iMarineSkill[iProfileIndex][ASW_MARINE_SKILL_RELOADING]);
-			m_iSkillAgility.Set(iProfileIndex, pCampaign->m_iMarineSkill[iProfileIndex][ASW_MARINE_SKILL_AGILITY]);
-
-			m_iSkillSpare.Set(iProfileIndex, pCampaign->m_iMarineSkill[iProfileIndex][ASW_MARINE_SKILL_SPARE]);
+			m_iSkillSlot0.Set( iProfileIndex, pCampaign->m_iMarineSkill[iProfileIndex][ASW_SKILL_SLOT_0] );
+			m_iSkillSlot1.Set( iProfileIndex, pCampaign->m_iMarineSkill[iProfileIndex][ASW_SKILL_SLOT_1] );
+			m_iSkillSlot2.Set( iProfileIndex, pCampaign->m_iMarineSkill[iProfileIndex][ASW_SKILL_SLOT_2] );
+			m_iSkillSlot3.Set( iProfileIndex, pCampaign->m_iMarineSkill[iProfileIndex][ASW_SKILL_SLOT_3] );
+			m_iSkillSlot4.Set( iProfileIndex, pCampaign->m_iMarineSkill[iProfileIndex][ASW_SKILL_SLOT_4] );
+			m_iSkillSlotSpare.Set( iProfileIndex, pCampaign->m_iMarineSkill[iProfileIndex][ASW_SKILL_SLOT_SPARE] );
 		}
 	}
 }
 
-bool CASW_Game_Resource::SetMarineSkill(int iProfileIndex, int iSkillIndex, int iValue)
+bool CASW_Game_Resource::SetMarineSkill( int nProfileIndex, int nSkillSlot, int nValue )
 {
-	if (iProfileIndex < 0 || iProfileIndex > ASW_NUM_MARINE_PROFILES)
+	if ( nProfileIndex < 0 || nProfileIndex > ASW_NUM_MARINE_PROFILES )
 		return false;
-	if (iValue < 0 || iValue > 5)
+	if ( nValue < 0 || nValue > 5 )
 		return false;
 
-	switch (iSkillIndex)
+	switch ( nSkillSlot )
 	{
-		case ASW_MARINE_SKILL_CLASS1: m_iSkillClass1.Set(iProfileIndex, iValue); break;
-		case ASW_MARINE_SKILL_CLASS2: m_iSkillClass2.Set(iProfileIndex, iValue); break;
-		case ASW_MARINE_SKILL_CLASS3: m_iSkillClass3.Set(iProfileIndex, iValue); break;
-		case ASW_MARINE_SKILL_ACCURACY: m_iSkillAccuracy.Set(iProfileIndex, iValue); break;
-		case ASW_MARINE_SKILL_GRENADES: m_iSkillGrenades.Set(iProfileIndex, iValue); break;
-		case ASW_MARINE_SKILL_HEALTH: m_iSkillHealth.Set(iProfileIndex, iValue); break;
-		case ASW_MARINE_SKILL_MELEE: m_iSkillMelee.Set(iProfileIndex, iValue); break;
-		case ASW_MARINE_SKILL_RELOADING: m_iSkillReloading.Set(iProfileIndex, iValue); break;
-		case ASW_MARINE_SKILL_AGILITY: m_iSkillAgility.Set(iProfileIndex, iValue); break;
-		case ASW_MARINE_SKILL_SPARE: m_iSkillSpare.Set(iProfileIndex, iValue); break;
+		case ASW_SKILL_SLOT_0: m_iSkillSlot0.Set( nProfileIndex, nValue ); break;
+		case ASW_SKILL_SLOT_1: m_iSkillSlot1.Set( nProfileIndex, nValue ); break;
+		case ASW_SKILL_SLOT_2: m_iSkillSlot2.Set( nProfileIndex, nValue ); break;
+		case ASW_SKILL_SLOT_3: m_iSkillSlot3.Set( nProfileIndex, nValue ); break;
+		case ASW_SKILL_SLOT_4: m_iSkillSlot4.Set( nProfileIndex, nValue ); break;
+		case ASW_SKILL_SLOT_SPARE: m_iSkillSlotSpare.Set( nProfileIndex, nValue ); break;
 		default: return false; break;
 	}
+
 	return true;
 }
 
@@ -570,4 +560,45 @@ const char* CASW_Game_Resource::GetLastLeaderNetworkID()
 void CASW_Game_Resource::SetLastLeaderNetworkID(const char* szID)
 {
 	Q_snprintf(s_szLastLeaderNetworkID, sizeof(s_szLastLeaderNetworkID), "%s", szID);
+}
+
+int CASW_Game_Resource::GetAliensKilledInThisMission()
+{
+	int nCount = 0;
+	int m = GetMaxMarineResources();	
+	for ( int i = 0; i < m; i++ )
+	{
+		CASW_Marine_Resource *pMR = GetMarineResource( i );
+		if ( !pMR )
+			continue;
+
+		nCount += pMR->m_iAliensKilled.Get();
+	}
+	return nCount;
+}
+
+void CASW_Game_Resource::OnMissionFailed( void )
+{
+	s_nNumConsecutiveFailures++;
+
+	if ( !s_bLeaderGivenDifficultySuggestion && s_nNumConsecutiveFailures >= 4 )
+	{
+		s_bLeaderGivenDifficultySuggestion = true;
+		m_nDifficultySuggestion = 2;
+	}
+}
+
+void CASW_Game_Resource::OnMissionCompleted( bool bWellDone )
+{
+	if ( !s_bLeaderGivenDifficultySuggestion && s_nNumConsecutiveFailures == 0 && bWellDone )
+	{
+		s_bLeaderGivenDifficultySuggestion = true;
+		m_nDifficultySuggestion = 1;
+	}
+	else
+	{
+		m_nDifficultySuggestion = 0;
+	}
+
+	s_nNumConsecutiveFailures = 0;
 }

@@ -23,8 +23,11 @@ public:
 	virtual bool HasDownloadObjective();
 
 	Class_T		Classify( void ) { return (Class_T) CLASS_ASW_COMPUTER_AREA; }
+
+	static bool WaitingForInputVismonEvaluator( CBaseEntity *pVisibleEntity, CBasePlayer *pViewingPlayer );
+	static bool WaitingForInputVismonCallback( CBaseEntity *pVisibleEntity, CBasePlayer *pViewingPlayer );
 	
-	void OnComputerDataDownloaded();		
+	void OnComputerDataDownloaded( CASW_Marine *pMarine );		
 	void Override( CASW_Marine *pMarine );
 
 	// viewing mail
@@ -94,7 +97,7 @@ public:
 	int m_iNumEntriesPerTumbler;
 	float m_fMoveInterval;	
 	
-	virtual void ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton );
+	virtual void ActivateUseIcon( CASW_Marine* pMarine, int nHoldType );
 	virtual void MarineUsing(CASW_Marine* pMarine, float deltatime);
 	virtual void MarineStartedUsing(CASW_Marine* pMarine);
 	virtual void MarineStoppedUsing(CASW_Marine* pMarine);
@@ -110,6 +113,9 @@ public:
 	bool m_bWasLocked;
 	bool m_bUseAfterHack;	
 	float m_fAutoOverrideTime;
+	float m_fLastButtonUseTime;
+	int m_iAliensKilledBeforeHack;
+	float m_flStopUsingTime;		// time at which to stop the marine using this computer
 
 	// sound related
 	void StopLoopingSounds();
@@ -124,12 +130,8 @@ public:
 	CSoundPatch	*m_pDownloadingSound;
 	CSoundPatch *m_pComputerInUseSound;
 
-	// link to the prop representing us
 	virtual void UpdateWaitingForInput();
 	virtual void UpdatePanelSkin();
-	string_t m_szPanelPropName;
-	bool m_bMultiplePanelProps;
-	CNetworkHandle( CBaseEntity, m_hPanelProp );
 };
 
 #endif /* _DEFINED_ASW_COMPUTER_AREA_H */

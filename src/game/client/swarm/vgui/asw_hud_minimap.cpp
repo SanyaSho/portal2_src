@@ -48,10 +48,10 @@ extern ConVar asw_hud_alpha;
 extern ConVar asw_hud_scale;
 ConVar asw_map_range("asw_map_range", "1200", FCVAR_CHEAT, "Range in world units of the minimap");
 ConVar asw_scanner_ring_scale("asw_scanner_ring_scale", "1.0f", FCVAR_CHEAT, "Overdraw in the scanner ring size from the blip boundary");
-ConVar asw_scanner_pitch_change("asw_scanner_pitch_change", "0.2f", FCVAR_CHEAT, "Change in pitch (from 0 to 1.0) of scanner blips depending on distance from the tech marine");
-ConVar asw_scanner_pitch_base("asw_scanner_pitch_base", "1.2f", FCVAR_CHEAT, "Starting pitch");
-ConVar asw_scanner_warning_volume("asw_scanner_warning_volume", "0.3f", FCVAR_CHEAT, "Volume of scanner warning beeps");
-ConVar asw_scanner_idle_volume("asw_scanner_idle_volume", "0.4f", FCVAR_CHEAT, "Volume of scanner idle loop");
+ConVar asw_scanner_pitch_change("asw_scanner_pitch_change", "0.2f", FCVAR_NONE, "Change in pitch (from 0 to 1.0) of scanner blips depending on distance from the tech marine");
+ConVar asw_scanner_pitch_base("asw_scanner_pitch_base", "1.2f", FCVAR_NONE, "Starting pitch");
+ConVar asw_scanner_warning_volume("asw_scanner_warning_volume", "0.3f", FCVAR_NONE, "Volume of scanner warning beeps");
+ConVar asw_scanner_idle_volume("asw_scanner_idle_volume", "0.4f", FCVAR_NONE, "Volume of scanner idle loop");
 ConVar asw_scanner_scanline_alpha("asw_scanner_scanline_alpha", "80", 0, "Alpha of scanlines on the scanner");
 ConVar asw_scanner_scanline_double("asw_scanner_scanline_double", "0", 0, "Whether scanlines should be single or double pixel");
 ConVar asw_scanner_interlace_alpha("asw_scanner_interlace_alpha", "0", 0, "Alpha of interlace effect on the scanner");
@@ -61,6 +61,7 @@ ConVar asw_scanner_warning_sound("asw_scanner_warning_sound", "1", 0, "Which sca
 ConVar asw_debug_scanner_sound("asw_debug_scanner_sound", "0", FCVAR_CHEAT, "Prints debug output on scanner pulses");
 ConVar asw_minimap_clicks("asw_minimap_clicks", "1", FCVAR_ARCHIVE, "Is enabled, clicking on the minimap will draw on it.  If disabled, clicking there will fire your weapon as normal");
 ConVar asw_scanner_background("asw_scanner_background", "1", FCVAR_NONE, "Draw black background behind minimap" );
+ConVar asw_scanner_classic("asw_scanner_classic", "0", FCVAR_NONE, "Scanner has white blips, is always pinging." );
 
 // was 0.75f..
 #define ASW_SCREENSHOT_SCALE 1.0f
@@ -796,6 +797,7 @@ void CASWHudMinimap::PaintScannerBlips()
 	pScanner->FadeBlips();
 	Color red(250,110,110,255);
 	Color blue(66,142,192,255);
+	Color white(255,255,255,255);
 	for (int i=0;i<ASW_SCANNER_MAX_BLIPS;i++)	//todo: draw overflow blips
 	{
 		if (pScanner->m_ClientBlipIndex[i] != 0)
@@ -815,7 +817,9 @@ void CASWHudMinimap::PaintScannerBlips()
 			//float f = abs(0.5f - pScanner->m_fBlipStrength[i]) * 2.0f;	// fade in/out
 			float f = 1.0f - pScanner->m_fBlipStrength[i];	// just fade out
 
-			PaintWorldBlip( vecWorldPos, f, ( pScanner->m_BlipType[i] == 1 ) ? blue : red, MapBlipTexture_t( pScanner->m_BlipType[ i ] ) );		// draw the blip in blue triangle if it's a computer/button panel	
+			PaintWorldBlip( vecWorldPos, f,
+							( pScanner->m_BlipType[i] == 1 ) ? blue : ( asw_scanner_classic.GetBool() ? white : red ),
+							MapBlipTexture_t( pScanner->m_BlipType[ i ] ) );		// draw the blip in blue triangle if it's a computer/button panel	
 		}
 	}
 }
@@ -920,7 +924,7 @@ void CASWHudMinimapLinePanel::PaintScannerRing()
 						}
 					}
 				}
-				if (pMR->m_fScannerTime <= 1.0f && gpGlobals->curtime < m_pMap->m_fLastBlipHitTime + 3.0f )
+				if ( pMR->m_fScannerTime <= 1.0f && ( gpGlobals->curtime < m_pMap->m_fLastBlipHitTime + 3.0f || asw_scanner_classic.GetBool() ) )
 				{
 					// fade the ring out at the ends
 					if (pMR->m_fScannerTime < 0.5f)
@@ -958,7 +962,7 @@ void CASWHudMinimapLinePanel::PaintScannerRing()
 
 					pMR->m_iScannerSoundSkip = 0;
 
-					if ( gpGlobals->curtime < m_pMap->m_fLastBlipHitTime + 3.0f )
+					if ( asw_scanner_classic.GetBool() || gpGlobals->curtime < m_pMap->m_fLastBlipHitTime + 3.0f )
 					{
 						CLocalPlayerFilter filter;
 						EmitSound_t ep;
@@ -1211,7 +1215,7 @@ void CASWHudMinimapLinePanel::PaintFollowLines()
 		if (pMR && pMR->GetMarineEntity())
 		{
 			C_ASW_Marine* pMarine = pMR->GetMarineEntity();
-			if (pMarine && pMarine->m_hMarineFollowTarget)
+			if (pMarine && pMarine->m_hMarineFollowTarget && !pMarine->IsInhabited())
 			{
 				PaintFollowLine(pMarine, pMarine->m_hMarineFollowTarget);
 			}

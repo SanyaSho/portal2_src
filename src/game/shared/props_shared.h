@@ -231,6 +231,9 @@ struct breakablepropparams_t
 		impactEnergyScale = 0;
 		defBurstScale = 0;
 		defCollisionGroup = COLLISION_GROUP_NONE;
+#ifdef SWARM_DLL
+		useThisRawVelocity = false;
+#endif
 	}
 
 	const Vector &origin;
@@ -240,6 +243,9 @@ struct breakablepropparams_t
 	float impactEnergyScale;
 	float defBurstScale;
 	int defCollisionGroup;
+#ifdef SWARM_DLL
+	bool useThisRawVelocity;
+#endif
 };
 
 const char *GetMassEquivalent(float flMass);

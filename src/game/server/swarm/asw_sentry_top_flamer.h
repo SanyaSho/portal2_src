@@ -37,7 +37,6 @@ public:
 
 	virtual ITraceFilter *GetVisibilityTraceFilter();
 
-	Vector GetEnemyVelocity( CBaseEntity *pEnemy = NULL );
 	inline float GetProjectileVelocity() const { return m_nProjectileVelocity; }
 
 	// Classification

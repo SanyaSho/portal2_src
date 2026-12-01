@@ -13,6 +13,8 @@
 #include <filesystem.h>
 #include <keyvalues.h>
 #include "controller_focus.h"
+#include "asw_vgui_computer_frame.h"
+#include "clientmode_asw.h"
 #include "ImageButton.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -22,7 +24,13 @@ CASW_VGUI_Computer_Weather::CASW_VGUI_Computer_Weather( vgui::Panel *pParent, co
 :	vgui::Panel( pParent, pElementName ),
 	CASW_VGUI_Ingame_Panel(),
 	m_pHackComputer( pHackComputer )
-{	
+{
+	CASW_VGUI_Computer_Frame *pComputerFrame = dynamic_cast< CASW_VGUI_Computer_Frame* >( GetClientMode()->GetPanelFromViewport( "ComputerContainer/VGUIComputerFrame" ) );
+	if ( pComputerFrame )
+	{
+		pComputerFrame->m_bHideLogoffButton = true;
+	}
+
 	m_pBackButton = new ImageButton(this, "BackButton", "#asw_SynTekBackButton");
 	m_pBackButton->SetContentAlignment(vgui::Label::a_center);
 	m_pBackButton->AddActionSignalTarget(this);
@@ -55,6 +63,12 @@ CASW_VGUI_Computer_Weather::CASW_VGUI_Computer_Weather( vgui::Panel *pParent, co
 
 CASW_VGUI_Computer_Weather::~CASW_VGUI_Computer_Weather()
 {
+	CASW_VGUI_Computer_Frame *pComputerFrame = dynamic_cast< CASW_VGUI_Computer_Frame* >( GetClientMode()->GetPanelFromViewport( "ComputerContainer/VGUIComputerFrame" ) );
+	if ( pComputerFrame )
+	{
+		pComputerFrame->m_bHideLogoffButton = false;
+	}
+
 	if (GetControllerFocus())
 	{
 		GetControllerFocus()->RemoveFromFocusList(m_pBackButton);
@@ -152,7 +166,7 @@ void CASW_VGUI_Computer_Weather::ApplySchemeSettings(vgui::IScheme *pScheme)
 	SetBgColor( Color(0,0,0,0) );
 	SetMouseInputEnabled(true);
 
-	vgui::HFont LabelFont = pScheme->GetFont( "Verdana", IsProportional() );
+	vgui::HFont LabelFont = pScheme->GetFont( "Default", IsProportional() );
 	
 	m_pWarningLabel->SetFont(LabelFont);
 	m_pBackButton->SetPaintBackgroundEnabled(true);

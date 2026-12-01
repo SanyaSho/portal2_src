@@ -1,10 +1,13 @@
 #include "cbase.h"
 
+#include "asw_holo_sentry_shared.h"
+
 #ifndef CLIENT_DLL
 	#include "cvisibilitymonitor.h"
+#else
+	#include "c_asw_player.h"
+	#include "asw_hud_master.h"
 #endif
-
-#include "asw_holo_sentry_shared.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -132,6 +135,29 @@ void CASW_Holo_Sentry::CreateSentryBuildDisplay()
 {
 	if ( m_hSentryBuildDisplay )
 		return;
+
+	bool bHasSentry = false;
+
+	C_ASW_Player *pPlayer = C_ASW_Player::GetLocalASWPlayer();
+	if ( pPlayer )
+	{
+		bHasSentry = ( pPlayer->Weapon_OwnsThisType( "asw_weapon_sentry" ) != NULL );
+
+		if ( !bHasSentry )
+		{
+			CASW_Hud_Master *pHUDMaster = GET_HUDELEMENT( CASW_Hud_Master );
+			if ( pHUDMaster )
+			{
+				int nSlot = pHUDMaster->GetHotBarSlot( "asw_weapon_sentry" );
+				bHasSentry = pHUDMaster->OwnsHotBarSlot( pPlayer, nSlot );
+			}
+		}
+	}
+
+	if ( !bHasSentry )
+	{
+		return;
+	}
 
 	Vector vForward;
 	GetVectors( &vForward, NULL, NULL );

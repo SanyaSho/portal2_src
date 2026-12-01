@@ -19,6 +19,7 @@
 
 #define PING_MAX_TIME	2.0
 
+#if defined ( PORTAL2 )
 //
 // Global accessors for GLaDOS for lighted mouth proxy
 //
@@ -34,6 +35,7 @@ C_BaseAnimating *GetGLaDOSActor( void )
 {
 	return g_GLaDOSActor;
 }
+#endif
 
 IMPLEMENT_CLIENTCLASS_DT( C_AI_BaseNPC, DT_AI_BaseNPC, CAI_BaseNPC )
 	RecvPropInt( RECVINFO( m_lifeState ) ),
@@ -162,6 +164,7 @@ void C_AI_BaseNPC::OnDataChanged( DataUpdateType_t type )
 {
 	BaseClass::OnDataChanged( type );
 
+#if defined ( PORTAL2 )
 	// Make sure we're thinking
 	if ( type == DATA_UPDATE_CREATED )
 	{
@@ -172,6 +175,7 @@ void C_AI_BaseNPC::OnDataChanged( DataUpdateType_t type )
 			MouthInfo().ActivateEnvelope();
 		}
 	}
+#endif
 	
 	if ( ( ShouldModifyPlayerSpeed() == true ) || ( m_flTimePingEffect > gpGlobals->curtime ) )
 	{

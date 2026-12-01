@@ -98,31 +98,37 @@ bool CASW_Hack_Computer::InitHack(CASW_Player* pHackingPlayer, CASW_Marine* pHac
 
 		int k=0;
 		bool bIncomplete = false;
-		while (!bIncomplete && k < 10)
+		for (int i=0;i<ASW_HACK_COMPUTER_MAX_TUMBLERS;i++)
 		{
-			for (int i=0;i<ASW_HACK_COMPUTER_MAX_TUMBLERS;i++)
+			if (random->RandomFloat() > 0.5f)
+				m_iTumblerDirection.Set(i, -1);
+			else
+				m_iTumblerDirection.Set(i, 1);
+			m_iTumblerPosition.Set(i, random->RandomInt(0, m_iEntriesPerTumbler-1));
+			m_iTumblerCorrectNumber.Set(i, random->RandomInt(0, m_iEntriesPerTumbler-1));
+
+			if ( m_iTumblerPosition.Get( i ) % 2 > 0 )
 			{
-				if (random->RandomFloat() > 0.5f)
-					m_iTumblerDirection.Set(i, -1);
-				else
-					m_iTumblerDirection.Set(i, 1);
-				m_iTumblerPosition.Set(i, random->RandomInt(0, m_iEntriesPerTumbler-1));
-				m_iTumblerCorrectNumber.Set(i, random->RandomInt(0, m_iEntriesPerTumbler-1));
-
-				if ( m_iTumblerPosition.Get( i ) % 2 > 0 )
-				{
-					m_iTumblerPosition.Set( i, ( m_iTumblerPosition.Get( i ) + 1 ) % m_iEntriesPerTumbler.Get() );
-				}
-
-				if ( m_iTumblerCorrectNumber.Get( i ) % 2 > 0 )
-				{
-					m_iTumblerCorrectNumber.Set( i, ( m_iTumblerCorrectNumber.Get( i ) + 1 ) % m_iEntriesPerTumbler.Get() );
-				}
-				//Msg("Set %d to correct number %d\n", i, m_iTumblerCorrectNumber[i]);
-				m_iNewTumblerDirection[i] = 0;
+				m_iTumblerPosition.Set( i, ( m_iTumblerPosition.Get( i ) + 1 ) % m_iEntriesPerTumbler.Get() );
 			}
-			k++;
-			bIncomplete = (GetTumblerProgress() < 1.0f);
+
+			if ( m_iTumblerCorrectNumber.Get( i ) % 2 > 0 )
+			{
+				m_iTumblerCorrectNumber.Set( i, ( m_iTumblerCorrectNumber.Get( i ) + 1 ) % m_iEntriesPerTumbler.Get() );
+			}
+			//Msg("Set %d to correct number %d\n", i, m_iTumblerCorrectNumber[i]);
+			m_iNewTumblerDirection[i] = 0;
+		}
+		k++;
+		bIncomplete = (GetTumblerProgress() < 1.0f);
+
+		// if the generated puzzle is already solved, then flip every other tumbler
+		if ( !bIncomplete )
+		{
+			for (int i=0;i<ASW_HACK_COMPUTER_MAX_TUMBLERS;i+=2)
+			{
+				m_iTumblerDirection.Set(i, m_iTumblerDirection[i] );
+			}
 		}
 
 		// have to set this before checking if it's a PDA
@@ -171,7 +177,7 @@ void CASW_Hack_Computer::SelectHackOption(int i)
 				diff_factor = 1.55f;
 			else if (iSkill == 3)
 				diff_factor = 1.50f;
-			else if (iSkill == 4)
+			else if (iSkill >= 4)
 				diff_factor = 1.45f;
 			// estimate the time for a fast hack
 			// try, time taken for each column to rotate through twice

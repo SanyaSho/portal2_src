@@ -48,7 +48,7 @@ BEGIN_PREDICTION_DATA( CASW_Weapon_Medical_Satchel )
 	
 END_PREDICTION_DATA()
 
-LINK_ENTITY_TO_CLASS( asw_weapon_medical_satchel, CASW_Weapon_Medical_Satchel );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_weapon_medical_satchel, ASW_Weapon_Medical_Satchel );
 PRECACHE_WEAPON_REGISTER(asw_weapon_medical_satchel);
 
 #ifndef CLIENT_DLL
@@ -208,7 +208,7 @@ bool CASW_Weapon_Medical_Satchel::GiveHealth()
 		WeaponSound(SINGLE);
 
 		int iHealAmount = GetHealAmount();
-		pTarget->AddSlowHeal(iHealAmount, 1, pMarine);
+		pTarget->AddSlowHeal(iHealAmount, 1, pMarine, this );
 
 		// Fire event
 		IGameEvent * event = gameeventmanager->CreateEvent( "player_heal" );

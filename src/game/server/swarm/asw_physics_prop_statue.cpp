@@ -23,6 +23,7 @@ END_SEND_TABLE()
 
 BEGIN_DATADESC( CASWStatueProp )
 	DEFINE_THINKFUNC( AutoShatterThink ),
+	DEFINE_THINKFUNC( BreakThink ),
 END_DATADESC()
 
 extern ConVar asw_drop_money;
@@ -84,6 +85,8 @@ void CASWStatueProp::Event_Killed( const CTakeDamageInfo &info )
 
 	SetNextThink( gpGlobals->curtime + 0.1f );
 	SetThink( &CBaseEntity::SUB_Remove );
+	// can't easily get the gibs to receive a "frozen" amount which is needed for the frozen detail overlay effect
+	//SetThink( &CASWStatueProp::BreakThink );
 }
 
 void CASWStatueProp::Freeze( float flFreezeAmount, CBaseEntity *pFreezer, Ray_t *pFreezeRay )
@@ -107,6 +110,16 @@ void CASWStatueProp::AutoShatterThink()
 		m_ShatterDamageInfo.SetDamage( GetHealth() * 2.0f );
 	}
 	TakeDamage( m_ShatterDamageInfo );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: 
+//-----------------------------------------------------------------------------
+void CASWStatueProp::BreakThink( void )
+{
+	//CTakeDamageInfo info;
+	//info.SetAttacker( this );
+	Break( m_ShatterDamageInfo.GetInflictor(), m_ShatterDamageInfo );
 }
 
 CBaseEntity *CreateASWServerStatue( CBaseAnimating *pAnimating, int collisionGroup, const CTakeDamageInfo &dmgInfo, bool bAutoShatter )

@@ -36,7 +36,7 @@ BEGIN_PREDICTION_DATA( CASW_Weapon_Medkit )
 	
 END_PREDICTION_DATA()
 
-LINK_ENTITY_TO_CLASS( asw_weapon_medkit, CASW_Weapon_Medkit );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_weapon_medkit, ASW_Weapon_Medkit );
 PRECACHE_WEAPON_REGISTER(asw_weapon_medkit);
 
 #ifndef CLIENT_DLL
@@ -105,7 +105,7 @@ void CASW_Weapon_Medkit::SelfHeal()
 		// put a slow heal onto the marine, play a particle effect
 		if (!pMarine->m_bSlowHeal && pMarine->GetHealth() < pMarine->GetMaxHealth())
 		{
-			pMarine->AddSlowHeal( GetHealAmount(), 1, pMarine );
+			pMarine->AddSlowHeal( GetHealAmount(), 1, pMarine, this );
 
 			// Fire event
 			IGameEvent * event = gameeventmanager->CreateEvent( "player_heal" );
@@ -120,7 +120,9 @@ void CASW_Weapon_Medkit::SelfHeal()
 			if ( ASWGameRules()->GetInfoHeal() )
 			{
 				ASWGameRules()->GetInfoHeal()->OnMarineHealed( pMarine, pMarine, this );
+
 			}
+			pMarine->OnWeaponFired( this, 1 );
 		}
 		
 		if (pMarine->IsInfested() && bMedic)

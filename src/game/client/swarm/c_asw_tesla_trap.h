@@ -33,6 +33,7 @@ public:
 	void SetNextFullChargeTime( float flNextFullChargeTime ) { m_flNextFullChargeTime = flNextFullChargeTime; }
 	int GetTrapState() { return m_iTrapState; }
 	int GetAmmo() { return m_iAmmo; }
+	int GetMaxAmmo() { return m_iMaxAmmo; }
 
 	//void UpdateLight( bool bTurnOn, unsigned int r, unsigned int g, unsigned int b, unsigned int a );
 	virtual void ClientThink();
@@ -44,7 +45,7 @@ public:
 	virtual C_BaseEntity* GetEntity() { return this; }
 	virtual bool IsUsable(C_BaseEntity *pUser);
 	virtual bool GetUseAction(ASWUseAction &action, C_ASW_Marine *pUser);
-	virtual void CustomPaint(int ix, int iy, int alpha);
+	virtual void CustomPaint(int ix, int iy, int alpha, vgui::Panel *pUseIcon);
 	virtual bool ShouldPaintBoxAround() { return false; }
 	virtual bool NeedsLOSCheck() { return true; }
 	int GetTeslaIconTextureID();
@@ -52,9 +53,12 @@ public:
 	static bool s_bLoadedTeslaIcon;
 	static int s_nTeslaIconTextureID;
 
+	// Classification
+	virtual Class_T		Classify( void ) { return (Class_T) CLASS_ASW_TESLA_TRAP_PROJECTILE; }
 private:
 	int m_iTrapState;
 	int m_iAmmo;
+	int m_iMaxAmmo;
 	float m_flRadius;
 	float m_flDamage;
 	float m_flNextFullChargeTime;

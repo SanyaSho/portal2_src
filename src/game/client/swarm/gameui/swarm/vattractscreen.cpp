@@ -15,7 +15,7 @@
 #include "vgui/ISurface.h"
 #include "gameui_util.h"
 #include "tier0/icommandline.h"
-#ifdef _GAMECONSOLE
+#ifdef _X360
 #include "xbox/xbox_launch.h"
 #endif
 // memdbgon must be the last include file in a .cpp file!!!
@@ -48,7 +48,7 @@ void CAttractScreen::SetAttractMode( AttractMode_t eMode, int iCtrlr )
 
 	s_eAttractMode = eMode;
 	
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	if ( !XBX_GetNumGameUsers() )
 		return;
 
@@ -63,7 +63,7 @@ void CAttractScreen::SetAttractMode( AttractMode_t eMode, int iCtrlr )
 
 bool IsUserSignedInProperly( int iCtrlr )
 {
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	XUSER_SIGNIN_INFO xsi;
 	if ( iCtrlr >= 0 && iCtrlr < XUSER_MAX_COUNT &&
 		XUserGetSigninState( iCtrlr ) != eXUserSigninState_NotSignedIn &&
@@ -79,7 +79,7 @@ bool IsUserSignedInProperly( int iCtrlr )
 
 bool IsUserSignedInToLiveWithMultiplayer( int iCtrlr )
 {
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	BOOL bPriv = FALSE;
 	return IsUserSignedInProperly( iCtrlr ) &&
 		( eXUserSigninState_SignedInToLive == XUserGetSigninState( iCtrlr ) ) &&
@@ -101,7 +101,7 @@ static void ChangeGamers();
 // safe to reset timeout to TCR 003: 120 seconds
 ConVar sys_attract_mode_timeout( "sys_attract_mode_timeout", "120", FCVAR_DEVELOPMENTONLY );
 
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 CON_COMMAND_F( ui_force_attract, "", FCVAR_DEVELOPMENTONLY )
 {
 	// for development only testing, force the attract mode to beign its timeout
@@ -257,7 +257,7 @@ CAttractScreen::CAttractScreen( Panel *parent, const char *panelName ):
 	// 0 means NEVER timeout
 	// >0 means enabled, is the high water mark time
 	m_AttractDemoTimeout = -1;
-#if defined( _GAMECONSOLE ) && defined( _DEMO )
+#if defined( _X360 ) && defined( _DEMO )
 	if ( engine->IsDemoHostedFromShell() )
 	{
 		// there is already a master demo timeout that overrides
@@ -266,7 +266,7 @@ CAttractScreen::CAttractScreen( Panel *parent, const char *panelName ):
 	}
 #endif
 
-	if ( IsGameConsole() && 
+	if ( IsX360() && 
 		( Sys_IsDebuggerPresent() || 
 			CommandLine()->FindParm( "-nostartupmenu" ) || 
 			CommandLine()->FindParm( "-noattract" ) || 
@@ -407,7 +407,7 @@ void CAttractScreen::OnThink()
 		}
 		else if ( s_eAttractMode == ATTRACT_GAMESTART )
 		{
-			if ( IsGameConsole() )
+			if ( IsX360() )
 			{
 				if ( !IsUserIdleForAttractMode() && m_AttractDemoTimeout )
 				{
@@ -493,7 +493,7 @@ void CAttractScreen::OnThink()
 		break;
 
 	case BLADE_WAITINGTOSHOWPROMOTEUI:
-#ifdef _GAMECONSOLE
+#ifdef _X360
 		if ( !CUIGameData::Get()->IsXUIOpen() )
 		{
 			SetBladeStatus( BLADE_WAITINGFOROPEN );
@@ -504,7 +504,7 @@ void CAttractScreen::OnThink()
 		break;
 
 	case BLADE_WAITINGTOSHOWSTORAGESELECTUI:
-#ifdef _GAMECONSOLE
+#ifdef _X360
 		if ( !CUIGameData::Get()->IsXUIOpen() )
 		{
 			SetBladeStatus( BLADE_NOTWAITING );
@@ -579,7 +579,7 @@ bool CAttractScreen::BypassAttractScreen()
 	if ( !CommandLine()->FindParm( "-noattractscreen" ) )
 		return false;
 
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	// Check if there's a user signed in properly
 	for ( int k = 0; k < XUSER_MAX_COUNT; ++ k )
 	{
@@ -602,7 +602,7 @@ bool CAttractScreen::BypassAttractScreen()
 
 void CAttractScreen::AcceptInvite()
 {
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	static bool s_bAcceptedOnce = false;
 	if ( s_bAcceptedOnce )
 		return;
@@ -666,7 +666,7 @@ void CAttractScreen::OnOpen()
 {
 	BaseClass::OnOpen();
 
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	if ( BypassAttractScreen() )
 		return;
 
@@ -708,7 +708,7 @@ void CAttractScreen::OnClose()
 
 void CAttractScreen::OnEvent( KeyValues *pEvent )
 {
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	if ( m_AttractDemoTimeout &&
 		!Q_stricmp( "OnSysXUIEvent", pEvent->GetName() ) )
 	{
@@ -939,7 +939,7 @@ void CAttractScreen::OnChangeGamersFromMainMenu()
 
 void CAttractScreen::StartWaitingForBlade1()
 {
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	if ( IsPrimaryUserSignedInProperly() )
 	{
 		StartGame( s_idPrimaryUser );
@@ -957,7 +957,7 @@ void CAttractScreen::StartWaitingForBlade1()
 
 void CAttractScreen::StartWaitingForBlade2()
 {
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	m_eSignInUI = SIGNIN_DOUBLE;
 
 	// Determine if the primary user is properly signed in to LIVE
@@ -1029,7 +1029,7 @@ void CAttractScreen::HideMsgs()
 
 void CAttractScreen::ShowPressStart()
 {
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	if ( UI_IsDebug() )
 	{
 		Msg( "[GAMEUI] CAttractScreen::ShowPressStart\n" );
@@ -1065,7 +1065,7 @@ void CAttractScreen::ShowSignInDialog( int iPrimaryUser, int iSecondaryUser, Bla
 
 	// Whoever presses start becomes the primary user
 	// and determines who's config we load, etc.
-	g_pInputSystem->SetPrimaryUserId( iPrimaryUser );
+	XBX_SetPrimaryUserId( iPrimaryUser );
 
 	// Lock the UI convar options to a particular splitscreen player slot
 	SetGameUIActiveSplitScreenPlayerSlot( 0 );
@@ -1126,7 +1126,7 @@ void CAttractScreen::StartGameWithTemporaryProfile_Stage1()
 
 void CAttractScreen::StartGameWithTemporaryProfile_Real()
 {
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 	if ( UI_IsDebug() )
 	{
 		Msg( "[GAMEUI] CAttractScreen::StartGameWithTemporaryProfile_Real - pri=%d\n", s_idPrimaryUser );
@@ -1147,7 +1147,7 @@ void CAttractScreen::StartGameWithTemporaryProfile_Real()
 	g_pMatchFramework->GetEventsSubscription()->BroadcastEvent( new KeyValues( "OnProfilesChanged", "numProfiles", int(1) ) );
 
 	OpenMainMenu();
-#endif //defined( _GAMECONSOLE )
+#endif //defined( _X360 )
 }
 
 static void ChangeGamers()
@@ -1188,7 +1188,7 @@ static void PlayGameWithSelectedProfiles()
 
 bool CAttractScreen::OfferPromoteToLiveGuest()
 {
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	int state1 = XUserGetSigninState( s_idPrimaryUser );
 	int state2 = XUserGetSigninState( s_idSecondaryUser );
 
@@ -1278,7 +1278,7 @@ bool CAttractScreen::OfferPromoteToLiveGuest()
 
 void CAttractScreen::StartGame( int idxUser1 /* = -1 */, int idxUser2 /* = -1 */ )
 {
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 	if ( UI_IsDebug() )
 	{
 		Msg( "[GAMEUI] CAttractScreen::StartGame - starting for %d and %d.\n", idxUser1, idxUser2 );
@@ -1330,7 +1330,7 @@ void CAttractScreen::StartGame( int idxUser1 /* = -1 */, int idxUser2 /* = -1 */
 
 	// Select storage device for user1
 	StartGame_Stage1_Storage1();
-#endif //defined( _GAMECONSOLE )
+#endif //defined( _X360 )
 
 }
 
@@ -1445,7 +1445,7 @@ void CAttractScreen::ReportDeviceFail( ISelectStorageDeviceClient::FailReason_t 
 
 void CAttractScreen::StartGame_Stage1_Storage1()
 {
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	HideProgress();
 
 	if ( XBX_GetUserIsGuest( 0 ) )
@@ -1467,7 +1467,7 @@ void CAttractScreen::StartGame_Stage1_Storage1()
 
 void CAttractScreen::StartGame_Stage2_Storage2()
 {
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	HideProgress();
 
 	if ( XBX_GetNumGameUsers() < 2 ||
@@ -1496,7 +1496,7 @@ void CAttractScreen::StartGame_Stage3_Ready()
 
 void CAttractScreen::StartGame_Real( int idxUser1 /* = -1 */, int idxUser2 /* = -1 */ )
 {
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 	if ( UI_IsDebug() )
 	{
 		Msg( "[GAMEUI] CAttractScreen::StartGame_Real - starting for %d and %d.\n", idxUser1, idxUser2 );
@@ -1509,7 +1509,7 @@ void CAttractScreen::StartGame_Real( int idxUser1 /* = -1 */, int idxUser2 /* = 
 	NavigateFrom();
 
 	OpenMainMenu();
-#endif //defined( _GAMECONSOLE )
+#endif //defined( _X360 )
 }
 
 void CAttractScreen::OnMsgResetCancelFn()

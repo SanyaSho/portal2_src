@@ -100,8 +100,11 @@ void CASW_Pickup_Weapon::InitWeapon(CASW_Marine* pMarine, CASW_Weapon* pWeapon)
 }
 
 // player has used this item
-void CASW_Pickup_Weapon::ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton )
+void CASW_Pickup_Weapon::ActivateUseIcon( CASW_Marine* pMarine, int nHoldType )
 {
+	if ( nHoldType == ASW_USE_HOLD_START )
+		return;
+
 	//if (UseIconType==USE_ICON_TAKE)
 	{
 		if (pMarine->TakeWeaponPickup(this))

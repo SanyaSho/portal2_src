@@ -41,10 +41,10 @@ public:
 
 	void	Spawn( void );
 
+	static bool DestroyVismonEvaluator( CBaseEntity *pVisibleEntity, CBasePlayer *pViewingPlayer );
 	static bool DestroyVismonCallback( CBaseEntity *pVisibleEntity, CBasePlayer *pViewingPlayer );
 	static bool WeldedVismonCallback( CBaseEntity *pVisibleEntity, CBasePlayer *pViewingPlayer );
 
-	void	CalcDoorSounds();
 	int ShouldTransmit( const CCheckTransmitInfo *pInfo );
 	virtual void Precache();
 	Class_T		Classify( void ) { return (Class_T) CLASS_ASW_DOOR; }
@@ -111,7 +111,7 @@ public:
 	CNetworkVar(bool, m_bSkillMarineHelping);		// is an engineer helping a weld on this door currently?
 
 	// player has hit a use icon which manipulates this door
-	virtual void ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton );
+	virtual void ActivateUseIcon( CASW_Marine* pMarine, int nHoldType );
 
 	bool	IsOpen( void );
 	bool	IsMoving();
@@ -184,6 +184,7 @@ private:
 	CNetworkVar( bool,  m_bShootable );
 	CNetworkVar( bool,  m_bCanCloseToWeld );
 	CNetworkVar( bool,  m_bRecommendedSeal );
+	CNetworkVar( bool,  m_bWasWeldedByMarine );
 	
 	ASW_DoorDent_t m_DentAmount;
 	bool m_bSetSide;

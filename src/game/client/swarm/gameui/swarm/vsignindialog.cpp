@@ -119,14 +119,14 @@ void SignInDialog::LoadLayout()
 {
 	BaseClass::LoadLayout();
 
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	vgui::Panel * panel = FindChildByName( "BtnSignin" );
 
 	if( panel )
 	{
 		panel->NavigateTo();
 	}
-#endif // _GAMECONSOLE
+#endif // _X360
 }
 
 //=============================================================================
@@ -139,7 +139,7 @@ void SignInDialog::ApplySchemeSettings( IScheme *pScheme )
 {
 	BaseClass::ApplySchemeSettings( pScheme );
 
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	char chGamerName[256];
 
 	XUSER_SIGNIN_INFO xsi;
@@ -205,7 +205,7 @@ vgui::Panel* SignInDialog::NavigateBack( int numSlotsRequested )
 	CAttractScreen* attractScreen = static_cast< CAttractScreen* >( CBaseModPanel::GetSingleton().GetWindow( WT_ATTRACTSCREEN ) );
 	if( attractScreen )
 	{
-#if defined(_GAMECONSOLE)
+#if defined(_X360)
 		// Todo: add an option to play without signing in!
 
 		// Attract screen preserved the state of who activated the
@@ -217,7 +217,7 @@ vgui::Panel* SignInDialog::NavigateBack( int numSlotsRequested )
 		// from it as well
 		XBX_SetPrimaryUserId( XBX_INVALID_USER_ID );
 		XBX_ResetUserIdSlots();
-#endif //defined(_GAMECONSOLE)
+#endif //defined(_X360)
 
 		switch ( numSlotsRequested )
 		{

@@ -15,7 +15,7 @@ namespace vgui
 };
 
 //---------------------------------------------------------------------------------------------
-// Purpose:  Scrolls a floating number up the screen to indicate achievement progression
+// Purpose:  Scrolls a floating number up the screen
 //---------------------------------------------------------------------------------------------
 
 enum floating_number_directions

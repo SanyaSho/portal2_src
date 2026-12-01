@@ -15,6 +15,8 @@ public:
 	virtual void ClientThink( void );
 
 	void BreakRagdoll();
+
+	const Vector& GetDeathForce() { return m_vecForce; }
 	
 	float m_fASWGibTime;
 	int m_iSourceEntityIndex;
@@ -28,5 +30,6 @@ public:
 
 
 void ASWHurlRagdollAtCamera( C_ASW_ClientRagdoll * RESTRICT pEntity );
+void ASWMeleeThrowRagdoll( C_ASW_ClientRagdoll * RESTRICT pEntity );
 
 #endif // C_ASW_CLIENTRAGDOLL_H

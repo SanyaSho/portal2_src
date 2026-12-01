@@ -866,12 +866,12 @@ public:
 	
 	virtual bool			GetSoundSpatialization( SpatializationInfo_t& info );
 
-#if defined( PORTAL2_PUZZLEMAKER )
+//#if defined( PORTAL2_PUZZLEMAKER )
 	virtual bool IsPuzzleMakerBlockingInGameMenu( void );
 	virtual bool IsPuzzleMakerActive( void );
 	virtual bool IsPuzzleMakerCompiling( void );
 	virtual bool PuzzleMakerRequestQuitGame( void );
-#endif // PORTAL2_PUZZLEMAKER
+//#endif // PORTAL2_PUZZLEMAKER
 
 public:
 	void					PrecacheMaterial( const char *pMaterialName );
@@ -3667,6 +3667,27 @@ bool CHLClient::IsPuzzleMakerCompiling( void )
 bool CHLClient::PuzzleMakerRequestQuitGame( void )
 {
 	return g_pPuzzleMaker->RequestQuitGame( PUZZLEMAKER_QUIT_APPLICATION );
+}
+
+#else
+bool CHLClient::IsPuzzleMakerBlockingInGameMenu( void )
+{
+	return false;
+}
+
+bool CHLClient::IsPuzzleMakerActive( void )
+{
+	return false;
+}
+
+bool CHLClient::IsPuzzleMakerCompiling( void )
+{
+	return false;
+}
+
+bool CHLClient::PuzzleMakerRequestQuitGame( void )
+{
+	return true;
 }
 
 #endif // PORTAL2_PUZZLEMAKER

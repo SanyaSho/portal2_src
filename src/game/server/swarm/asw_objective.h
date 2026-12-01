@@ -45,6 +45,7 @@ public:
 	virtual bool IsObjectiveOptional() { return m_bOptional; }
 	virtual bool IsObjectiveDummy() { return m_bDummy; }
 	virtual bool IsObjectiveHidden() { return !m_bVisible; }
+	virtual float GetObjectiveProgress() { return IsObjectiveComplete() ? 1.0f : 0.0f; }
 
 
 	CNetworkString( m_ObjectiveTitle, 255 );

@@ -66,7 +66,9 @@ public:
 	void Event_AlienKilled( CBaseEntity *pAlien, const CTakeDamageInfo &info );
 	void MarineTookDamage( CASW_Marine *pMarine, const CTakeDamageInfo &info, bool bFriendlyFire );
 	void OnMarineStartedHack( CASW_Marine *pMarine, CBaseEntity *pComputer );
-	void OnMarineEnteredExitRoom( CASW_Marine *pMarine );
+	void UpdateMarineInsideEscapeRoom( CASW_Marine *pMarine );
+
+	void OnMissionStarted();
 
 	// Spawning hordes of aliens
 	void OnHordeFinishedSpawning();
@@ -76,11 +78,15 @@ public:
 
 	bool CanSpawnAlien( CASW_Spawner *pSpawner );			// if director is controlling alien spawns, then mapper set spawners ask permission before spawning	
 
+	void StartFinale();
+	void SetHordesEnabled( bool bHordes ) { m_bHordesEnabled = bHordes; }
+	void SetWanderersEnabled( bool bWanderers ) { m_bWanderersEnabled = bWanderers; }
+
 protected:
 	void UpdateHorde();
 	void UpdateIntensity();
 	void UpdateSpawningState();
-	void UpdateSpawning();
+	void UpdateWanderers();
 	void UpdateMarineRooms();
 
 private:
@@ -97,6 +103,10 @@ private:
 
 	// marines are about to escape, throw everything at them
 	bool m_bFinale;
+	bool m_bWanderersEnabled;
+	bool m_bHordesEnabled;
+	bool m_bFiredEscapeRoom;
+	bool m_bDirectorControlsSpawners;
 };
 
 CASW_Director* ASWDirector();

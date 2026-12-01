@@ -30,6 +30,8 @@ public:
 	CNetworkVar(float, m_fCountdownFinishTime);
 	float m_fCountdownLength;
 	bool m_bCountdownStarted;
+
+	COutputEvent m_OnCountdownFailed;
 };
 
 #endif /* _INCLUDED_ASW_OBJECTIVE_COUNTDOWN_H */

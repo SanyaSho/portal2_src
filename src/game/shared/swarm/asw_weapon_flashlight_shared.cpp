@@ -31,7 +31,7 @@ BEGIN_PREDICTION_DATA( CASW_Weapon_Flashlight )
 	
 END_PREDICTION_DATA()
 
-LINK_ENTITY_TO_CLASS( asw_weapon_flashlight, CASW_Weapon_Flashlight );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_weapon_flashlight, ASW_Weapon_Flashlight );
 PRECACHE_WEAPON_REGISTER(asw_weapon_flashlight);
 
 #ifndef CLIENT_DLL

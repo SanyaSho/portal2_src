@@ -25,6 +25,9 @@ public:
 
 	virtual void PerformLayout();
 
+	// no drawing the image here...
+	virtual void PaintBackground() { }
+
 	vgui::Panel* m_pOldParent;
 	//ChatEchoPanel* m_pChatEcho;
 	float m_fRestartMusicTime;

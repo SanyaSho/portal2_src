@@ -4,13 +4,16 @@
 #pragma once
 #endif
 
+#include "asw_shareddefs.h"
+
 class CASW_BurnInfo
 {
 public:
-	CASW_BurnInfo(CBaseEntity *pEntity, CBaseEntity *pAttacker, float fDieTime, float fBurnInterval, float fDamagePerInterval);
+	CASW_BurnInfo(CBaseEntity *pEntity, CBaseEntity *pAttacker, float fDieTime, float fBurnInterval, float fDamagePerInterval, CBaseEntity *pDamagingWeapon = NULL );
 
 	EHANDLE m_hEntity;
 	EHANDLE m_hAttacker;
+	EHANDLE m_hDamagingWeapon;
 	float m_fNextBurnTime;
 	float m_fDieTime;
 	float m_fBurnInterval;
@@ -32,12 +35,15 @@ public:
 	void SetNextThinkTime();
 	void Precache();
 
-	void BurnEntity(CBaseEntity *pEntity, CBaseEntity *pAttacker, float fFireDuration, float fBurnInterval, float fDamagePerInterval);
+	void BurnEntity(CBaseEntity *pEntity, CBaseEntity *pAttacker, float fFireDuration, float fBurnInterval, float fDamagePerInterval, CBaseEntity *pDamagingWeapon = NULL );
 	void Extinguish(CBaseEntity *pEntity);
 
 	//void OnEntityExtinguished(CBaseEntity *pEntity);
 
 	CUtlVector<CASW_BurnInfo*> m_Burning;
+
+	// Classification
+	virtual Class_T		Classify( void ) { return (Class_T) CLASS_ASW_BURNING; }
 };
 
 CASW_Burning* ASWBurning();

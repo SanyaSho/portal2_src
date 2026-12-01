@@ -191,7 +191,7 @@ void CASWInput::SetMouseOverEntity( C_BaseEntity* pEnt )
 		// check we have LOS to the target
 		CTraceFilterLOS traceFilter( pMarine, COLLISION_GROUP_NONE );
 		trace_t tr2;
-		Vector vecWeaponPos = pMarine->m_vecLastRenderedPos + Vector( 0,0, ASW_MARINE_GUN_OFFSET_Z );
+		Vector vecWeaponPos = pMarine->GetRenderOrigin() + Vector( 0,0, ASW_MARINE_GUN_OFFSET_Z );
 		UTIL_TraceLine( vecWeaponPos, pAimEnt->GetAimTargetRadiusPos( vecWeaponPos ), MASK_OPAQUE, &traceFilter, &tr2 );
 		//C_BaseEntity *pEnt = pAimEnt->GetEntity();
 		//bool bHasLOS = (!tr2.startsolid && (tr2.fraction >= 1.0 || tr2.m_pEnt == pEnt));
@@ -226,21 +226,21 @@ void CASWInput::SetHighlightEntity( C_BaseEntity* pEnt, bool bGlow )
 	}
 	// highlight the next entity
 	m_hHighlightEntity = pEnt;
-	m_HighLightGlowObject.SetEntity( pEnt );
+	//m_HighLightGlowObject.SetEntity( pEnt );
 
-	if ( m_hHighlightEntity.Get() )
-	{
-		if ( bGlow )
-		{
-			m_HighLightGlowObject.SetColor( Vector( 0.6f, 0.6f, 0.8f ) );
-			m_HighLightGlowObject.SetAlpha( 0.7f );
-		}
-		else
-		{
-			m_HighLightGlowObject.SetColor( Vector( 0.3f, 0.3f, 0.3f ) );
-			m_HighLightGlowObject.SetAlpha( 0.5f );
-		}
-	}
+	//if ( m_hHighlightEntity.Get() )
+	//{
+	//	if ( bGlow )
+	//	{
+	//		m_HighLightGlowObject.SetColor( Vector( 0.6f, 0.6f, 0.8f ) );
+	//		m_HighLightGlowObject.SetAlpha( 0.7f );
+	//	}
+	//	else
+	//	{
+	//		m_HighLightGlowObject.SetColor( Vector( 0.3f, 0.3f, 0.3f ) );
+	//		m_HighLightGlowObject.SetAlpha( 0.5f );
+	//	}
+	//}
 }
 
 C_BaseEntity* CASWInput::GetHighlightEntity() const
@@ -312,8 +312,8 @@ void CASWInput::SetUseGlowEntity( C_BaseEntity* pEnt )
 		}
 	}
 
-	if ( bIsAllowed )
-		m_UseGlowObject.SetEntity( pEnt );
-	else
-		m_UseGlowObject.SetEntity( NULL );
+	//if ( bIsAllowed )
+	//	m_UseGlowObject.SetEntity( pEnt );
+	//else
+	//	m_UseGlowObject.SetEntity( NULL );
 }

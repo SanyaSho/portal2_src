@@ -13,6 +13,8 @@
 #include "asw_marine_resource.h"
 #include "asw_fx_shared.h"
 #include "particle_parse.h"
+#include "asw_achievements.h"
+#include "asw_player.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -135,7 +137,8 @@ bool CASW_Rifle_Grenade::CreateVPhysics()
 
 unsigned int CASW_Rifle_Grenade::PhysicsSolidMaskForEntity() const
 {
-	return ( BaseClass::PhysicsSolidMaskForEntity() | CONTENTS_HITBOX ) | CONTENTS_GRATE;
+	return ( BaseClass::PhysicsSolidMaskForEntity() | CONTENTS_HITBOX );
+	//return ( BaseClass::PhysicsSolidMaskForEntity() | CONTENTS_HITBOX ) | CONTENTS_GRATE;
 }
 
 void CASW_Rifle_Grenade::Precache( void )
@@ -292,6 +295,8 @@ CASW_Rifle_Grenade* CASW_Rifle_Grenade::Rifle_Grenade_Create( float flDamage, fl
 	return pGrenade;
 }
 
+extern ConVar asw_medal_explosive_kills;
+
 void CASW_Rifle_Grenade::Detonate()
 {
 	m_takedamage	= DAMAGE_NO;	
@@ -335,11 +340,16 @@ void CASW_Rifle_Grenade::Detonate()
 	{
 		int iKilledByExplosion = pMarine->GetMarineResource()->m_iAliensKilled - iPreExplosionKills;
 		if (iKilledByExplosion > pMarine->GetMarineResource()->m_iSingleGrenadeKills)
+		{
 			pMarine->GetMarineResource()->m_iSingleGrenadeKills = iKilledByExplosion;
+			//if ( iKilledByExplosion > asw_medal_explosive_kills.GetInt() && pMarine->GetCommander() && pMarine->IsInhabited() )
+			//{
+			//	pMarine->GetCommander()->AwardAchievement( ACHIEVEMENT_ASW_GRENADE_MULTI_KILL );
+			//}
+		}
 
 		// count as a shot fired
 		pMarine->GetMarineResource()->UsedWeapon(NULL, 1);
-		pMarine->OnWeaponFired( m_hCreatorWeapon.Get() );
 	}
 
 	UTIL_Remove( this );

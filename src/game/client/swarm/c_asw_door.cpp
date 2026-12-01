@@ -23,6 +23,7 @@ IMPLEMENT_CLIENTCLASS_DT( C_ASW_Door, DT_ASW_Door, CASW_Door )
 	RecvPropBool		(RECVINFO(m_bShootable)),
 	RecvPropBool		(RECVINFO(m_bCanCloseToWeld)),
 	RecvPropBool		(RECVINFO(m_bRecommendedSeal)),
+	RecvPropBool		(RECVINFO(m_bWasWeldedByMarine)),
 	RecvPropFloat		(RECVINFO(m_fLastMomentFlipDamage)),
 	RecvPropVector		(RECVINFO(m_vecClosedPosition)),
 	RecvPropBool		(RECVINFO(m_bSkillMarineHelping)),	
@@ -86,14 +87,31 @@ int C_ASW_Door::GetFullySealedIconTextureID()
 
 const char* C_ASW_Door::GetSealedIconText()
 {
-	if ( gpGlobals->curtime > m_fLastWeldedTime + 1.5f || GetSealAmount() >= 1.0f )
+	if ( gpGlobals->curtime > m_fLastWeldedTime + 1.0f )
 	{
+		if ( m_bWasWeldedByMarine )
+		{
+			if ( GetSealAmount() >= 1.0f )
+			{
+				return "#asw_door_fully_reinforced";
+			}
+			else if ( GetSealAmount() >= 0.5f )
+			{
+				return "#asw_door_reinforced";
+			}
+		}
+
 		return "#asw_door_sealed";
 	}
 
 	if ( m_bUnwelding )
 	{
 		return "#asw_door_unsealing";
+	}
+
+	if ( GetSealAmount() >= 0.5f )
+	{
+		return "#asw_door_reinforcing";
 	}
 
 	return "#asw_door_sealing";

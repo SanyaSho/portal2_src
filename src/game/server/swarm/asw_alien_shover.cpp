@@ -42,7 +42,7 @@
 #define SHOVER_PHYSOBJ_SWATDIST 100
 
 ConVar asw_debug_aliens("asw_debug_aliens", "0", FCVAR_CHEAT);
-ConVar asw_alien_shover_speed("asw_alien_shover_speed", "50", 0, "Speed of a 75kg object thrown by an alien");
+ConVar asw_alien_shover_speed("asw_alien_shover_speed", "50", FCVAR_CHEAT, "Speed of a 75kg object thrown by an alien");
 
 Activity ACT_ALIEN_SHOVER_SHOVE_PHYSOBJECT;
 Activity ACT_ALIEN_SHOVER_ROAR;

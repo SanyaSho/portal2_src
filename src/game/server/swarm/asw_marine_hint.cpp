@@ -108,7 +108,7 @@ void CASW_Marine_Hint_Manager::AddHint( CBaseEntity *pEnt )
 	pHintData->m_nHintIndex = m_Hints.AddToTail( pHintData );
 }
 
-CON_COMMAND( asw_hint_manager, "Show hint manager spots" )
+CON_COMMAND( asw_show_marine_hints, "Show hint manager spots" )
 {
 	int nCount = MarineHintManager()->GetHintCount();
 	for ( int i = 0; i < nCount; i++ )

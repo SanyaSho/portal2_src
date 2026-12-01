@@ -16,6 +16,8 @@ BEGIN_DATADESC( CASW_Use_Area )
 	DEFINE_FIELD( m_hUseTarget, FIELD_EHANDLE ),
 	DEFINE_FIELD( m_bUseAreaEnabled, FIELD_BOOLEAN ),
 	DEFINE_KEYFIELD( m_nPlayersRequired, FIELD_INTEGER, "playersrequired" ),
+	DEFINE_KEYFIELD(m_szPanelPropName, FIELD_STRING, "panelpropname" ),
+	DEFINE_FIELD(m_hPanelProp, FIELD_EHANDLE),
 
 	DEFINE_OUTPUT( m_OnRequirementFailed, "OnRequirementFailed" ),
 END_DATADESC()
@@ -24,6 +26,7 @@ END_DATADESC()
 IMPLEMENT_SERVERCLASS_ST( CASW_Use_Area, DT_ASW_Use_Area )	
 	SendPropEHandle( SENDINFO(m_hUseTarget) ),
 	SendPropBool( SENDINFO(m_bUseAreaEnabled) ),
+	SendPropEHandle		(SENDINFO( m_hPanelProp ) ),
 END_SEND_TABLE()
 
 IMPLEMENT_AUTO_LIST( IASW_Use_Area_List );
@@ -57,6 +60,9 @@ void CASW_Use_Area::Spawn( void )
 	// find the target this use area is attached to
 	m_hUseTarget = gEntList.FindEntityByName(NULL, m_iUseTargetName, NULL);
 	//Assert(!m_hUseTarget);
+
+	m_hPanelProp = gEntList.FindEntityByName( NULL, m_szPanelPropName );	
+	m_bMultiplePanelProps = gEntList.FindEntityByName( m_hPanelProp.Get(), m_szPanelPropName ) != NULL;
 }
 
 int CASW_Use_Area::ShouldTransmit( const CCheckTransmitInfo *pInfo )

@@ -18,7 +18,7 @@
 #include "tier0/memdbgon.h"
 
 
-#define AOEGREN_MODEL "models/weapons/buffgrenade/buffgrenade.mdl"
+#define AOEGREN_MODEL "models/items/Mine/mine.mdl"
 
 
 //-----------------------------------------------------------------------------
@@ -190,9 +190,10 @@ void CASW_AOEGrenade_Projectile::Precache( void )
 {
 	PrecacheModel( GetModelName().ToCStr() );
 
-	PrecacheScriptSound( "ASW_BuffGrenade.IgniteBuffGrenade" );
-	PrecacheScriptSound( "ASW_BuffGrenade.BuffGrenadeLoop" );
-	PrecacheScriptSound( "ASW_BuffGrenade.Touch" );
+	PrecacheScriptSound( "ASW_BuffGrenade.GrenadeActivate" );
+	PrecacheScriptSound( "ASW_BuffGrenade.ActiveLoop" );
+	PrecacheScriptSound( "ASW_BuffGrenade.StartBuff" );
+	PrecacheScriptSound( "ASW_BuffGrenade.BuffLoop" );
 
 	PrecacheModel( "swarm/sprites/whiteglow1.vmt" );
 	PrecacheModel( "swarm/sprites/greylaser1.vmt" );
@@ -251,7 +252,7 @@ void CASW_AOEGrenade_Projectile::AOEGrenadeTouch( CBaseEntity *pOther )
 		//SetTouch( &CASW_Flare_Projectile::FlareBurnTouch );
 		m_hTouchTrigger = CBaseEntity::Create( "asw_aoegrenade_touch_trigger", GetAbsOrigin(), vec3_angle, this );
 		int radius = GetEffectRadius();
-		UTIL_SetSize( m_hTouchTrigger.Get(), Vector(-radius,-radius, 0), Vector(radius,radius,radius) );
+		UTIL_SetSize( m_hTouchTrigger.Get(), Vector(-radius,-radius,-radius), Vector(radius,radius,radius) );
 		m_hTouchTrigger->SetSolid( SOLID_BBOX );
 
 		// call StartTouch() on all marines in radius
@@ -272,7 +273,7 @@ void CASW_AOEGrenade_Projectile::AOEGrenadeTouch( CBaseEntity *pOther )
 			}
 		}
 
-		//NDebugOverlay::Box( GetAbsOrigin(), Vector(-radius,-radius, 0), Vector(radius,radius,radius), 0, 0, 255, 200, 5.5 );
+		//NDebugOverlay::Box( GetAbsOrigin(), Vector(-radius,-radius,-radius), Vector(radius,radius,radius), 0, 0, 255, 200, 5.5 );
 
 		Assert( m_hTouchTrigger.Get() );
 
@@ -282,18 +283,12 @@ void CASW_AOEGrenade_Projectile::AOEGrenadeTouch( CBaseEntity *pOther )
 
 void CASW_AOEGrenade_Projectile::AOEGrenadeThink( void )
 {
-	//float	deltaTime = ( m_flTimeBurnOut - gpGlobals->curtime );
 	if ( m_flTimeBurnOut != -1.0f )
 	{
-		//Fading away
-		//if ( ( deltaTime <= AOEGREN_DECAY_TIME ) && ( m_bFading == false ) )
-		//{
-		//	m_bFading = true;
-		//}
-
 		//Burned out
 		if ( m_flTimeBurnOut < gpGlobals->curtime )
 		{
+			OnBurnout();
 			UTIL_Remove( this );
 			return;
 		}
@@ -303,14 +298,6 @@ void CASW_AOEGrenade_Projectile::AOEGrenadeThink( void )
 	if ( GetWaterLevel() > 1 )
 	{
 		UTIL_Bubbles( GetEffectOrigin() + Vector( -2, -2, -2 ), GetEffectOrigin() + Vector( 2, 2, 2 ), 1 );
-	}
-	else
-	{
-		//Shoot sparks
-		//if ( random->RandomInt( 0, 6 ) == 1 )
-		//{
-		//	g_pEffects->Sparks( GetEffectOrigin() );
-		//}
 	}
 
 	if ( !m_bSettled && GetAbsVelocity().Length() < 128.0f && GetGroundEntity() )

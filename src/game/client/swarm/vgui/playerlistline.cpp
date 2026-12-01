@@ -56,7 +56,7 @@ void PlayerListLine::ApplySchemeSettings(vgui::IScheme *pScheme)
 	BaseClass::ApplySchemeSettings(pScheme);
 
 	vgui::HFont DefaultFont = pScheme->GetFont( "Default", IsProportional() );
-	vgui::HFont Verdana = pScheme->GetFont( "Verdana", IsProportional() );
+	vgui::HFont Verdana = pScheme->GetFont( "Default", IsProportional() );
 	m_pPlayerLabel->SetFont(DefaultFont);
 	m_pPlayerLabel->SetFgColor(Color(255,255,255,255));
 	m_pMarinesLabel->SetFont(DefaultFont);

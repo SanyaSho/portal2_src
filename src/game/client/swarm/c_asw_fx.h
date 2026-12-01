@@ -34,7 +34,7 @@ void FX_GrubGib( const Vector &origin, const Vector &direction, float scale, boo
 void FX_DroneGib( const Vector &origin, const Vector &direction, float scale, int skin, bool bOnFire );
 void FX_HarvesterGib( const Vector &origin, const Vector &direction, float scale, int skin, bool bOnFire );
 void FX_ParasiteGib( const Vector &origin, const Vector &direction, float scale, int skin, bool bUseGibImpactSounds, bool bOnFire );
-void FX_EggGibs( const Vector &origin, const Vector &direction, float scale, int flags, int iEntIndex );
+void FX_EggGibs( const Vector &origin, int flags, int iEntIndex );
 void FX_QueenSpitBurst( const Vector &origin, const Vector &direction, float scale, int skin );
 
 void FX_ProbeStunElectroBeam( CBaseEntity *pEntity, mstudiobbox_t *pHitBox, const matrix3x4_t &hitboxToWorld, bool bRandom, float flYawOffset );
@@ -56,6 +56,7 @@ void FX_ASW_RedMuzzleEffectAttached( float scale, ClientEntityHandle_t hEntity, 
 void FX_ASW_ParticleMuzzleFlashAttached( float scale, ClientEntityHandle_t hEntity, int attachmentIndex, bool bIsRed );
 
 void FX_ASW_StunExplosion(const Vector &origin);
+void FX_ASW_Potential_Burst_Pipe( const Vector &vecImpactPoint, const Vector &vecReflect, const Vector &vecShotBackward, const Vector &vecNormal );
 
 void ASW_AttachFireToHitboxes(C_BaseAnimating *pAnimating, int iNumFires, float fMaxScale);
 

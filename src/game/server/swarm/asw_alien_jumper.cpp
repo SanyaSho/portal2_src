@@ -30,7 +30,7 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
-ConVar	asw_sk_alien_jump_damage( "asw_sk_alien_jump_damage", "0" );
+
 ConVar  asw_test_new_alien_jump( "asw_test_new_alien_jump", "1", FCVAR_ARCHIVE );
 extern ConVar asw_debug_aliens;
 extern ConVar sv_gravity;

@@ -60,6 +60,8 @@ public:
 	// players firing, jumping, throwing grenades, etc.
 	virtual void DoAnimationEvent( PlayerAnimEvent_t event ) = 0;
 	virtual bool IsAnimatingReload() = 0;	
+	virtual bool IsDoingEmoteGesture() = 0;
+
 	virtual bool IsAnimatingJump() = 0;
 	virtual int GetMiscSequence() = 0;
 	virtual float GetMiscCycle() = 0;

@@ -139,7 +139,6 @@ protected:
 // Purpose: Shows the minimap in the corner of the screen
 //-----------------------------------------------------------------------------
 extern ConVar asw_draw_hud;
-extern ConVar asw_tutorial;
 class CASWHudMinimap : public CASW_HudElement, public CHudNumericDisplay, public CASW_VGUI_Ingame_Panel, public CASWMap
 {
 	DECLARE_CLASS_SIMPLE( CASWHudMinimap, CHudNumericDisplay );

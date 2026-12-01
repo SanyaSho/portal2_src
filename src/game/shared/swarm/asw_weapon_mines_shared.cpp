@@ -36,7 +36,7 @@ BEGIN_PREDICTION_DATA( CASW_Weapon_Mines )
 	
 END_PREDICTION_DATA()
 
-LINK_ENTITY_TO_CLASS( asw_weapon_mines, CASW_Weapon_Mines );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_weapon_mines, ASW_Weapon_Mines );
 PRECACHE_WEAPON_REGISTER(asw_weapon_mines);
 
 #ifndef CLIENT_DLL
@@ -116,60 +116,70 @@ void CASW_Weapon_Mines::PrimaryAttack( void )
 		return;
 	}
 
-	if (pMarine)		// firing from a marine
+	if ( !pMarine || pMarine->GetWaterLevel() == 3 )
+		return;
+
+	// MUST call sound before removing a round from the clip of a CMachineGun
+	//WeaponSound(SINGLE);
+
+	// tell the marine to tell its weapon to draw the muzzle flash
+	//pMarine->DoMuzzleFlash();
+
+	// sets the animation on the weapon model iteself
+	SendWeaponAnim( GetPrimaryAttackActivity() );
+
+	//pMarine->DoAnimationEvent(PLAYERANIMEVENT_HEAL);
+
+	// sets the animation on the marine holding this weapon
+	//pMarine->SetAnimation( PLAYER_ATTACK1 );
+#ifndef CLIENT_DLL
+	Vector	vecSrc		= pMarine->Weapon_ShootPosition( );
+	Vector	vecAiming	= pPlayer->GetAutoaimVectorForMarine(pMarine, GetAutoAimAmount(), GetVerticalAdjustOnlyAutoAimAmount());	// 45 degrees = 0.707106781187
+
+	if ( !pMarine->IsInhabited() && vecSrc.DistTo( pMarine->m_vecOffhandItemSpot ) < 150.0f )
 	{
-		// MUST call sound before removing a round from the clip of a CMachineGun
-		//WeaponSound(SINGLE);
-
-		// tell the marine to tell its weapon to draw the muzzle flash
-		//pMarine->DoMuzzleFlash();
-
-		// sets the animation on the weapon model iteself
-		SendWeaponAnim( GetPrimaryAttackActivity() );
-
-		//pMarine->DoAnimationEvent(PLAYERANIMEVENT_HEAL);
-
-		// sets the animation on the marine holding this weapon
-		//pMarine->SetAnimation( PLAYER_ATTACK1 );
-#ifndef CLIENT_DLL
-		Vector	vecSrc		= pMarine->Weapon_ShootPosition( );
-		Vector	vecAiming	= pPlayer->GetAutoaimVectorForMarine(pMarine, GetAutoAimAmount(), GetVerticalAdjustOnlyAutoAimAmount());	// 45 degrees = 0.707106781187
-		
-		QAngle ang = pPlayer->EyeAngles();
-		ang.x = 0;
-		ang.z = 0;
-		CShotManipulator Manipulator( vecAiming );
-		AngularImpulse rotSpeed(0,0,720);
-		
-		// create a pellet at some random spread direction			
-		Vector newVel = Manipulator.ApplySpread(GetBulletSpread());
-		if ( pMarine->GetWaterLevel() != 3 )
-		{
-			newVel *= ASW_MINE_VELOCITY;
-			CASW_Mine *pMine = CASW_Mine::ASW_Mine_Create( vecSrc, ang,
-					newVel, rotSpeed, pMarine, this );
-			if ( pMine )
-			{
-				float flDurationScale = 1.0f;
-				int iExtraFires = 0;
-				//CALL_ATTRIB_HOOK_FLOAT( flDurationScale, mod_duration );
-				//CALL_ATTRIB_HOOK_INT( iExtraFires, mod_firewall_length );
-
-				pMine->m_flDurationScale = flDurationScale;
-				pMine->m_iExtraFires = iExtraFires;
-			}
-		}
-
-		pMarine->GetMarineSpeech()->Chatter(CHATTER_MINE_DEPLOYED);
-#endif
-		// decrement ammo
-		m_iClip1 -= 1;
-
-#ifndef CLIENT_DLL
-		DestroyIfEmpty( true );
-#endif
-	
+		vecSrc.x = pMarine->m_vecOffhandItemSpot.x;
+		vecSrc.y = pMarine->m_vecOffhandItemSpot.y;
+		vecSrc.z += 50.0f;
 	}
+	
+	QAngle ang = pPlayer->EyeAngles();
+	ang.x = 0;
+	ang.z = 0;
+	CShotManipulator Manipulator( vecAiming );
+	AngularImpulse rotSpeed(0,0,720);
+	
+	// create a pellet at some random spread direction			
+	Vector newVel = Manipulator.ApplySpread(GetBulletSpread());
+
+	newVel *= ASW_MINE_VELOCITY;
+	if ( !pMarine->IsInhabited() )
+	{
+		newVel = vec3_origin;
+	}
+	CASW_Mine *pMine = CASW_Mine::ASW_Mine_Create( vecSrc, ang,
+			newVel, rotSpeed, pMarine, this );
+	if ( pMine )
+	{
+		float flDurationScale = 1.0f;
+		int iExtraFires = 0;
+		//CALL_ATTRIB_HOOK_FLOAT( flDurationScale, mod_duration );
+		//CALL_ATTRIB_HOOK_INT( iExtraFires, mod_firewall_length );
+
+		pMine->m_flDurationScale = flDurationScale;
+		pMine->m_iExtraFires = iExtraFires;
+
+		pMarine->OnWeaponFired( this, 1 );
+	}
+
+	pMarine->GetMarineSpeech()->Chatter(CHATTER_MINE_DEPLOYED);
+#endif
+	// decrement ammo
+	m_iClip1 -= 1;
+
+#ifndef CLIENT_DLL
+	DestroyIfEmpty( true );
+#endif
 
 	m_flSoonestPrimaryAttack = gpGlobals->curtime + ASW_FLARES_FASTEST_REFIRE_TIME;
 	if (m_iClip1 > 0)		// only force the fire wait time if we have ammo for another shot

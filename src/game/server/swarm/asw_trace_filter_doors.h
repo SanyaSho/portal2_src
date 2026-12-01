@@ -28,5 +28,6 @@ public:
 };
 
 CASW_Door* UTIL_ASW_DoorBlockingRoute( AI_Waypoint_t *pRoute, bool bRequireLockedOrSealed );
+bool UTIL_ASW_BrushBlockingRoute( AI_Waypoint_t *pRoute, const int nCollisionMask, const int nCollisionGroup );
 
 #endif // _INCLUDED_ASW_TRACE_FILTER_DOORS

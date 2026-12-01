@@ -6,6 +6,7 @@
 #include "iasw_server_usable_entity.h"
 
 class CASW_Marine;
+class CASW_Weapon;
 
 DECLARE_AUTO_LIST( IAmmoDropAutoList );
 
@@ -31,23 +32,25 @@ private:
 public:
 
 	int GetAmmoUnitCost( int iAmmoType );
-	int GetAmmoUseUnits( CASW_Marine *pMarine );
+	CASW_Weapon* GetAmmoUseUnits( CASW_Marine *pMarine );
 	bool NeedsAmmoMoreThan( CASW_Marine *pFirstMarine, CASW_Marine *pSecondMarine );	// does first marine need ammo more than second?
 	bool AllowedToPickup( CASW_Marine *pMarine );
 	void PlayDeploySound();
+	void SetDeployer( CASW_Marine *pMarine ) { m_hDeployer = pMarine; }
 
 	// IASW_Server_Usable_Entity implementation
 	virtual CBaseEntity* GetEntity() { return this; }
 	virtual bool IsUsable(CBaseEntity *pUser);
 	virtual bool RequirementsMet( CBaseEntity *pUser ) { return true; }
-	virtual void ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton );
+	virtual void ActivateUseIcon( CASW_Marine* pMarine, int nHoldType );
 	virtual void MarineUsing(CASW_Marine* pMarine, float deltatime);
 	virtual void MarineStartedUsing(CASW_Marine* pMarine);
 	virtual void MarineStoppedUsing(CASW_Marine* pMarine);
 	virtual bool NeedsLOSCheck() { return true; }
 
 protected:
-	
+	bool m_bSuppliedAmmo;
+	CHandle<CASW_Marine> m_hDeployer;
 };
 
 #endif /* ASW_AMMO_DROP_H */

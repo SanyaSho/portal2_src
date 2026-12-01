@@ -77,7 +77,7 @@ public:
 
 	virtual void NavigateTo( void )
 	{
-#ifdef _GAMECONSOLE
+#ifdef _X360
 		m_pListCtrlr->SelectPanelItemByPanel( this );
 #endif
 		BaseClass::NavigateTo();
@@ -167,7 +167,7 @@ void CPlayerItem::OnKeyCodePressed( KeyCode code )
 	{
 	case KEY_XBUTTON_A:
 		{
-#ifdef _GAMECONSOLE
+#ifdef _X360
 			CBaseModPanel::GetSingleton().PlayUISound( UISOUND_ACCEPT );
 
 			int iSlot = CBaseModPanel::GetSingleton().GetLastActiveUserId();
@@ -201,7 +201,7 @@ void CPlayerItem::OnKeyCodePressed( KeyCode code )
 		{
 			CBaseModPanel::GetSingleton().PlayUISound( UISOUND_ACCEPT );
 
-#ifdef _GAMECONSOLE
+#ifdef _X360
 			int iSlot = CBaseModPanel::GetSingleton().GetLastActiveUserId();
 			int iCtrlr;
 			if ( XBX_GetUserIsGuest( iSlot ) )
@@ -397,7 +397,7 @@ void CPlayerItem::SetPlayerInfo( KeyValues *pPlayer )
 	//
 
 	SetEnabled( m_pInfo != NULL );
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	if ( !m_pInfo && HasFocus() )
 	{
 		// This slot is selected, but has become invalid, so go to the next available slot!
@@ -659,7 +659,7 @@ void CPlayerItem::PaintBackground()
 		y = ( panelTall -  textTall ) / 2;
 		pPosPanel->SetPos( x, y );
 
-		bool bRenderText = IsGameConsole();
+		bool bRenderText = IsX360();
 		pPosPanel->SetVisible( !bRenderText );
 		if ( bRenderText )
 		{
@@ -775,7 +775,7 @@ public:
 GameLobby::GameLobby(vgui::Panel *parent, const char *panelName) :
 	BaseClass( parent, panelName, true, true, false ),
 	m_pSettings( NULL ),
-#if !defined( _GAMECONSOLE ) && !defined( NO_STEAM )
+#if !defined( _X360 ) && !defined( NO_STEAM )
 	m_CallbackPersonaStateChanged( this, &GameLobby::Steam_OnPersonaStateChanged ),
 #endif
 	m_nMsgBoxId( 0 ),
@@ -809,7 +809,7 @@ GameLobby::GameLobby(vgui::Panel *parent, const char *panelName) :
 	// Add chat history on PC, note the chat objects are autonomous
 	// and will be deleted when the parent window is deleted.
 	//
-#ifndef _GAMECONSOLE
+#ifndef _X360
 	new CGameLobbyChatInputLine( this, "ChatInputLine" );
 	new CGameLobbyChatHistory( this, "LobbyChatHistory" );
 #endif
@@ -898,7 +898,7 @@ void GameLobby::OnCommand(const  char *command )
 		KeyValues::AutoDelete autodelete( pRequest );
 
 		int iController = 0;
-#ifdef _GAMECONSOLE
+#ifdef _X360
 		int iSlot = CBaseModPanel::GetSingleton().GetLastActiveUserId();
 		iController = XBX_GetUserId( iSlot );
 #endif
@@ -914,7 +914,7 @@ void GameLobby::OnCommand(const  char *command )
 	else if ( char const *szInviteType = StringAfterPrefix( command, "InviteUI_" ) )
 	{
 		FlyoutMenu::CloseActiveMenu();
-		if ( IsGameConsole() )
+		if ( IsX360() )
 		{
 			CUIGameData::Get()->OpenInviteUI( szInviteType );
 		}
@@ -1121,7 +1121,7 @@ void GameLobby::MsgNoValidMissionChapter( KeyValues *pSettings )
 {
 	LeaveLobbyImpl();	// Lobby is no valid at this point
 
-	if ( IsGameConsole() )
+	if ( IsX360() )
 	{
 		// The required DLC is missing on the client, fire a notification that would
 		// allow us to download the DLC from the marketplace
@@ -1185,7 +1185,7 @@ void GameLobby::PaintBackground()
 	if ( !m_pSettings )
 		return;
 
-	char const *szGameMode = m_pSettings->GetString( "game/mode", "coop" );
+	char const *szGameMode = m_pSettings->GetString( "game/mode", "campaign" );
 
 	CFmtStr szDlgCaption( "#L4D360UI_Lobby_Title_%s", szGameMode );
 
@@ -1381,7 +1381,7 @@ void GameLobby::UpdateFooterButtons()
 
 void GameLobby::UpdateLiveWarning()
 {
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	bool bShowWarning = false;
 	if ( !Q_stricmp( "survival", m_pSettings->GetString( "game/mode" ) ) )
 	for ( int k = 0; k < ( int ) XBX_GetNumGameUsers(); ++ k )
@@ -1411,7 +1411,7 @@ void GameLobby::LeaveLobby()
 	GenericConfirmation::Data_t data;
 	char szTxt[256] = {0};
 
-	if ( IsGameConsole() )
+	if ( IsX360() )
 	{
 		data.pWindowTitle = "#L4D360UI_LeaveLobbyConf";
 
@@ -1592,7 +1592,7 @@ void GameLobby::UpdateAvatars( void )
 	if ( !pMembers )
 		return;
 
-	char const *szGameMode = m_pSettings->GetString( "game/mode", "coop" );
+	char const *szGameMode = m_pSettings->GetString( "game/mode", "campaign" );
 	char const *szCharacterSelectorNames[] = { "DrpCharacter", "DrpVersusCharacter" };
 	int iActiveCharacterSelector = 0;
 	if ( !Q_stricmp( "versus", szGameMode ) || !Q_stricmp( "scavenge", szGameMode ) )
@@ -1875,7 +1875,8 @@ void GameLobby::ApplyUpdatedSettings( KeyValues *kvUpdate )
 	}
 
 	KeyValues *pInfoMission = NULL;
-	KeyValues *pInfoChapter = GetMapInfoRespectingAnyChapter( m_pSettings, &pInfoMission );
+	// TODO:
+	KeyValues *pInfoChapter = NULL;		//GetMapInfoRespectingAnyChapter( m_pSettings, &pInfoMission );
 
 	// If we do not have a valid chapter/mission, then we need to quit
 	if ( !pInfoChapter || !pInfoMission ||
@@ -1921,7 +1922,7 @@ void GameLobby::ApplyUpdatedSettings( KeyValues *kvUpdate )
 	{
 		if ( vgui::Label * difficultyLabel = GetSettingsSummaryLabel( "difficulty" ) )
 		{
-			char const *szGameMode = m_pSettings->GetString( "game/mode", "coop" );
+			char const *szGameMode = m_pSettings->GetString( "game/mode", "campaign" );
 			if( !GameModeHasDifficulty( szGameMode ) )
 			{
 				difficultyLabel->SetText( CFmtStr( "#L4D360UI_Mode_%s", szGameMode ) );
@@ -1937,7 +1938,7 @@ void GameLobby::ApplyUpdatedSettings( KeyValues *kvUpdate )
 	{
 		if ( vgui::Label * pLabel = GetSettingsSummaryLabel( "maxrounds" ) )
 		{
-			char const *szGameMode = m_pSettings->GetString( "game/mode", "coop" );
+			char const *szGameMode = m_pSettings->GetString( "game/mode", "campaign" );
 			if( !GameModeHasRoundLimit( szGameMode ) )
 			{
 				pLabel->SetText( "" );
@@ -1967,7 +1968,7 @@ void GameLobby::ApplyUpdatedSettings( KeyValues *kvUpdate )
 	}
 }
 
-#if !defined( _GAMECONSOLE ) && !defined( NO_STEAM )
+#if !defined( _X360 ) && !defined( NO_STEAM )
 void GameLobby::Steam_OnPersonaStateChanged( PersonaStateChange_t *pParam )
 {
 	if ( !m_bSubscribedForEvents )

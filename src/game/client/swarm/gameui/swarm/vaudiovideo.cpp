@@ -13,7 +13,7 @@
 #include "vgui/ISurface.h"
 #include "VGenericConfirmation.h"
 
-#ifdef _GAMECONSOLE
+#ifdef _X360
 #include "xbox/xbox_launch.h"
 #endif
 
@@ -67,7 +67,7 @@ void AudioVideo::Activate()
 {
 	BaseClass::Activate();
 
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	CGameUIConVarRef mat_xbox_ishidef( "mat_xbox_ishidef" );
 	CGameUIConVarRef mat_xbox_iswidescreen( "mat_xbox_iswidescreen" );
 #endif
@@ -102,7 +102,7 @@ void AudioVideo::Activate()
 	{
 		m_sldFilmGrain->Reset();
 
-#ifdef _GAMECONSOLE
+#ifdef _X360
 		if ( !mat_xbox_ishidef.GetBool() )
 		{
 			m_sldFilmGrain->SetEnabled( false );
@@ -113,7 +113,7 @@ void AudioVideo::Activate()
 	if ( m_drpSplitScreenDirection )
 	{
 		bool bWidescreen = false;
-#ifdef _GAMECONSOLE
+#ifdef _X360
 		bWidescreen = mat_xbox_iswidescreen.GetBool();
 #endif
 

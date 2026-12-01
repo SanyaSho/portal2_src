@@ -134,7 +134,7 @@ void CASW_Dynamic_Light::Spawn( void )
 
 	SetRenderColor( m_LightColor.r, m_LightColor.g, m_LightColor.b );
 	
-	int clampedExponent = clamp( m_Exponent, MIN_DL_EXPONENT_VALUE, MAX_DL_EXPONENT_VALUE );
+	int clampedExponent = clamp( m_Exponent.Get(), MIN_DL_EXPONENT_VALUE, MAX_DL_EXPONENT_VALUE);
 	if ( m_Exponent != clampedExponent )
 	{
 		Warning( "light_dynamic at [%d %d %d] has invalid exponent value (%d must be between %d and %d).\n",

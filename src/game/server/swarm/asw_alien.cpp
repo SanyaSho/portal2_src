@@ -27,6 +27,9 @@
 #include "asw_ai_behavior_flinch.h"
 #include "asw_missile_round_shared.h"
 #include "datacache/imdlcache.h"
+#include "asw_tesla_trap.h"
+#include "sendprop_priorities.h"
+#include "asw_spawn_manager.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -41,6 +44,7 @@ extern ConVar showhitlocation;
 extern ConVar asw_stun_grenade_time;
 extern ConVar asw_drone_zig_zagging;
 extern ConVar asw_draw_awake_ai;
+extern ConVar asw_alien_debug_death_style;
 // asw - how much extra damage to do to burning aliens
 ConVar asw_fire_alien_damage_scale("asw_fire_alien_damage_scale", "3.0", FCVAR_CHEAT );
 ConVar asw_alien_speed_scale_easy("asw_alien_speed_scale_easy", "0");
@@ -56,6 +60,7 @@ ConVar asw_drone_hurl_interval( "asw_drone_hurl_interval", "10", FCVAR_NONE, "Mi
 ConVar asw_alien_break_chance ( "asw_alien_break_chance", "0.5", FCVAR_NONE, "chance the alien will break into ragdoll pieces instead of gib");
 ConVar asw_alien_fancy_death_chance ( "asw_alien_fancy_death_chance", "0.5", FCVAR_NONE, "If a drone doesn't instagib, this is the chance the alien plays a death anim before ragdolling" );
 ConVar asw_debug_npcs( "asw_debug_npcs", "0", FCVAR_CHEAT, "Enables debug overlays for various NPCs" );
+ConVar asw_alien_burn_duration( "asw_alien_burn_duration", "5.0f", FCVAR_CHEAT, "Alien burn time" );
 extern ConVar asw_money;
 
 // soft alien collision
@@ -85,7 +90,19 @@ int ACT_BURROW_OUT;
 
 LINK_ENTITY_TO_CLASS( asw_alien, CASW_Alien );
 
+extern void SendProxy_Angles( const SendProp *pProp, const void *pStruct, const void *pData, DVariant *pOut, int iElement, int objectID );
+
 IMPLEMENT_SERVERCLASS_ST(CASW_Alien, DT_ASW_Alien)
+	SendPropExclude ( "DT_BaseEntity", "m_vecOrigin" ),
+	SendPropVectorXY( SENDINFO( m_vecOrigin ), 				 CELL_BASEENTITY_ORIGIN_CELL_BITS, SPROP_CELL_COORD_LOWPRECISION | SPROP_CHANGES_OFTEN, 0.0f, HIGH_DEFAULT, CBaseEntity::SendProxy_CellOriginXY, SENDPROP_NONLOCALPLAYER_ORIGINXY_PRIORITY ),
+	SendPropFloat   ( SENDINFO_VECTORELEM( m_vecOrigin, 2 ), CELL_BASEENTITY_ORIGIN_CELL_BITS, SPROP_CELL_COORD_LOWPRECISION | SPROP_CHANGES_OFTEN, 0.0f, HIGH_DEFAULT, CBaseEntity::SendProxy_CellOriginZ, SENDPROP_NONLOCALPLAYER_ORIGINZ_PRIORITY ),
+
+	SendPropExclude( "DT_BaseEntity", "m_angRotation" ),
+	//SendPropAngle( SENDINFO_VECTORELEM(m_angRotation, 0), 10, SPROP_CHANGES_OFTEN, CBaseEntity::SendProxy_AnglesX ),
+	//SendPropAngle( SENDINFO_VECTORELEM(m_angRotation, 1), 10, SPROP_CHANGES_OFTEN, CBaseEntity::SendProxy_AnglesY ),
+	//SendPropAngle( SENDINFO_VECTORELEM(m_angRotation, 2), 10, SPROP_CHANGES_OFTEN, CBaseEntity::SendProxy_AnglesZ ),
+	SendPropQAngles	(SENDINFO(m_angRotation), 13, SPROP_CHANGES_OFTEN, SendProxy_Angles ),
+
 	// test
 	//SendPropExclude( "DT_ServerAnimationData" , "m_flCycle" ),
 	SendPropBool( SENDINFO(m_bElectroStunned) ),// not using ElectroStunned
@@ -138,6 +155,7 @@ IMPLEMENT_AUTO_LIST( IAlienAutoList );
 CASW_Alien::CASW_Alien( void ) :
 	m_BehaviorParms( DefLessFunc( const CUtlSymbol ) )
 {
+	m_bRegisteredAsAwake = false;
 	m_pszAlienModelName = NULL;
 	m_bRunAtChasingPathEnds = true;	
 	m_bPerformingZigZag = false;
@@ -158,6 +176,7 @@ CASW_Alien::CASW_Alien( void ) :
 	m_bTimeToRagdoll = false;
 	m_iDeadBodyGroup = 1;
 	m_bNeverRagdoll = false;
+	m_bNeverInstagib = false;
 	m_nDeathStyle = kDIE_RAGDOLLFADE;
 	m_flBaseThawRate = 0.5f;
 	m_flFrozenTime = 0.0f;
@@ -281,7 +300,7 @@ void CASW_Alien::Spawn()
 			VectorRotate( vecLocalDelta, fRotateMatrix, vecDelta );
 
 			Vector vecNewPos = GetAbsOrigin() - vecDelta;
-			Teleport( &vecNewPos, &GetAbsAngles(), &vec3_origin );
+			Teleport( &vecNewPos, &GetAbsAngles(), &vec3_origin, false );
 		}
 
 		SetState( NPC_STATE_IDLE );
@@ -479,6 +498,32 @@ void CASW_Alien::UpdateSleepState(bool bInPVS)
 			}
 		}
 	}
+	if ( GetSleepState() == AISS_AWAKE )
+	{
+		if ( !m_bRegisteredAsAwake )
+		{
+			ASWSpawnManager()->OnAlienWokeUp( this );
+			m_bRegisteredAsAwake = true;
+		}
+	}
+	else
+	{
+		if ( m_bRegisteredAsAwake )
+		{
+			ASWSpawnManager()->OnAlienSleeping( this );
+			m_bRegisteredAsAwake = false;
+		}
+	}
+}
+
+void CASW_Alien::UpdateOnRemove()
+{
+	if ( m_bRegisteredAsAwake )
+	{
+		m_bRegisteredAsAwake = false;
+		ASWSpawnManager()->OnAlienSleeping( this );
+	}
+	BaseClass::UpdateOnRemove();
 }
 
 void CASW_Alien::SetDistSwarmSense( float flDistSense )
@@ -890,7 +935,7 @@ int CASW_Alien::OnTakeDamage_Alive( const CTakeDamageInfo &info )
 	// if we take fire damage, catch on fire
 	if ( result > 0 && ( info.GetDamageType() & DMG_BURN ) )
 	{
-		ASW_Ignite( 30.0f, 0, info.GetAttacker() );
+		ASW_Ignite( asw_alien_burn_duration.GetFloat(), 0, info.GetAttacker(), info.GetWeapon() );
 	}
 
 	// make the alien move slower for 0.5 seconds
@@ -906,7 +951,11 @@ int CASW_Alien::OnTakeDamage_Alive( const CTakeDamageInfo &info )
 			m_fHurtSlowMoveTime = gpGlobals->curtime + 0.5f;
 	}
 
-	CASW_Marine* pMarine = dynamic_cast<CASW_Marine*>(info.GetAttacker());
+	CASW_Marine* pMarine = NULL;
+	if ( info.GetAttacker() && info.GetAttacker()->Classify() == CLASS_ASW_MARINE )
+	{
+		pMarine = static_cast<CASW_Marine*>( info.GetAttacker() );
+	}
 	if (pMarine)
 		pMarine->HurtAlien(this, info);
 
@@ -1269,6 +1318,7 @@ void CASW_Alien::RunTask(const Task_t *pTask)
 			if ( IsActivityFinished() )
 			{
 				RemoveFlag( FL_FLY );
+				CheckForBlockingTraps();
 				SetCollisionGroup( m_nAlienCollisionGroup );
 				TaskComplete();
 			}
@@ -1560,6 +1610,25 @@ void CASW_Alien::SetupPushawayVector()
 			continue;
 
 		Vector diff = m_vecLastPushAwayOrigin - pMarine->GetAbsOrigin();
+		float dist = diff.Length();
+		VectorNormalize( diff );
+		if ( dist < flSpringColRadius )		// if drone is too close, add a force from him to our push vector
+		{
+			dist -= flSpringColRadius * asw_springcol_core.GetFloat();
+			if ( dist < 1 )
+			{
+				dist = 1;
+			}
+			float push_amount = flSpringColRadius / dist;
+			vecPush += push_amount * diff * asw_springcol_force_scale.GetFloat();
+			m_bPushed = true;
+		}
+	}
+	// push away from tesla traps
+	int nTraps = g_aTeslaTraps.Count();
+	for ( int i = 0; i < nTraps; i++ )
+	{
+		Vector diff = m_vecLastPushAwayOrigin - g_aTeslaTraps[i]->GetAbsOrigin();
 		float dist = diff.Length();
 		VectorNormalize( diff );
 		if ( dist < flSpringColRadius )		// if drone is too close, add a force from him to our push vector
@@ -1966,7 +2035,7 @@ Activity CASW_Alien::GetDeathActivity ( void )
 			deathActivity = ( Activity ) ACT_DIE_FANCY;
 	}
 
-	BaseClass::GetDeathActivity();
+	//BaseClass::GetDeathActivity();
 	return deathActivity; 
 }
 
@@ -2013,7 +2082,7 @@ bool CASW_Alien::CanDoFancyDeath()
 	else if ( m_bElectroStunned )
 	{
 		// do i have the custom death activities?
-		if ( SelectWeightedSequence ( ( Activity ) ACT_DEATH_ELEC ) == ACTIVITY_NOT_AVAILABLE || RandomFloat() < 0.5f )
+		if ( SelectWeightedSequence ( ( Activity ) ACT_DEATH_ELEC ) == ACTIVITY_NOT_AVAILABLE || RandomFloat() < 0.75f )
 			return false;
 	}
 	// do i have the custom death activities?
@@ -2028,6 +2097,8 @@ bool CASW_Alien::CanDoFancyDeath()
 
 	return true;
 }
+
+extern ConVar asw_fist_ragdoll_chance;
 
 void CASW_Alien::Event_Killed( const CTakeDamageInfo &info )
 {
@@ -2064,11 +2135,11 @@ void CASW_Alien::Event_Killed( const CTakeDamageInfo &info )
 	}
 
 	// if we died from an explosion, instagib
-	if ( info.GetDamage() > 8.0f && (info.GetDamageType() & DMG_BLAST || info.GetDamageType() & DMG_SONIC) )
+	if ( !m_bNeverInstagib && info.GetDamage() > 8.0f && (info.GetDamageType() & DMG_BLAST || info.GetDamageType() & DMG_SONIC) )
 	{
 		m_nDeathStyle = kDIE_INSTAGIB;
 	}
-	else if ( info.GetDamage() > 20.0f && RandomFloat() > 0.05f ) // if the damage inflicted was a high amount of damage, instagib 95% of the time
+	else if ( !m_bNeverInstagib && !m_bElectroStunned && info.GetDamage() > 20.0f && RandomFloat() > 0.05f ) // if the damage inflicted was a high amount of damage, instagib 95% of the time
 	{
 		m_nDeathStyle = kDIE_INSTAGIB;
 	}
@@ -2103,11 +2174,23 @@ void CASW_Alien::Event_Killed( const CTakeDamageInfo &info )
 			m_nDeathStyle = kDIE_HURL;
 			sm_flLastHurlTime = gpGlobals->curtime;
 		}
+		if ( ( info.GetDamageType() & DMG_CLUB ) && info.GetAttacker() && info.GetAttacker()->Classify() == CLASS_ASW_MARINE )
+		{
+			CASW_Marine *pMarine = assert_cast<CASW_Marine*>( info.GetAttacker() );
+
+			if ( pMarine->HasPowerFist() && RandomFloat() < asw_fist_ragdoll_chance.GetFloat() )
+			{
+				m_nDeathStyle = kDIE_MELEE_THROW;
+			}
+		}
 	}
 	
 	DropMoney( info );
 	if ( ASWGameRules() )
 		ASWGameRules()->DropPowerup( this, info, GetClassname() );
+
+	if ( asw_alien_debug_death_style.GetBool() )
+		Msg( "'%s' CASW_Alien::Event_Killed: m_nDeathStyle = %d\n", GetClassname(), m_nDeathStyle );
 
 	BaseClass::Event_Killed(info);
 }
@@ -2283,7 +2366,7 @@ void CASW_Alien::MoveAside()
 	}
 }
 
-void CASW_Alien::ASW_Ignite( float flFlameLifetime, float flSize, CBaseEntity *pAttacker )
+void CASW_Alien::ASW_Ignite( float flFlameLifetime, float flSize, CBaseEntity *pAttacker, CBaseEntity *pDamagingWeapon )
 {
 	if (AllowedToIgnite())
 	{
@@ -2293,7 +2376,7 @@ void CASW_Alien::ASW_Ignite( float flFlameLifetime, float flSize, CBaseEntity *p
 		AddFlag( FL_ONFIRE );
 		m_bOnFire = true;
 		if (ASWBurning())
-			ASWBurning()->BurnEntity(this, pAttacker, flFlameLifetime, 0.4f, 5.0f * 0.4f);	// 5 dps, applied every 0.4 seconds
+			ASWBurning()->BurnEntity(this, pAttacker, flFlameLifetime, 0.4f, 2.5f * 0.4f, pDamagingWeapon );	// 2.5 dps, applied every 0.4 seconds
 
 		m_OnIgnite.FireOutput( this, this );
 	}
@@ -2511,6 +2594,11 @@ void CASW_Alien::ElectroStun( float flStunTime )
 		m_fHurtSlowMoveTime = gpGlobals->curtime + flStunTime;
 
 	m_bElectroStunned = true;
+
+	if ( ASWGameResource() )
+	{
+		ASWGameResource()->m_iElectroStunnedAliens++;
+	}
 
 	// can't jump after being elecrostunned
 	CapabilitiesRemove( bits_CAP_MOVE_JUMP );
@@ -3022,6 +3110,10 @@ void CASW_Alien::LookupBurrowActivities()
 		if ( m_UnburrowActivity == ACT_INVALID )
 		{
 			Warning( "Unknown unburrow activity %s", STRING( m_iszUnburrowActivityName ) );
+			if ( m_hSpawner.Get() )
+			{
+				Warning( "  Spawner is: %d %s at %f %f %f\n", m_hSpawner->entindex(), m_hSpawner->GetDebugName(), VectorExpand( m_hSpawner->GetAbsOrigin() ) );
+			}
 			m_UnburrowActivity = (Activity) ACT_BURROW_OUT;
 		}
 	}
@@ -3036,7 +3128,71 @@ void CASW_Alien::LookupBurrowActivities()
 		if ( m_UnburrowActivity == ACT_INVALID )
 		{
 			Warning( "Unknown unburrow idle activity %s", STRING( m_iszUnburrowIdleActivityName ) );
+			if ( m_hSpawner.Get() )
+			{
+				Warning( "  Spawner is: %d %s at %f %f %f\n", m_hSpawner->entindex(), m_hSpawner->GetDebugName(), VectorExpand( m_hSpawner->GetAbsOrigin() ) );
+			}
 			m_UnburrowIdleActivity = (Activity) ACT_BURROW_IDLE;
 		}
 	}
+}
+
+class CASW_Trace_Filter_Disable_Collision_With_Traps : public CTraceFilterEntitiesOnly
+{
+public:
+	// It does have a base, but we'll never network anything below here..
+	DECLARE_CLASS_NOBASE( CASW_Trace_Filter_Disable_Collision_With_Traps );
+
+	CASW_Trace_Filter_Disable_Collision_With_Traps( IHandleEntity *passentity, int collisionGroup )
+		: m_pPassEnt(passentity), m_collisionGroup(collisionGroup)
+	{		
+	}
+
+	virtual bool ShouldHitEntity( IHandleEntity *pHandleEntity, int contentsMask )
+	{
+		if ( !StandardFilterRules( pHandleEntity, contentsMask ) )
+			return false;
+
+		// Don't test if the game code tells us we should ignore this collision...
+		CBaseEntity *pEntity = EntityFromEntityHandle( pHandleEntity );
+		CBaseEntity *pEntPass = EntityFromEntityHandle( m_pPassEnt );
+
+		// don't hurt ourself
+		if ( pEntPass == pEntity )
+			return false;
+
+		Class_T entClass = pEntity->Classify();
+
+		if ( entClass == CLASS_ASW_SENTRY_BASE ||
+			entClass == CLASS_ASW_TESLA_TRAP 
+			)
+		{
+			PhysDisableEntityCollisions( pEntPass, pEntity );
+		}
+
+		return false;	// keep iterating over entities in the trace ray
+	}
+
+public:
+	IHandleEntity		*m_pPassEnt;
+	int					m_collisionGroup;
+};
+
+// if the alien is stuck inside any player set traps, this will disable collision between them
+void CASW_Alien::CheckForBlockingTraps()
+{
+	Ray_t ray;
+	trace_t tr;
+	ray.Init( GetAbsOrigin() + Vector( 0, 0, 1 ), GetAbsOrigin(), GetHullMins(), GetHullMaxs() );
+
+	CASW_Trace_Filter_Disable_Collision_With_Traps traceFilter( this, GetCollisionGroup() );
+	enginetrace->TraceRay( ray, PhysicsSolidMaskForEntity(), &traceFilter, &tr );
+}
+
+void CASW_Alien::SetDefaultEyeOffset()
+{	
+	m_vDefaultEyeOffset = vec3_origin;
+	m_vDefaultEyeOffset.z = ( WorldAlignMins().z + WorldAlignMaxs().z ) * 0.75f;
+
+	SetViewOffset( m_vDefaultEyeOffset );
 }

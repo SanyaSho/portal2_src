@@ -18,7 +18,15 @@ public:
 	virtual const char *GetBigDeathParticleEffectName( void ) { return "drone_death_sml"; }
 	void	SpawnClientSideEffects();
 
+	virtual void ClientThink();
+	virtual void UpdateOnRemove();
+	void UpdateEffects();
+
 	Class_T		Classify( void ) { return (Class_T) CLASS_ASW_SHAMAN; }
+
+	CNetworkVar( EHANDLE, m_hHealingTarget );
+
+	CUtlReference<CNewParticleEffect>	m_pHealEffect;
 
 private:
 	C_ASW_Shaman( const C_ASW_Shaman & ); // not defined, not accessible

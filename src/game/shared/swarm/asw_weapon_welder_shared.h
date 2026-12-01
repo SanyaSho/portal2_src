@@ -37,6 +37,7 @@ public:
 
 		virtual const char* GetPickupClass() { return "asw_pickup_welder"; }
 	#else
+		virtual bool HasSecondaryExplosive( void ) const { return false; }
 		void ProcessMuzzleFlashEvent();		
 	#endif	
 	virtual bool IsOffensiveWeapon() { return false; }

@@ -142,7 +142,7 @@ public:
 	virtual void SetUnburrowActivity( string_t iszActivityName ) { }
 	virtual void SetUnburrowIdleActivity( string_t iszActivityName ) { }
 	virtual void MoveAside() { }
-	virtual void ASW_Ignite( float flFlameLifetime, float flSize, CBaseEntity *pAttacker );
+	virtual void ASW_Ignite( float flFlameLifetime, float flSize, CBaseEntity *pAttacker, CBaseEntity *pDamagingWeapon );
 	virtual void ElectroStun( float flStunTime ) { }
 	virtual void OnSwarmSensed(int iDistance) { }
 	virtual void OnSwarmSenseEntity(CBaseEntity* pEnt) { }

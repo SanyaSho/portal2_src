@@ -41,7 +41,7 @@ BEGIN_PREDICTION_DATA( CASW_Shotgun_Pellet_Predicted )
 END_PREDICTION_DATA()
 #endif
 
-LINK_ENTITY_TO_CLASS( asw_shotgun_pellet_predicted, CASW_Shotgun_Pellet_Predicted );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_shotgun_pellet_predicted, ASW_Shotgun_Pellet_Predicted );
 PRECACHE_REGISTER(asw_shotgun_pellet_predicted);
 
 //-----------------------------------------------------------------------------

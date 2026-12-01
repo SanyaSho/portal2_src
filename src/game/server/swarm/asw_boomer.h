@@ -27,7 +27,6 @@ public:
 	virtual void		Precache();
 
 	virtual float		MaxYawSpeed( void );
-	virtual void		StudioFrameAdvance();
 
 	virtual Class_T		Classify( void ) { return (Class_T) CLASS_ASW_BOOMER; }
 
@@ -37,7 +36,9 @@ public:
 	virtual bool		CurrentWeaponLOSCondition(const Vector &targetPos, bool bSetConditions) { return true; }
 	virtual void		HandleAnimEvent( animevent_t *pEvent );
 
+	virtual int			OnTakeDamage_Alive( const CTakeDamageInfo &info );
 	virtual void		Event_Killed( const CTakeDamageInfo &info );
+	virtual bool		CanDoFancyDeath( void );
 	virtual bool		ShouldGib( const CTakeDamageInfo &info ) { return false; }
 	virtual bool		CorpseGib( const CTakeDamageInfo &info );
 	virtual bool		CanBreak() { return true; };
@@ -60,6 +61,8 @@ public:
 
 	bool m_bInflating;
 	CNetworkVar( bool, m_bInflated );
+
+	CUtlVector<EHANDLE> m_hMarineAttackers;
 
 private:
 

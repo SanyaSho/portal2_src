@@ -6,6 +6,7 @@
 
 #include <vgui/VGUI.h>
 #include <vgui_controls/EditablePanel.h>
+#include "steam/steam_api.h"
 
 namespace vgui
 {
@@ -14,6 +15,7 @@ namespace vgui
 };
 class StatsBar;
 class C_ASW_Player;
+class CAvatarImagePanel;
 
 // this class shows the player's name, level and experience
 // also handles animating the experience bar at the end of a mission
@@ -30,19 +32,27 @@ public:
 
 	void InitFor( C_ASW_Player *pPlayer );
 	void UpdateLevelLabel();
+	void UpdateMinMaxes( int nPromotion );
+
+	bool IsDoneAnimating();
 
 	CHandle<C_ASW_Player> m_hPlayer;
 
 	vgui::Label* m_pPlayerNameLabel;
 	vgui::Label* m_pPlayerLevelLabel;
-	vgui::ImagePanel* m_pLevelIcon;
 	StatsBar* m_pExperienceBar;
 	vgui::Label* m_pExperienceCounter;
 	vgui::Label* m_pLevelUpLabel;
+	vgui::Panel *m_pAvatarBackground;
+	CAvatarImagePanel	*m_pAvatarImage;
+	vgui::ImagePanel *m_pPromotionIcon;
 
 	float m_flOldBarMin;
+	bool m_bOldCapped;
 	int m_iPlayerLevel;
 	int m_nOldPlayerXP;
+	CSteamID m_lastSteamID;
+	int m_nLastPromotion;
 };
 
 class ExperienceBarSmall : public ExperienceBar

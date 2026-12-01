@@ -36,7 +36,6 @@ public:
 	void				DrawSniperScope( int x, int y );
 
 	CPanelAnimationVarAliasType( int, m_nCrosshairTexture, "CrosshairTexture", "vgui/swarm/hud/ASWCrosshairDefaultCenter", "textureid" );//"vgui/hud/as_crosshair_01"
-	CPanelAnimationVarAliasType( int, m_nCrosshairTexture2, "CrosshairTexture2", "vgui/hud/bigCrosshair3", "textureid" );
 	CPanelAnimationVarAliasType( int, m_nDirectCrosshairTexture, "DirectCrosshairTexture", "vgui/hud/as_directional_crosshair_01", "textureid" );
 	CPanelAnimationVarAliasType( int, m_nDirectCrosshairTextureX, "DirectCrosshairTextureX", "vgui/hud/as_directional_crosshair_01_X", "textureid" );
 	CPanelAnimationVarAliasType( int, m_nDirectCrosshairTexture2, "DirectCrosshairTexture2", "vgui/swarm/hud/ASWCrosshairDefaultEdge", "textureid" );
@@ -46,7 +45,6 @@ public:
 	CPanelAnimationVarAliasType( int, m_nHackCrosshairTexture, "HackCrosshairTexture", "vgui/swarm/HUD/ASWHackCrosshair", "textureid" );
 	CPanelAnimationVarAliasType( int, m_nHackActiveCrosshairTexture, "HackActiveCrosshairTexture", "vgui/swarm/HUD/ASWHackActiveCrosshair", "textureid" );
 	CPanelAnimationVarAliasType( int, m_nTurretTexture, "TurretTexture", "vgui/swarm/Computer/TurretOverlay3", "textureid" );
-	CPanelAnimationVarAliasType( int, m_nTurretBorder, "TurretBorder", "vgui/swarm/Computer/TurretOverlayBorder", "textureid" );
 
 	CPanelAnimationVarAliasType( int, m_nLeftBracketTexture, "LeftBracket", "vgui/swarm/Computer/TurretLeftBracket", "textureid" );
 	CPanelAnimationVarAliasType( int, m_nRightBracketTexture, "RightBracket", "vgui/swarm/Computer/TurretRightBracket", "textureid" );
@@ -55,6 +53,7 @@ public:
 	
 	CPanelAnimationVarAliasType( int, m_nBlackBarTexture, "BlackBarTexture", "vgui/swarm/HUD/ASWHUDBlackBar", "textureid" );
 	CPanelAnimationVar( vgui::HFont, m_hGiveAmmoFont, "GiveAmmoFont", "Default" );
+	CPanelAnimationVar( vgui::HFont, m_hTurretFont, "TurretFont", "Default" );
 	CPanelAnimationVarAliasType( int, m_nSniperMagnifyTexture, "MagnifyTexture", "effects/magnifyinglens", "textureid" );
 	
 	const char * GetAmmoName(int iAmmoType);
@@ -68,6 +67,7 @@ public:
 	void DrawAttachedIcon(int iTexture, int &x, int &y, const wchar_t *text = 0);
 
 	virtual void OnThink();
+	virtual void PerformLayout();
 
 private:
 	// Crosshair sprite and colors
@@ -82,7 +82,12 @@ private:
 	bool				m_bIsReloading;
 
 	vgui::ASWCircularProgressBar *m_pAmmoProgress;
-	vgui::ASWCircularProgressBar *m_pActiveReloadBar;
+	vgui::ASWCircularProgressBar *m_pFastReloadBar;
+
+	vgui::Label *m_pTurretTextTopLeft;
+	vgui::Label *m_pTurretTextTopRight;
+	vgui::Label *m_pTurretTextTopLeftGlow;
+	vgui::Label *m_pTurretTextTopRightGlow;
 
 	// for fancy brackets that close in on possible targets while in turret view mode
 	EHANDLE m_TurretTarget[ASW_MAX_TURRET_TARGETS];

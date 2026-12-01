@@ -1,6 +1,6 @@
 //====== Copyright © 1996-2003, Valve Corporation, All rights reserved. =======
 //
-// Purpose: Game rules for Alien Swarm: Infested
+// Purpose: Game rules for Alien Swarm
 //
 //=============================================================================
 
@@ -35,6 +35,7 @@
 	class CASW_Equip_Req;
 	class CASW_Info_Heal;
 	class IASW_Map_Builder;
+	class CASW_Weapon;
 #endif
 
 class CASW_Marine_Resource;
@@ -50,7 +51,10 @@ public:
 	DECLARE_DATADESC();
 
 	int m_iSpeedrunTime;
-	int m_iSpeedrunTimeSingleplayer;
+
+#ifdef CLIENT_DLL
+	virtual void OnDataChanged( DataUpdateType_t updateType );
+#endif
 };
 
 class CASW_Player;
@@ -98,7 +102,8 @@ public:
 	
 	virtual void			Precache( void );
 	virtual void			Think( void );
-	virtual const char *GetGameDescription( void ) { return "Alien Swarm: Infested"; }
+	virtual const char *GetGameDescription( void ) { return "Alien Swarm"; }
+	virtual void			OnServerHibernating();
 	
 	// briefing roster functions
 	virtual bool			RosterSelect( CASW_Player *pPlayer, int RosterIndex, int nPreferredSlot=-1 );
@@ -128,8 +133,10 @@ public:
 	virtual void			PlayerSpawn( CBasePlayer *pPlayer );
 	virtual bool			ClientConnected( edict_t *pEntity, const char *pszName, const char *pszAddress, char *reject, int maxrejectlen );
 	virtual void			ClientDisconnected( edict_t *pClient );
+	virtual bool			ShouldTimeoutClient( int nUserID, float flTimeSinceLastReceived ); // return true to disconnect client due to timeout (used to do stricter timeouts when the game is sure the client isn't loading a map)
 	virtual void			ClientSettingsChanged( CBasePlayer *pPlayer );	
 	virtual bool			ClientCommand( CBaseEntity *pEdict, const CCommand &args );
+	virtual void			ClientCommandKeyValues( edict_t *pEntity, KeyValues *pKeyValues );
 	void OnPlayerFullyJoined( CASW_Player *pPlayer );
 
 	// powerups
@@ -154,7 +161,7 @@ public:
 	virtual void MarineInvuln();
 	virtual void MarineInvuln( bool bInvuln );
 	void AllowBriefing();
-	virtual void OnSVCheatsEnabled();	// called from the engine when sv_cheats is turned on mid-game
+	virtual void OnSVCheatsChanged();	// called from the engine when sv_cheats is changed
 
 	// Ammo
 	//virtual void			PlayerThink( CBasePlayer *pPlayer );
@@ -170,6 +177,7 @@ public:
 	virtual int				NumEntityClasses() const	{ return LAST_ASW_ENTITY_CLASS; }
 	virtual int				NumFactions() const	{ return NUM_ASW_FACTIONS; }
 
+	virtual void			MarineKilled( CASW_Marine *pMarine, const CTakeDamageInfo &info );
 	virtual void			AlienKilled(CBaseEntity *pAlien, const CTakeDamageInfo &info);
 
 	// mission
@@ -183,8 +191,11 @@ public:
 	virtual void MissionComplete(bool bSuccess);
 	virtual void RemoveAllAliens();
 	virtual void RemoveNoisyWeapons();
+	void ScheduleTechFailureRestart( float flRestartBeginTime ) { if ( m_flTechFailureRestartTime == 0 ) { m_flTechFailureRestartTime = flRestartBeginTime; } }
+	void CheckTechFailure();
 	float m_fRemoveAliensTime;
 	bool m_bShouldStartMission;
+	float m_flTechFailureRestartTime;
 
 	virtual void BroadcastMapLine(CASW_Player *pPlayer, int linetype, int world_x, int world_y);
 
@@ -209,6 +220,8 @@ public:
 	// custom version of radius damage to hurt marines a little less
 	void RadiusDamage( const CTakeDamageInfo &info, const Vector &vecSrcIn, float flRadius, int iClassIgnore, CBaseEntity *pEntityIgnore );
 	void FreezeAliensInRadius( CBaseEntity *pInflictor, float flFreezeAmount, const Vector &vecSrcIn, float flRadius );
+	void StumbleAliensInRadius( CBaseEntity *pInflictor, const Vector &vecSrcIn, float flRadius );
+	void ShockNearbyAliens( CASW_Marine *pMarine, CASW_Weapon *pWeaponSource );
 			
 	// skill/difficulty level stuff
 	virtual bool IsSkillLevel( int iLevel ) { return GetSkillLevel() == iLevel; }
@@ -221,9 +234,9 @@ public:
 		{
 			iLevel = 1;
 		}
-		else if ( iLevel > 4 )
+		else if ( iLevel > 5 )
 		{
-			iLevel = 4; 
+			iLevel = 5; 
 		}
 
 		m_iSkillLevel = iLevel;
@@ -233,11 +246,12 @@ public:
 			OnSkillLevelChanged( m_iSkillLevel );
 		}
 	}
+	void RequestSkill( CASW_Player *pPlayer, int nSkill );
 	virtual void RequestSkillDown(CASW_Player *pPlayer);
 	virtual void RequestSkillUp(CASW_Player *pPlayer);
 	virtual void FindAndModifyAlienHealth(const char *szClass);
 	virtual float ModifyAlienDamageBySkillLevel( float flDamage );
-	virtual int ModifyAlienHealthBySkillLevel(int health);
+	virtual float ModifyAlienHealthBySkillLevel(float health);
 	virtual int GetLowestSkillLevelPlayed();	// returns the lowest skill level a mission was completed on, in a campaign game
 
 	// intro
@@ -247,14 +261,14 @@ public:
 	CASW_Medals m_Medals;
 	int m_iNumGrubs;
 	CHandle<CASW_Debrief_Stats> m_hDebriefStats;
-	int GetSpeedrunTime(bool bMultiplayer=true);	
+	int GetSpeedrunTime( void );	
 
 	// voting
 	void ClearLeaderKickVotes(CASW_Player *pPlayer, bool bClearLeader=true, bool bClearKick=true);	// clears out any kick/leader votes aimed at this player	
 	void SetLeaderVote(CASW_Player *pPlayer, int iPlayerIndex);
 	void SetKickVote(CASW_Player *pPlayer, int iPlayerIndex);
 	// campaign/saved/mission voting
-	void StartVote(CASW_Player *pPlayer, int iVoteType, const char *szVoteName);
+	void StartVote(CASW_Player *pPlayer, int iVoteType, const char *szVoteName, int nCampaignIndex = -1);
 	void CastVote(CASW_Player *pPlayer, bool bVoteYes);
 	void RemoveVote(CASW_Player *pPlayer);
 	void UpdateVote();
@@ -282,12 +296,13 @@ public:
 	virtual bool AllowSoundscapes( void );
 
 	float m_fMissionStartedTime;
-	float m_fBriefingStartedTime;
 	float m_fLaunchOutroMapTime;
 
 	// equip req
 	CHandle<CASW_Equip_Req> m_hEquipReq;
 	void ReportMissingEquipment();
+
+	void ReportNeedTwoPlayers();
 
 	bool m_bCheckAllPlayersLeft;
 	float m_fEmptyServerTime;	
@@ -306,6 +321,7 @@ public:
 	void GrubSpawned(CBaseEntity *pGrub) { m_iNumGrubs++; }	
 	float m_fLastFireTime;	// last time a marine fired a gun (used for avoiding casual chatter in a battle)
 	void BroadcastSound( const char *sound );
+	virtual const char *GetChatPrefix( bool bTeamOnly, CBasePlayer *pPlayer ) { return ""; }
 
 	virtual edict_t *DoFindClientInPVS( edict_t *pEdict, unsigned char *pvs, unsigned pvssize );
 
@@ -324,24 +340,32 @@ public:
 	float   GetStartStimTime() { return m_flStimStartTime; }
 	CBaseEntity* GetStimSource() { return m_hStartStimPlayer.Get(); }
 	bool	ShouldForceStylinCam() { return m_bForceStylinCam; }
+	bool	ShouldShowCommanderFace() { return m_bShowCommanderFace; }
+	float	GetRestartingMissionTime() { return m_flRestartingMissionTime; }
 	CNetworkVar(EHANDLE, m_hStartStimPlayer);
 	CNetworkVar(float, m_flStimEndTime);		// time at which stims will end
 	CNetworkVar(float, m_flStimStartTime);
 	CNetworkVar(float, m_fPreventStimMusicTime);	// while under this time, clients won't play stim music
 	CNetworkVar(bool, m_bForceStylinCam);
+	CNetworkVar(bool, m_bShowCommanderFace);
+	CNetworkVar(float, m_flRestartingMissionTime);
 
 	// marine death cams
-	float m_fMarineDeathTime;
-	CNetworkVar( bool, m_bMarineDeathCam );
+	CNetworkVar( float, m_fMarineDeathTime );
 	CNetworkVar( Vector, m_vMarineDeathPos );
 	CNetworkVar( int, m_nMarineForDeathCam );
 #ifdef CLIENT_DLL
-	bool m_bOldMarineDeathCam;
+	int m_nOldMarineForDeathCam;
+	int m_nMarineDeathCamStep;
+	float m_fMarineDeathCamRealtime;
+	float m_fDeathCamYawAngleOffset;
 	CHandle< C_BaseAnimating > m_hMarineDeathRagdoll;
 #endif
 
 	// voting
 	CNetworkString(m_szCurrentVoteDescription, 128);
+	CNetworkString(m_szCurrentVoteMapName, 128);
+	CNetworkString(m_szCurrentVoteCampaignName, 128);
 	CNetworkVar(int, m_iCurrentVoteYes);
 	CNetworkVar(int, m_iCurrentVoteNo);
 	CNetworkVar(int, m_iCurrentVoteType);
@@ -350,16 +374,20 @@ public:
 	int GetCurrentVoteType() { return m_iCurrentVoteType; }
 	int GetCurrentVoteYes() { return m_iCurrentVoteYes; }
 	int GetCurrentVoteNo() { return m_iCurrentVoteNo; }
+	const char* GetCurrentVoteMapName() { return m_szCurrentVoteMapName; }
 	const char* GetCurrentVoteDescription() { return m_szCurrentVoteDescription; }
+	const char* GetCurrentVoteCampaignName() { return m_szCurrentVoteCampaignName; }
 	int GetCurrentVoteTimeLeft() { return m_fVoteEndTime - gpGlobals->curtime; }
+
+	CNetworkVar( float, m_fBriefingStartedTime );
 
 	// skills
 	virtual bool CanSpendPoint(CASW_Player *pPlayer, int iProfileIndex, int iSkillIndex);
 	virtual void RefreshSkillData ( bool forceUpdate );
 
 	// difficulty
-	virtual int GetSkillLevel() { return m_iSkillLevel; }		// skill level (expanded HL2 style: 1 = easy, 2 = normal, 3 = hard, 4 = insane )
-	CNetworkVar(int, m_iSkillLevel);	// 1 = easy, 2 = normal, 3 = hard, 4 = insane
+	virtual int GetSkillLevel() { return m_iSkillLevel; }		// skill level (expanded HL2 style: 1 = easy, 2 = normal, 3 = hard, 4 = insane, 5 = imba )
+	CNetworkVar(int, m_iSkillLevel);	// 1 = easy, 2 = normal, 3 = hard, 4 = insane, 5 = imba
 	int GetMissionDifficulty() { return m_iMissionDifficulty; }	// overall difficulty of the mission from 2-10, based on skill level and campaign modifier	
 	CNetworkVar(int, m_iMissionDifficulty);	
 	CNetworkVar(bool, m_bCheated);
@@ -375,10 +403,16 @@ public:
 	virtual int	GetGameState() { return m_iGameState; }
 	virtual void SetGameState(int iNewState) { m_iGameState = iNewState; }
 	CNetworkVar(unsigned char, m_iGameState);
+#ifdef CLIENT_DLL
+
+	virtual void OnDataChanged( DataUpdateType_t updateType );
+	unsigned char m_iPreviousGameState;
+#endif
 
 	// misc
 	virtual void CreateStandardEntities( void );	
 	virtual bool IsMultiplayer();	
+	bool IsOfflineGame();
 	bool CanFlareAutoaimAt(CASW_Marine* pMarine, CBaseEntity *pEntity);
 	virtual bool ShouldCollide( int collisionGroup0, int collisionGroup1 );
 	
@@ -441,11 +475,13 @@ public:
 	bool IsIntroMap() { return m_bIsIntro; }
 	bool IsOutroMap() { return m_bIsOutro; }
 	bool IsLobbyMap() { return m_bIsLobby; }
+	static bool IsHardcoreFF();
+	static bool IsOnslaught();
 
 	bool m_bIsTutorial;
 	bool m_bIsIntro;
 	bool m_bIsOutro;
-	bool m_bIsLobby;
+	bool m_bIsLobby;		// lobby map is a temporary map that dedicated servers load into.  We detect that and start a new campaign game.
 	
 private:
 	char m_szPickupDenial[128];

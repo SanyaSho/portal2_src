@@ -96,7 +96,7 @@ public:
 	int m_iDamageAttributeEffects;
 	virtual void FireBullets( const FireBulletsInfo_t &info );
 	virtual void FireRegularBullets( const FireBulletsInfo_t &info );
-	virtual void FirePenetratingBullets( const FireBulletsInfo_t &info, int iMaxPenetrate, float fPenetrateChance, int iSeedPlus, bool bAllowChange=true, Vector *pPiercingTracerEnd = NULL );
+	virtual void FirePenetratingBullets( const FireBulletsInfo_t &info, int iMaxPenetrate, float fPenetrateChance, int iSeedPlus, bool bAllowChange=true, Vector *pPiercingTracerEnd = NULL, bool bSegmentTracer = true );
 	virtual void FireBouncingBullets( const FireBulletsInfo_t &info, int iMaxBounce, int iSeedPlus=0 );
 	CBaseCombatWeapon* GetLastWeaponSwitchedTo();
 	EHANDLE m_hLastWeaponSwitchedTo;
@@ -108,6 +108,10 @@ public:
 	int GetWeaponPositionForPickup(const char* szWeaponClass);	// returns which slot in the m_hWeapons array this pickup should go in	
 	int GetWeaponIndex( CBaseCombatWeapon *pWeapon ) const;		// returns weapon's position in our myweapons array
 	Vector GetOffhandThrowSource( const Vector *vecStandingPos = NULL );
+	virtual bool IsFiring();
+
+	bool ShouldPreventLaserSight() { return m_flPreventLaserSightTime.Get() > gpGlobals->curtime; }
+	CNetworkVar( float, m_flPreventLaserSightTime );
 
 	// shadow
 	Vector m_ShadowDirection;
@@ -142,6 +146,7 @@ public:
 
 	// animation
 	bool IsAnimatingReload();	// are we currently playing our reload anim?
+	bool IsDoingEmoteGesture();	// is the marine doing some arm signal?
 	void FireEvent( const Vector& origin, const QAngle& angles, int event, const char *options );
 	IASWPlayerAnimState *m_PlayerAnimState;
 	void DoAnimationEvent( PlayerAnimEvent_t event );
@@ -157,6 +162,7 @@ public:
 	virtual void					EstimateAbsVelocity( Vector& vel );	// asw made virtual
 	int m_nOldButtons;
 	CNetworkVar(bool, m_bPreventMovement);
+	CNetworkVar( bool, m_bWalking );
 
 	// Texture names and surface data, used by CASW_MarineGameMovement
 	int				m_surfaceProps;
@@ -232,6 +238,7 @@ public:
 	//void CreateHealEmitter();
 	CUtlReference<CNewParticleEffect> m_pHealEmitter;
 	CNetworkVar(bool, m_bSlowHeal);
+	CNetworkVar(int, m_iSlowHealAmount);
 	bool IsInfested();
 	void UpdateHeartbeat();
 	float m_fNextHeartbeat;	// time for the next heartbeat sound effect
@@ -247,7 +254,8 @@ public:
 	void UpdateFireEmitters();
 	virtual void UpdateOnRemove();
 	virtual bool TestHitboxes( const Ray_t &ray, unsigned int fContentsMask, trace_t& tr );
-	CNetworkVar(float, m_fInfestedTime);	// how many seconds of infestation we have left
+	CNetworkVar(float, m_fInfestedTime);		// how many seconds of infestation we have left
+	CNetworkVar(float, m_fInfestedStartTime);	// when the marine first got infested
 	void TickRedName(float delta);
 	float m_fRedNamePulse;	// from 0 to 1, how red the marine's name should appear on the HUD for medics
 	bool m_bRedNamePulseUp;
@@ -309,7 +317,10 @@ public:
 
 	// for smooth turning of the marine
 	float m_fLastTurningYaw;
-	Vector m_vLaserSightDirection;
+	Vector m_vLaserSightCorrection;
+	float m_flLaserSightLength;
+
+	CNetworkVar( bool, m_bAICrouch );		// if set, the AI will appear crouched when still
 
 	// melee
 	void PlayMeleeImpactEffects( CBaseEntity *pEntity, trace_t *tr );
@@ -329,8 +340,11 @@ public:
 	int m_iUsableItemsOnMeleePress;
 	ASW_Melee_Movement_t m_iMeleeAllowMovement;
 	bool m_bMeleeKeyReleased;
+	bool m_bPlayedMeleeHitSound;
+#ifdef MELEE_CHARGE_ATTACKS
 	CNetworkVar( float, m_flMeleeHeavyKeyHoldStart ); 
 	bool m_bMeleeHeavyKeyHeld;
+#endif
 	bool m_bMeleeChargeActivate;
 	virtual void HandlePredictedAnimEvent( int event, const char* options );
 	int m_iPredictedEvent[ASW_MAX_PREDICTED_MELEE_EVENTS];
@@ -344,12 +358,24 @@ public:
 	void DoMeleeDamageTrace( float flYawStart, float flYawEnd );
 	void ApplyMeleeDamage( CBaseEntity *pHitEntity, CTakeDamageInfo &dmgInfo, Vector &vecAttackDir, trace_t *tr );
 	CBaseEntity *MeleeTraceHullAttack( const Vector &vecStart, const Vector &vecEnd, const Vector &vecMins, const Vector &vecMaxs, bool bHitBehindMarine, float flAttackCone );
+	void ApplyPassiveMeleeDamageEffects( CTakeDamageInfo &dmgInfo );
+	bool HasPowerFist();
 
 	bool IsReflectingProjectiles() { return m_bReflectingProjectiles; }
 
 	CNetworkVar( bool, m_bReflectingProjectiles );
 	CUtlVector<CBaseEntity*>	m_RecentMeleeHits;
 	bool	m_bNoAirControl;
+
+	// jump jets
+	CNetworkVar( int, m_iJumpJetting );
+	Vector	m_vecJumpJetStart;
+	Vector	m_vecJumpJetEnd;
+	float	m_flJumpJetStartTime;
+	float	m_flJumpJetEndTime;
+	void UpdateJumpJetEffects();
+	CUtlReference<CNewParticleEffect> m_pJumpJetEffect[2];
+
 	// shoulder cone
 	virtual void CreateShoulderCone();
 	EHANDLE m_hShoulderCone;

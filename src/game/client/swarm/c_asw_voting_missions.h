@@ -23,6 +23,7 @@ public:
 	int m_iNumOverviewMissions;
 	int m_iNumCampaigns;
 	int m_iNumSavedCampaigns;
+	int m_nCampaignIndex;
 
 	char	m_iszMissionNames[ASW_SAVES_PER_PAGE][64];
 	char	m_iszCampaignNames[ASW_CAMPAIGNS_PER_PAGE][64];

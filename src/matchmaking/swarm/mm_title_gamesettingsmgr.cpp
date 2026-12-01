@@ -6,7 +6,7 @@
 
 #include "mm_title.h"
 #include "mm_title_richpresence.h"
-#include "swarm.spa.h"
+//#include "swarm.spa.h"
 #include "matchext_swarm.h"
 
 #include "vstdlib/random.h"
@@ -35,6 +35,9 @@ public:
 	// either due to a migration or due to an endgame condition
 	virtual void ExtendGameSettingsForLobbyTransition( KeyValues *pSettings, KeyValues *pSettingsUpdate, bool bEndGame );
 
+	// Adds data for datacenter reporting
+	virtual void ExtendDatacenterReport( KeyValues *pReportMsg, char const *szReason );
+
 
 	// Rolls up game details for matches grouping
 	virtual KeyValues * RollupGameDetails( KeyValues *pDetails, KeyValues *pRollup, KeyValues *pQuery );
@@ -48,7 +51,7 @@ public:
 
 
 	// Initializes full game settings from potentially abbreviated game settings
-	virtual void InitializeGameSettings( KeyValues *pSettings );
+	virtual void InitializeGameSettings( KeyValues *pSettings, char const *szReason );
 
 	// Extends game settings update packet before it gets merged with
 	// session settings and networked to remote clients
@@ -75,6 +78,26 @@ public:
 	// Returns the update/delete package to be applied to session settings
 	// and pushed to dependent two sesssion of the two teams.
 	virtual KeyValues * PrepareTeamLinkForGame( KeyValues *pSettingsLocal, KeyValues *pSettingsRemote );
+
+	// Prepares the client lobby for migration
+	// this function is called when the client session is still in the state
+	// of "client" while handling the original host disconnection and decision
+	// has been made that local machine will be elected as new "host"
+	// Returns NULL if migration should proceed normally
+	// Returns [ kvroot { "error" "n/a" } ] if migration should be aborted.
+	virtual KeyValues * PrepareClientLobbyForMigration( KeyValues *pSettingsLocal, KeyValues *pMigrationInfo );
+
+	// Prepares the session for server disconnect
+	// this function is called when the session is still in the active gameplay
+	// state and while localhost is handling the disconnection from game server.
+	// Returns NULL to allow default flow
+	// Returns [ kvroot { "disconnecthdlr" "<opt>" } ] where <opt> can be:
+	//		"destroy" : to trigger a disconnection error and destroy the session
+	//		"lobby" : to initiate a "salvaging" lobby transition
+	virtual KeyValues * PrepareClientLobbyForGameDisconnect( KeyValues *pSettingsLocal, KeyValues *pDisconnectInfo );
+
+	// Validates if client profile can set a stat or get awarded an achievement
+	virtual bool AllowClientProfileUpdate( KeyValues *kvUpdate );
 };
 
 CMatchTitleGameSettingsMgr g_MatchTitleGameSettingsMgr;
@@ -256,6 +279,11 @@ void CMatchTitleGameSettingsMgr::ExtendGameSettingsForLobbyTransition( KeyValues
 			pSettingsUpdate->SetInt( "game/chapter", 1 );
 		}
 	}
+}
+
+// Adds data for datacenter reporting
+void CMatchTitleGameSettingsMgr::ExtendDatacenterReport( KeyValues *cmd, char const *szReason )
+{
 }
 
 // Adds a lowercased string into crc
@@ -507,6 +535,7 @@ KeyValues * CMatchTitleGameSettingsMgr::DefineSessionSearchKeys( KeyValues *pSet
 	
 	char const *szGameMode = pSettings->GetString( "game/mode", "" );
 
+#if 0
 	if ( IsX360() )
 	{
 
@@ -594,6 +623,7 @@ KeyValues * CMatchTitleGameSettingsMgr::DefineSessionSearchKeys( KeyValues *pSet
 
 	}
 	else
+#endif
 	{
 
 		char const *szGameMode = pSettings->GetString( "game/mode" );
@@ -676,9 +706,11 @@ KeyValues * CMatchTitleGameSettingsMgr::DefineSessionSearchKeys( KeyValues *pSet
 		pResult->AddSubKey( pNextSearchPass );
 
 		// When matchmaking for a game in progress allow lobbies to also be considered if no games in progress found
+#if 0
 		if ( IsX360() )
 			pNextSearchPass->SetInt( CFmtStr( "Contexts/%d", CONTEXT_STATE ), CONTEXT_STATE_LOBBY );
 		else
+#endif
 			pNextSearchPass->SetString( "Filter=/game:state", "lobby" );
 	}
 
@@ -701,9 +733,11 @@ KeyValues * CMatchTitleGameSettingsMgr::DefineSessionSearchKeys( KeyValues *pSet
 			pLastPass = pNextSearchPass;
 
 			// Search for chapter = 0
+#if 0
 			if ( IsX360() )
 				pNextSearchPass->SetInt( CFmtStr( "Properties/%d", PROPERTY_CHAPTER ), 0 );
 			else
+#endif
 				pNextSearchPass->SetInt( "Filter=/game:chapter", 0 );
 		}
 
@@ -717,9 +751,11 @@ KeyValues * CMatchTitleGameSettingsMgr::DefineSessionSearchKeys( KeyValues *pSet
 			pLastPass = pNextSearchPass;
 
 			// Search for campaign = ANY
+#if 0
 			if ( IsX360() )
 				pNextSearchPass->SetInt( CFmtStr( "Contexts/%d", CONTEXT_CAMPAIGN ), CONTEXT_CAMPAIGN_ANY );
 			else
+#endif
 				pNextSearchPass->SetString( "Filter=/game:campaign", "" );
 		}
 	}
@@ -733,7 +769,7 @@ ConVar mm_test_slots( "mm_test_slots", "0", FCVAR_DEVELOPMENTONLY, "Force the ga
 #endif
 
 // Initializes full game settings from potentially abbreviated game settings
-void CMatchTitleGameSettingsMgr::InitializeGameSettings( KeyValues *pSettings )
+void CMatchTitleGameSettingsMgr::InitializeGameSettings( KeyValues *pSettings, char const *szReason )
 {
 	MEM_ALLOC_CREDIT();
 	char const *szNetwork = pSettings->GetString( "system/network", "LIVE" );
@@ -972,6 +1008,52 @@ KeyValues * CMatchTitleGameSettingsMgr::PrepareTeamLinkForGame( KeyValues *pSett
 	}
 
 	return pUpdate;
+}
+
+// Prepares the client lobby for migration
+// this function is called when the client session is still in the state
+// of "client" while handling the original host disconnection and decision
+// has been made that local machine will be elected as new "host"
+// Returns NULL if migration should proceed normally
+// Returns [ kvroot { "error" "n/a" } ] if migration should be aborted.
+KeyValues * CMatchTitleGameSettingsMgr::PrepareClientLobbyForMigration( KeyValues *pSettingsLocal, KeyValues *pMigrationInfo )
+{
+	return new KeyValues( "disconnecthdrl", "error", "n/a" );
+}
+
+// Prepares the session for server disconnect
+// this function is called when the session is still in the active gameplay
+// state and while localhost is handling the disconnection from game server.
+// Returns NULL to allow default flow
+// Returns [ kvroot { "disconnecthdlr" "<opt>" } ] where <opt> can be:
+//		"destroy" : to trigger a disconnection error and destroy the session
+//		"lobby" : to initiate a "salvaging" lobby transition
+KeyValues * CMatchTitleGameSettingsMgr::PrepareClientLobbyForGameDisconnect( KeyValues *pSettingsLocal, KeyValues *pDisconnectInfo )
+{
+	return new KeyValues( "disconnecthdrl", "disconnecthdlr", "destroy" );
+}
+
+// Validates if client profile can set a stat or get awarded an achievement
+bool CMatchTitleGameSettingsMgr::AllowClientProfileUpdate( KeyValues *kvUpdate )
+{
+	IMatchSession *pIMatchSession = g_pMatchFramework->GetMatchSession();
+	bool bAllowed = pIMatchSession && !pIMatchSession->GetSessionSettings()->GetBool( "game/sv_cheats" );
+
+	if ( !bAllowed )
+	{
+		char const *szName = kvUpdate->GetString( "name" );
+		if ( StringHasPrefix( szName, "GI.lesson." ) || 
+			 StringHasPrefix( szName, "CFG." ) ||
+			 StringHasPrefix( szName, "DLC." ) )
+		{
+			bAllowed = true; // allow achievement unrelated stuff to save with cheats on
+		}
+	}
+	if ( !bAllowed )
+	{
+		Warning( "Stats and achievements are disabled: cheats turned on in this app session\n" );
+	}
+	return bAllowed;
 }
 
 static void OnRunCommand_Avatar( KeyValues *pCommand, KeyValues *pSettings, KeyValues **ppPlayersUpdated )

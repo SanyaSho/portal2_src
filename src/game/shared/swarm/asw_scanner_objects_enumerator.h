@@ -38,6 +38,7 @@ public:
 
 public:
 	//Data members
+	float	m_flRadius;
 	float	m_flRadiusSquared;
 
 	CUtlVector< CHandle< CBaseEntity > > m_Objects;

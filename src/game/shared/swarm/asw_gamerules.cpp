@@ -12,6 +12,7 @@
 	#include "asw_shareddefs.h"
 	#include "c_asw_campaign_save.h"
 	#include "c_asw_ammo.h"
+	#include "voice_status.h"
 	#define CASW_Weapon C_ASW_Weapon
 	#define CAI_BaseNPC C_AI_BaseNPC
 	#define CASW_Flare_Projectile C_ASW_Flare_Projectile
@@ -55,6 +56,7 @@
 	#include "asw_mine.h"
 	#include "asw_burning.h"
 	#include "asw_triggers.h"
+	#include "asw_use_area.h"
 	#include "asw_grenade_vindicator.h"
 	#include "asw_sentry_top.h"
 	#include "asw_sentry_base.h"
@@ -79,6 +81,10 @@
 	#include "asw_fail_advice.h"
 	#include "asw_spawn_manager.h"
 	#include "asw_path_utils.h"
+	#include "EntityFlame.h"
+	#include "asw_buffgrenade_projectile.h"
+	#include "asw_achievements.h"
+	#include "asw_director.h"
 #endif
 #include "game_timescale_shared.h"
 #include "asw_gamerules.h"
@@ -109,6 +115,7 @@ extern ConVar old_radius_damage;
 	extern ConVar asw_tutorial_save_stage;
 	extern ConVar asw_horde;
 	extern ConVar asw_director_controls_spawns;
+	extern ConVar asw_medal_barrel_kills;
 	ConVar asw_objective_slowdown_time( "asw_objective_slowdown_time", "1.8", FCVAR_CHEAT, "Length of time that the slowdown effect lasts." );
 	ConVar asw_marine_explosion_protection("asw_marine_explosion_protection", "0.5", FCVAR_CHEAT, "Reduction of explosion radius against marines");
 	ConVar asw_door_explosion_boost("asw_door_explosion_boost", "2.0", FCVAR_CHEAT, "Sets damage scale for grenades vs doors");
@@ -117,35 +124,74 @@ extern ConVar old_radius_damage;
 	ConVar asw_ww_chatter_interval_min("asw_ww_chatter_interval_min", "200", 0, "Min time between wildcat and wolfe conversation");
 	ConVar asw_ww_chatter_interval_max("asw_ww_chatter_interval_max", "260", 0, "Max time between wildcat and wolfe conversation");
 	ConVar asw_compliment_chatter_interval_min("asw_compliment_chatter_interval_min", "180", 0, "Min time between kill compliments");
-	ConVar asw_compliment_chatter_interval_max("asw_compliment_chatter_interval_max", "240", 0, "Max time between kill compliments");
-	ConVar asw_vote_duration("asw_vote_duration", "90", FCVAR_ARCHIVE, "Time allowed to vote on a map/campaign/saved game change.");
-	ConVar asw_default_mission("asw_default_mission", "ASI-Jac1-LandingBay", FCVAR_ARCHIVE, "Default map used when server restarts");
+	ConVar asw_compliment_chatter_interval_max("asw_compliment_chatter_interval_max", "240", 0, "Max time between kill compliments");	
+	ConVar asw_default_campaign("asw_default_campaign", "jacob", FCVAR_ARCHIVE, "Default campaign used when dedicated server restarts");
 	ConVar asw_fair_marine_rules("asw_fair_marine_rules", "1", FCVAR_ARCHIVE, "If set, fair marine selection rules are enforced during the briefing");
 	ConVar asw_override_max_marines("asw_override_max_marines", "0", FCVAR_CHEAT, "Overrides how many marines can be selected for (testing).");
 	ConVar asw_last_game_variation("asw_last_game_variation", "0", FCVAR_ARCHIVE, "Which game variation was used last game");
-	ConVar asw_bonus_charges("asw_bonus_charges", "0", FCVAR_NONE, "Bonus ammo given to starting equipment");
+	ConVar asw_bonus_charges("asw_bonus_charges", "0", FCVAR_CHEAT, "Bonus ammo given to starting equipment");
 	ConVar asw_campaign_wounding("asw_campaign_wounding", "0", FCVAR_NONE, "Whether marines are wounded in the roster if a mission is completed with the marine having taken significant damage");
-	ConVar asw_drop_powerups("asw_drop_powerups", "1", FCVAR_CHEAT, "Do aliens drop powerups?");
-#else
-	extern ConVar locator_lerp_rest;
-	extern ConVar locator_start_at_crosshair;
-	extern ConVar locator_topdown_style;
-	extern ConVar locator_background_style;
-	extern ConVar locator_target_offset_x;
-	extern ConVar locator_target_offset_y;
+	ConVar asw_drop_powerups("asw_drop_powerups", "0", FCVAR_CHEAT, "Do aliens drop powerups?");
+	ConVar asw_adjust_difficulty_by_number_of_marines( "asw_adjust_difficulty_by_number_of_marines", "1", FCVAR_CHEAT, "If enabled, difficulty will be reduced when there are only 3 or 2 marines." );
+	ConVar sv_vote_kick_ban_duration("sv_vote_kick_ban_duration", "5", 0, "How long should a kick vote ban someone from the server? (in minutes)");
+	ConVar sv_timeout_when_fully_connected( "sv_timeout_when_fully_connected", "30", FCVAR_NONE, "Once fully connected, player will be kicked if he doesn't send a network message within this interval." );
+	ConVar mm_swarm_state( "mm_swarm_state", "ingame", FCVAR_DEVELOPMENTONLY );
 
+	static void UpdateMatchmakingTagsCallback( IConVar *pConVar, const char *pOldValue, float flOldValue )
+	{
+		// update sv_tags to force an update of the matchmaking tags
+		static ConVarRef sv_tags( "sv_tags" );
+
+		if ( sv_tags.IsValid() )
+		{
+			char buffer[ 1024 ];
+			Q_snprintf( buffer, sizeof( buffer ), "%s", sv_tags.GetString() );
+			sv_tags.SetValue( buffer );
+		}
+	}
+#else
 	extern ConVar asw_controls;
 #endif
 
+ConVar asw_vote_duration("asw_vote_duration", "30", FCVAR_REPLICATED, "Time allowed to vote on a map/campaign/saved game change.");
 ConVar asw_marine_death_cam("asw_marine_death_cam", "1", FCVAR_CHEAT | FCVAR_REPLICATED, "Use death cam");
-ConVar asw_marine_death_cam_time_interp("asw_marine_death_cam_time_interp", "0.35", FCVAR_CHEAT | FCVAR_REPLICATED, "Time to blend into the death cam");
-ConVar asw_marine_death_cam_time_interp_out("asw_marine_death_cam_time_interp_out", "0.35", FCVAR_CHEAT | FCVAR_REPLICATED, "Time to blend out of the death cam");
-ConVar asw_marine_death_cam_time("asw_marine_death_cam_time", "0.3", FCVAR_CHEAT | FCVAR_REPLICATED, "Time to do the slowdown death cam");
-ConVar asw_marine_death_cam_time_local_hold("asw_marine_death_cam_time_local_hold", "5.0", FCVAR_CHEAT | FCVAR_REPLICATED, "Time to do the slowdown death cam for local marine");
-ConVar asw_marine_death_cam_time_scale("asw_marine_death_cam_time_scale", "0.04", FCVAR_CHEAT | FCVAR_REPLICATED, "Time scale during death cam");
+ConVar asw_marine_death_cam_time_interp("asw_marine_death_cam_time_interp", "0.5", FCVAR_CHEAT | FCVAR_REPLICATED, "Time to blend into the death cam");
+ConVar asw_marine_death_cam_time_interp_out("asw_marine_death_cam_time_interp_out", "0.75", FCVAR_CHEAT | FCVAR_REPLICATED, "Time to blend out of the death cam");
+ConVar asw_marine_death_cam_time("asw_marine_death_cam_time", "0.4", FCVAR_CHEAT | FCVAR_REPLICATED, "Time to do the slowdown death cam");
+ConVar asw_marine_death_cam_hold("asw_marine_death_cam_time_hold", "1.75", FCVAR_CHEAT | FCVAR_REPLICATED, "Time to hold on the dying marine at time ramps back up");
+ConVar asw_marine_death_cam_time_local_hold("asw_marine_death_cam_time_local_hold", "5.0", FCVAR_CHEAT | FCVAR_REPLICATED, "Time to hold on the dying marine at time ramps back up if they died");
+ConVar asw_marine_death_cam_time_scale("asw_marine_death_cam_time_scale", "0.035", FCVAR_CHEAT | FCVAR_REPLICATED, "Time scale during death cam");
 ConVar asw_campaign_death("asw_campaign_death", "0", FCVAR_REPLICATED, "Whether marines are killed in the roster if a mission is completed with the marine dead");
 ConVar asw_objective_update_time_scale("asw_objective_update_time_scale", "0.2", FCVAR_CHEAT | FCVAR_REPLICATED, "Time scale during objective updates");
 ConVar asw_stim_time_scale("asw_stim_time_scale", "0.35", FCVAR_REPLICATED | FCVAR_CHEAT, "Time scale during stimpack slomo");
+ConVar asw_time_scale_delay("asw_time_scale_delay", "0.15", FCVAR_REPLICATED | FCVAR_CHEAT, "Delay before timescale changes to give a chance for the client to comply and predict.");
+ConVar asw_ignore_need_two_player_requirement("asw_ignore_need_two_player_requirement", "0", FCVAR_REPLICATED, "If set to 1, ignores the mission setting that states two players are needed to start the mission.");
+ConVar mp_gamemode( "mp_gamemode", "campaign", FCVAR_REPLICATED | FCVAR_DEVELOPMENTONLY, "Current game mode, acceptable values are campaign and single_mission.", false, 0.0f, false, 0.0f );
+ConVar mm_max_players( "mm_max_players", "4", FCVAR_REPLICATED | FCVAR_CHEAT, "Max players for matchmaking system" );
+ConVar asw_sentry_friendly_fire_scale( "asw_sentry_friendly_fire_scale", "0", FCVAR_REPLICATED, "Damage scale for sentry gun friendly fire"
+#ifdef GAME_DLL
+	,UpdateMatchmakingTagsCallback );
+#else
+	 );
+#endif
+ConVar asw_marine_ff_absorption("asw_marine_ff_absorption", "1", FCVAR_REPLICATED, "Friendly fire absorption style (0=none 1=ramp up 2=ramp down)"
+#ifdef GAME_DLL
+	,UpdateMatchmakingTagsCallback );
+#else
+	);
+#endif
+ConVar asw_horde_override( "asw_horde_override", "0", FCVAR_REPLICATED, "Forces hordes to spawn"
+#ifdef GAME_DLL
+	  ,UpdateMatchmakingTagsCallback );
+#else
+	  );
+#endif
+ConVar asw_wanderer_override( "asw_wanderer_override", "0", FCVAR_REPLICATED, "Forces wanderers to spawn"
+#ifdef GAME_DLL
+	 ,UpdateMatchmakingTagsCallback );
+#else
+	 );
+#endif
 
 // ASW Weapons
 // Rifle
@@ -181,9 +227,9 @@ ConVar	sk_plr_dmg_asw_ml			( "sk_plr_dmg_asw_ml","0", FCVAR_REPLICATED );
 ConVar	sk_npc_dmg_asw_ml			( "sk_npc_dmg_asw_ml","0", FCVAR_REPLICATED);
 ConVar	sk_max_asw_ml				( "sk_max_asw_ml","0", FCVAR_REPLICATED);
 // TeslaGun
-ConVar	sk_plr_dmg_asw_tg			( "sk_plr_dmg_asw_ml","0", FCVAR_REPLICATED );
-ConVar	sk_npc_dmg_asw_tg			( "sk_npc_dmg_asw_ml","0", FCVAR_REPLICATED);
-ConVar	sk_max_asw_tg				( "sk_max_asw_ml","0", FCVAR_REPLICATED);
+ConVar	sk_plr_dmg_asw_tg			( "sk_plr_dmg_asw_tg","0", FCVAR_REPLICATED );
+ConVar	sk_npc_dmg_asw_tg			( "sk_npc_dmg_asw_tg","0", FCVAR_REPLICATED);
+ConVar	sk_max_asw_tg				( "sk_max_asw_tg","0", FCVAR_REPLICATED);
 // Chainsaw
 ConVar	sk_plr_dmg_asw_cs			( "sk_plr_dmg_asw_cs","0", FCVAR_REPLICATED );
 ConVar	sk_npc_dmg_asw_cs			( "sk_npc_dmg_asw_cs","0", FCVAR_REPLICATED);
@@ -244,7 +290,7 @@ ConVar asw_vote_kick_fraction("asw_vote_kick_fraction", "0.6", FCVAR_REPLICATED 
 ConVar asw_vote_leader_fraction("asw_vote_leader_fraction", "0.6", FCVAR_REPLICATED | FCVAR_ARCHIVE, "Fraction of players needed to activate a leader vote");
 ConVar asw_vote_map_fraction("asw_vote_map_fraction", "0.6", FCVAR_REPLICATED | FCVAR_ARCHIVE, "Fraction of players needed to activate a map vote");
 ConVar asw_marine_collision("asw_marine_collision", "0", FCVAR_REPLICATED, "Whether marines collide with each other or not, in a multiplayer game");
-ConVar asw_skill( "asw_skill","2", FCVAR_REPLICATED | FCVAR_ARCHIVE | FCVAR_ARCHIVE_XBOX, "Game skill level (1-4).", true, 1, true, 4 );
+ConVar asw_skill( "asw_skill","2", FCVAR_REPLICATED | FCVAR_ARCHIVE | FCVAR_ARCHIVE_GAMECONSOLE, "Game skill level (1-5).", true, 1, true, 5 );
 ConVar asw_money( "asw_money", "0", FCVAR_REPLICATED, "Can players collect money?" );
 ConVar asw_client_build_maps("asw_client_build_maps", "0", FCVAR_REPLICATED, "Whether clients compile random maps rather than getting sent them");
 
@@ -263,16 +309,21 @@ BEGIN_NETWORK_TABLE_NOBASE( CAlienSwarm, DT_ASWGameRules )
 		RecvPropInt(RECVINFO(m_iCurrentVoteNo) ),
 		RecvPropInt(RECVINFO(m_iCurrentVoteType) ),
 		RecvPropString(RECVINFO(m_szCurrentVoteDescription) ),
+		RecvPropString(RECVINFO(m_szCurrentVoteMapName) ),
+		RecvPropString(RECVINFO(m_szCurrentVoteCampaignName) ),
 		RecvPropFloat(RECVINFO(m_fVoteEndTime)),
+		RecvPropFloat(RECVINFO(m_fBriefingStartedTime) ),
 		RecvPropBool(RECVINFO(m_bMissionRequiresTech)),
 		RecvPropBool(RECVINFO(m_bCheated)),
 		RecvPropInt(RECVINFO(m_iUnlockedModes)),
 		RecvPropEHandle(RECVINFO(m_hStartStimPlayer)),
 		RecvPropFloat(RECVINFO(m_flStimEndTime)),
 		RecvPropFloat(RECVINFO(m_flStimStartTime)),
+		RecvPropFloat(RECVINFO(m_flRestartingMissionTime)),
 		RecvPropFloat(RECVINFO(m_fPreventStimMusicTime)),
 		RecvPropBool(RECVINFO(m_bForceStylinCam)),
-		RecvPropBool(RECVINFO(m_bMarineDeathCam)),
+		RecvPropBool(RECVINFO(m_bShowCommanderFace)),
+		RecvPropFloat(RECVINFO(m_fMarineDeathTime)),
 		RecvPropVector(RECVINFO(m_vMarineDeathPos)),
 		RecvPropInt(RECVINFO(m_nMarineForDeathCam)),
 	#else
@@ -287,16 +338,21 @@ BEGIN_NETWORK_TABLE_NOBASE( CAlienSwarm, DT_ASWGameRules )
 		SendPropInt(SENDINFO(m_iCurrentVoteNo) ),
 		SendPropInt(SENDINFO(m_iCurrentVoteType) ),
 		SendPropString(SENDINFO(m_szCurrentVoteDescription) ),
+		SendPropString(SENDINFO(m_szCurrentVoteMapName) ),
+		SendPropString(SENDINFO(m_szCurrentVoteCampaignName) ),
 		SendPropFloat(SENDINFO(m_fVoteEndTime) ),
+		SendPropFloat(SENDINFO(m_fBriefingStartedTime) ),
 		SendPropBool(SENDINFO(m_bMissionRequiresTech)),
 		SendPropBool(SENDINFO(m_bCheated)),
 		SendPropInt(SENDINFO(m_iUnlockedModes), 4, SPROP_UNSIGNED ),
 		SendPropEHandle(SENDINFO(m_hStartStimPlayer)),
 		SendPropFloat(SENDINFO(m_flStimEndTime), 0, SPROP_NOSCALE),
 		SendPropFloat(SENDINFO(m_flStimStartTime), 0, SPROP_NOSCALE),
+		SendPropFloat(SENDINFO(m_flRestartingMissionTime), 0, SPROP_NOSCALE),
 		SendPropFloat(SENDINFO(m_fPreventStimMusicTime), 0, SPROP_NOSCALE),
 		SendPropBool(SENDINFO(m_bForceStylinCam)),
-		SendPropBool(SENDINFO(m_bMarineDeathCam)),
+		SendPropBool(SENDINFO(m_bShowCommanderFace)),
+		SendPropFloat(SENDINFO(m_fMarineDeathTime), 0, SPROP_NOSCALE),
 		SendPropVector(SENDINFO(m_vMarineDeathPos)),
 		SendPropInt(SENDINFO(m_nMarineForDeathCam), 8),
 	#endif
@@ -305,13 +361,21 @@ END_NETWORK_TABLE()
 
 BEGIN_DATADESC( CAlienSwarmProxy )
 	DEFINE_KEYFIELD( m_iSpeedrunTime, FIELD_INTEGER, "speedruntime" ),
-	DEFINE_KEYFIELD( m_iSpeedrunTimeSingleplayer, FIELD_INTEGER, "speedruntimesp" ),
 END_DATADESC()
 
-LINK_ENTITY_TO_CLASS( asw_gamerules, CAlienSwarmProxy );
 IMPLEMENT_NETWORKCLASS_ALIASED( AlienSwarmProxy, DT_AlienSwarmProxy )
+LINK_ENTITY_TO_CLASS_ALIASED( asw_gamerules, AlienSwarmProxy );
 
 #ifdef CLIENT_DLL
+	void CAlienSwarmProxy::OnDataChanged( DataUpdateType_t updateType )
+	{
+		BaseClass::OnDataChanged( updateType );
+		if ( ASWGameRules() )
+		{
+			ASWGameRules()->OnDataChanged( updateType );
+		}
+	}
+
 	void RecvProxy_ASWGameRules( const RecvProp *pProp, void **pOut, void *pData, int objectID )
 	{
 		CAlienSwarm *pRules = ASWGameRules();
@@ -346,6 +410,8 @@ public:
 
 	void InputShowStylinCam( inputdata_t &inputdata );
 	void InputHideStylinCam( inputdata_t &inputdata );
+	void InputShowCommanderFace( inputdata_t &inputdata );
+	void InputHideCommanderFace( inputdata_t &inputdata );
 };
 
 LINK_ENTITY_TO_CLASS( asw_stylincam, CStylinCamProxy );
@@ -353,6 +419,8 @@ LINK_ENTITY_TO_CLASS( asw_stylincam, CStylinCamProxy );
 BEGIN_DATADESC( CStylinCamProxy )
 	DEFINE_INPUTFUNC( FIELD_VOID, "ShowStylinCam", InputShowStylinCam ),
 	DEFINE_INPUTFUNC( FIELD_VOID, "HideStylinCam", InputHideStylinCam ),
+	DEFINE_INPUTFUNC( FIELD_VOID, "ShowCommanderFace", InputShowCommanderFace ),
+	DEFINE_INPUTFUNC( FIELD_VOID, "HideCommanderFace", InputHideCommanderFace ),
 END_DATADESC()
 
 void CStylinCamProxy::InputShowStylinCam( inputdata_t &inputdata )
@@ -369,6 +437,22 @@ void CStylinCamProxy::InputHideStylinCam( inputdata_t &inputdata )
 		return;
 
 	ASWGameRules()->m_bForceStylinCam = false;
+}
+
+void CStylinCamProxy::InputShowCommanderFace( inputdata_t &inputdata )
+{
+	if ( !ASWGameRules() )
+		return;
+
+	ASWGameRules()->m_bShowCommanderFace = true;
+}
+
+void CStylinCamProxy::InputHideCommanderFace( inputdata_t &inputdata )
+{
+	if ( !ASWGameRules() )
+		return;
+
+	ASWGameRules()->m_bShowCommanderFace = false;
 }
 #endif
 
@@ -392,7 +476,7 @@ CAmmoDef *GetAmmoDef()
 	{
 		bInitted = true;
 
-		def.AddAmmoType("AR2",				DMG_BULLET,					TRACER_LINE_AND_WHIZ,	"sk_plr_dmg_ar2",			"sk_npc_dmg_ar2",			"sk_max_ar2",			BULLET_IMPULSE(200, 1225), 0 );
+		def.AddAmmoType("AR2",				DMG_BULLET,					TRACER_LINE_AND_WHIZ,	"sk_plr_dmg_asw_r",			"sk_npc_dmg_asw_r",			"sk_max_asw_r",			BULLET_IMPULSE(200, 1225), 0 );
 		// asw ammo
 		//				name				damagetype					tracertype				player dmg					npc damage					carry					physics force impulse		flags
 		// rifle  DMG_BULLET
@@ -411,6 +495,8 @@ CAmmoDef *GetAmmoDef()
 		def.AddAmmoType("ASW_P",			DMG_BULLET,					TRACER_LINE_AND_WHIZ,	"sk_plr_dmg_asw_p",			"sk_npc_dmg_asw_p",			"sk_max_asw_p",			BULLET_IMPULSE(200, 1225),	0 );
 		// mining laser
 		def.AddAmmoType("ASW_ML",			DMG_ENERGYBEAM,				TRACER_LINE_AND_WHIZ,	"sk_plr_dmg_asw_ml",		"sk_npc_dmg_asw_ml",		"sk_max_asw_ml",		BULLET_IMPULSE(200, 1225),	0 );
+		// tesla gun - happy LJ?
+		def.AddAmmoType("ASW_TG",			DMG_ENERGYBEAM,				TRACER_LINE_AND_WHIZ,	"sk_plr_dmg_asw_tg",		"sk_npc_dmg_asw_tg",		"sk_max_asw_tg",		BULLET_IMPULSE(200, 1225),	0 );
 		// railgun
 		def.AddAmmoType("ASW_RG",			DMG_SONIC,					TRACER_LINE_AND_WHIZ,	"sk_plr_dmg_asw_rg",		"sk_npc_dmg_asw_rg",		"sk_max_asw_rg",		BULLET_IMPULSE(200, 1225),	0 );
 		// chainsaw
@@ -456,50 +542,104 @@ CAlienSwarm::CAlienSwarm()
 	if (ASWEquipmentList())
 		ASWEquipmentList()->LoadTextures();
 
-	m_bOldMarineDeathCam = false;
+	m_nOldMarineForDeathCam = -1;
+	m_fMarineDeathCamRealtime = 0.0f;
+	m_nMarineDeathCamStep = 0;
+	m_hMarineDeathRagdoll = NULL;
+	m_fDeathCamYawAngleOffset = 0.0f;
+	m_iPreviousGameState = 200;
 
 	engine->SetPitchScale( 1.0f );
 
-	locator_lerp_rest.SetValue( 0.0f );
-	locator_start_at_crosshair.SetValue( 1 );
-	locator_topdown_style.SetValue( 1 );
-	locator_background_style.SetValue( 1 );
-	locator_target_offset_x.SetValue( -75 );
-	locator_target_offset_y.SetValue( -110 );
+	CVoiceStatus *pVoiceMgr = GetClientVoiceMgr();
+	if ( pVoiceMgr )
+	{
+		pVoiceMgr->SetHeadLabelsDisabled( true );
+	}
 }
 
 CAlienSwarm::~CAlienSwarm()
 {	
 	Msg("C_AlienSwarm deleted\n");
+
+	GameTimescale()->SetDesiredTimescale( 1.0f );
+	engine->SetPitchScale( 1.0f );
 }
 
 float CAlienSwarm::GetMarineDeathCamInterp( void )
 {
-	if ( !asw_marine_death_cam.GetBool() )
+	if ( !asw_marine_death_cam.GetBool() || m_nMarineForDeathCam == -1 || m_fMarineDeathTime <= 0.0f )
 		return 0.0f;
 
-	if ( m_bOldMarineDeathCam != m_bMarineDeathCam )
+	bool bNewStep = false;
+
+	if ( m_nOldMarineForDeathCam != m_nMarineForDeathCam )
 	{
-		m_bOldMarineDeathCam = m_bMarineDeathCam;
-		m_fMarineDeathTime = gpGlobals->realtime;
+		m_nOldMarineForDeathCam = m_nMarineForDeathCam;
+		m_hMarineDeathRagdoll = NULL;
+		m_nMarineDeathCamStep = 0;
+	}
+
+	if ( m_nMarineDeathCamStep == 0 )
+	{
+		if ( gpGlobals->curtime > m_fMarineDeathTime + asw_time_scale_delay.GetFloat() )
+		{
+			m_nMarineDeathCamStep++;
+			bNewStep = true;
+		}
+	}
+	else if ( m_nMarineDeathCamStep == 1 )
+	{
+		if ( gpGlobals->curtime > m_fMarineDeathTime + asw_time_scale_delay.GetFloat() + asw_marine_death_cam_time.GetFloat() )
+		{
+			m_nMarineDeathCamStep++;
+			bNewStep = true;
+		}
+	}
+
+	if ( bNewStep )
+	{
+		m_fMarineDeathCamRealtime = gpGlobals->realtime;
 	}
 
 	C_ASW_Marine *pLocalMarine = C_ASW_Marine::GetLocalMarine();
 	bool bLocal = ( !pLocalMarine || !pLocalMarine->IsAlive() );
 
-	float flHoldTime = ( bLocal ? asw_marine_death_cam_time_local_hold.GetFloat() : 0.0f );
+	float flHoldTime = ( bLocal ? asw_marine_death_cam_time_local_hold.GetFloat() : asw_marine_death_cam_hold.GetFloat() );
 
-	if ( m_bMarineDeathCam )
+	if ( m_nMarineDeathCamStep == 1 )
 	{
-		return clamp( ( gpGlobals->realtime - m_fMarineDeathTime ) / asw_marine_death_cam_time_interp.GetFloat(), 0.001f, 1.0f );
+		return clamp( ( gpGlobals->realtime - m_fMarineDeathCamRealtime ) / asw_marine_death_cam_time_interp.GetFloat(), 0.001f, 1.0f );
 	}
-	else if ( gpGlobals->realtime > m_fMarineDeathTime + flHoldTime + asw_marine_death_cam_time_interp_out.GetFloat() )
+	else if ( m_nMarineDeathCamStep == 2 )
 	{
-		return 0.0;
+		if ( gpGlobals->realtime > m_fMarineDeathCamRealtime + flHoldTime + asw_marine_death_cam_time_interp_out.GetFloat() )
+		{
+			m_nMarineDeathCamStep = 3;
+		}
+
+		return clamp( 1.0f - ( ( gpGlobals->realtime - ( m_fMarineDeathCamRealtime + flHoldTime ) ) / asw_marine_death_cam_time_interp_out.GetFloat() ), 0.001f, 1.0f );
 	}
-	else
+	else if ( m_nMarineDeathCamStep == 3 )
 	{
-		return clamp( 1.0f - ( ( gpGlobals->realtime - ( m_fMarineDeathTime + flHoldTime ) ) / asw_marine_death_cam_time_interp_out.GetFloat() ), 0.001f, 1.0f );
+		return 0.0f;
+	}
+
+	return 0.0f;
+}
+
+void CAlienSwarm::OnDataChanged( DataUpdateType_t updateType )
+{
+	if ( m_iPreviousGameState != GetGameState() )
+	{
+		m_iPreviousGameState = GetGameState();
+
+		IGameEvent * event = gameeventmanager->CreateEvent( "swarm_state_changed" );
+		if ( event )
+		{
+			event->SetInt( "state", m_iPreviousGameState );
+			gameeventmanager->FireEventClientSide( event );
+		}
 	}
 }
 
@@ -529,7 +669,6 @@ const char * GenerateNewSaveGameName()
 CAlienSwarm::CAlienSwarm()
 {
 	Msg("CAlienSwarm created\n");
-	RefreshSkillData( true );
 
 	// create the profile list for the server
 	//  clients do this is in c_asw_player.cpp
@@ -547,15 +686,13 @@ CAlienSwarm::CAlienSwarm()
 	m_bForceStylinCam = false;
 
 	m_fMarineDeathTime = 0.0f;
-	m_bMarineDeathCam = false;
 	m_vMarineDeathPos = Vector( 0.0f, 0.0f, 0.0f );
 	m_nMarineForDeathCam = -1;
 
 	m_bMarineInvuln = false;
 
-	m_iGameState = ASW_GS_NONE;
+	SetGameState( ASW_GS_NONE );
 	m_iSpecialMode = 0;
-	Msg("Setting game state to none\n");
 	m_bMissionSuccess = false;
 	m_bMissionFailed = false;
 	m_fReserveMarinesEndTime = 0;
@@ -593,10 +730,15 @@ CAlienSwarm::CAlienSwarm()
 	m_iSkillLevel = asw_skill.GetInt();
 	OnSkillLevelChanged( m_iSkillLevel );
 
-	m_pMissionManager = new CASW_Mission_Manager();	
+	//m_pMissionManager = new CASW_Mission_Manager();	
+	m_pMissionManager = (CASW_Mission_Manager*) CreateEntityByName( "asw_mission_manager" );
+	DispatchSpawn( m_pMissionManager );
 
 	m_fVoteEndTime = 0;
 	Q_snprintf(m_szCurrentVoteDescription.GetForModify(), 128, "");
+	Q_snprintf(m_szCurrentVoteMapName.GetForModify(), 128, "");
+	Q_snprintf(m_szCurrentVoteCampaignName.GetForModify(), 128, "");
+	
 	m_szCurrentVoteName[0] = '\0';
 	m_iCurrentVoteYes = 0;
 	m_iCurrentVoteNo = 0;
@@ -629,6 +771,7 @@ CAlienSwarm::CAlienSwarm()
 	m_pMapBuilder = NULL;
 
 	m_fLastPowerupDropTime = 0;
+	m_flTechFailureRestartTime = 0.0f;
 }
 
 CAlienSwarm::~CAlienSwarm()
@@ -645,7 +788,7 @@ CAlienSwarm::~CAlienSwarm()
 		//g_pASWEquipmentList = NULL;
 	//}
 
-	delete m_pMissionManager;
+	//delete m_pMissionManager;
 }
 
 ConVar asw_reserve_marine_time("asw_reserve_marine_time", "30.0f", 0, "Number of seconds marines are reserved for at briefing start");
@@ -782,20 +925,21 @@ void CAlienSwarm::ReserveMarines()
 		return;
 
 	// don't do reserving in singleplayer
-	if (gpGlobals->maxClients <= 1)
+	if ( ASWGameResource() && ASWGameResource()->IsOfflineGame() )
 		return;
 
 	for (int i=0;i<ASW_NUM_MARINE_PROFILES;i++)
 	{
+
 		// if no-one was using this marine, skip it
-		if ((Q_strlen(STRING(GetCampaignSave()->m_LastCommanders[i])) <= 1)
-			|| !GetCampaignSave()->IsMarineAlive(i))
+		if ( ( Q_strlen( STRING( GetCampaignSave()->m_LastCommanders[i] ) ) <= 1 )
+			|| !GetCampaignSave()->IsMarineAlive(i) )
 			continue;
 		Msg("reserving marine %d for %s\n", i, STRING(GetCampaignSave()->m_LastCommanders[i]));
 
 		// someone was using it, so flag the marine as reserved
-		if (!pGameResource->IsRosterSelected(i))
-			pGameResource->SetRosterSelected(i, 2);
+		if ( !pGameResource->IsRosterSelected( i ) )
+			pGameResource->SetRosterSelected( i, 2 );
 	}
 
 	m_fReserveMarinesEndTime = gpGlobals->curtime + asw_reserve_marine_time.GetFloat();
@@ -826,23 +970,29 @@ void CAlienSwarm::AutoselectMarines(CASW_Player *pPlayer)
 	char buffer[256];
 	Q_snprintf(buffer, sizeof(buffer), "%s%s", pPlayer->GetPlayerName(), pPlayer->GetASWNetworkID());
 	//Msg("checking autoselect for: %s\n", buffer);
-	for (int i=0;i<ASW_NUM_MARINE_PROFILES;i++)
+	for ( int m = 0; m < ASWGameResource()->GetMaxMarineResources(); m++ )
 	{
-		if (!ASWGameResource()->IsRosterSelected(i))
+		for (int i=0;i<ASW_NUM_MARINE_PROFILES;i++)
 		{
-			//Msg("checking %d: %s\n", i,STRING(GetCampaignSave()->m_LastCommanders[i]) );
-			if (!Q_strcmp(buffer, STRING(GetCampaignSave()->m_LastCommanders[i])))
+			if (!ASWGameResource()->IsRosterSelected(i))
 			{
-				//Msg("this is a match, attempting autoselect\n");
-				// check marine isn't wounded first
-				bool bWounded = false;
-				if (IsCampaignGame() && GetCampaignSave())
+				if ( GetCampaignSave()->m_LastMarineResourceSlot[ i ] != m )
+					continue;
+
+				//Msg("checking %d: %s\n", i,STRING(GetCampaignSave()->m_LastCommanders[i]) );
+				if (!Q_strcmp(buffer, STRING(GetCampaignSave()->m_LastCommanders[i])))
 				{
-					if (GetCampaignSave()->IsMarineWounded(i))
-						bWounded = true;
+					//Msg("this is a match, attempting autoselect\n");
+					// check marine isn't wounded first
+					bool bWounded = false;
+					if (IsCampaignGame() && GetCampaignSave())
+					{
+						if (GetCampaignSave()->IsMarineWounded(i))
+							bWounded = true;
+					}
+					//if (!bWounded)
+					RosterSelect(pPlayer, i);
 				}
-				//if (!bWounded)
-				RosterSelect(pPlayer, i);
 			}
 		}
 	}
@@ -850,8 +1000,9 @@ void CAlienSwarm::AutoselectMarines(CASW_Player *pPlayer)
 
 void CAlienSwarm::AllowBriefing()
 {
-	Msg("Cheat allowing return to briefing\n");
-	SetGameState(ASW_GS_BRIEFING);
+	DevMsg( "Cheat allowing return to briefing\n" );
+	SetGameState( ASW_GS_BRIEFING );
+	mm_swarm_state.SetValue( "briefing" );
 }
 
 
@@ -922,18 +1073,33 @@ void CAlienSwarm::ClientDisconnected( edict_t *pClient )
 	//Msg("CAlienSwarm::ClientDisconnected %d\n", pClient);
 	if ( pClient )
 	{
-		CASW_Player *pPlayer = dynamic_cast<CASW_Player*>(CBaseEntity::Instance( pClient ));
-
+		CASW_Player *pPlayer = dynamic_cast<CASW_Player*>(CBaseEntity::Instance( pClient ) );
 		if ( pPlayer )
 		{
+			if ( ASWGameResource() )
+			{
+				for ( int i = 0; i < ASWGameResource()->GetMaxMarineResources(); i++ )
+				{
+					CASW_Marine_Resource *pMR = ASWGameResource()->GetMarineResource( i );
+					if ( !pMR )
+						continue;
+					
+					if ( pMR->GetCommander() == pPlayer )
+					{
+						pMR->SetInhabited( false );
+					}
+				}
+			}
 			//Msg("  This is an ASW_Player %d\n", pPlayer->entindex());
 			RosterDeselectAll(pPlayer);
 
 			// if they're leader, pick another leader
-			if (ASWGameResource() && ASWGameResource()->GetLeader() == pPlayer)
+			if ( ASWGameResource() && ASWGameResource()->GetLeader() == pPlayer )
 			{
 				//Msg("  This is a leader disconnecting\n");
 				ASWGameResource()->SetLeader(NULL);
+				CASW_Game_Resource::s_bLeaderGivenDifficultySuggestion = false;
+
 				int iPlayerEntIndex = pPlayer->entindex();
 				
 				CASW_Player *pBestPlayer = NULL;
@@ -952,7 +1118,9 @@ void CAlienSwarm::ClientDisconnected( edict_t *pClient )
 						pBestPlayer = pOtherPlayer;
 				}
 				if (pBestPlayer)
+				{
 					ASWGameResource()->SetLeader(pBestPlayer);
+				}
 			}
 
 			SetMaxMarines(pPlayer);
@@ -975,6 +1143,15 @@ void CAlienSwarm::ClientDisconnected( edict_t *pClient )
 	m_bCheckAllPlayersLeft = true;
 }
 
+bool CAlienSwarm::ShouldTimeoutClient( int nUserID, float flTimeSinceLastReceived )
+{
+	CASW_Player *pPlayer = static_cast<CASW_Player*>( UTIL_PlayerByUserId( nUserID ) );
+	if ( !pPlayer || !pPlayer->IsConnected() || !pPlayer->HasFullyJoined() )
+		return false;
+
+	return ( sv_timeout_when_fully_connected.GetFloat() > 0.0f && flTimeSinceLastReceived > sv_timeout_when_fully_connected.GetFloat() );
+}
+
 bool CAlienSwarm::RosterSelect( CASW_Player *pPlayer, int RosterIndex, int nPreferredSlot )
 {
 	if (!ASWGameResource() || GetGameState()!=ASW_GS_BRIEFING)
@@ -983,11 +1160,25 @@ bool CAlienSwarm::RosterSelect( CASW_Player *pPlayer, int RosterIndex, int nPref
 		return false;
 
 	if (ASWGameResource()->m_iNumMarinesSelected >= ASWGameResource()->m_iMaxMarines)		// too many selected?
-		return false;
+	{
+		if ( nPreferredSlot == -1 )
+			return false;
+		
+		CASW_Marine_Resource *pExisting = ASWGameResource()->GetMarineResource( nPreferredSlot );		// if we're not swapping out for another then abort
+		if ( pExisting && pExisting->GetCommander() != pPlayer )
+			return false;
+	}
 
 	// one marine each?
 	if (ASWGameResource()->m_bOneMarineEach && ASWGameResource()->GetNumMarines(pPlayer) > 0)
-		return false;
+	{
+		if ( nPreferredSlot == -1 )
+			return false;
+
+		CASW_Marine_Resource *pExisting = ASWGameResource()->GetMarineResource( nPreferredSlot );		// if we're not swapping out for another then abort
+		if ( pExisting && pExisting->GetCommander() != pPlayer )
+			return false;
+	}
 
 	// don't select a dead man
 	bool bDead = false;	
@@ -1039,6 +1230,17 @@ bool CAlienSwarm::RosterSelect( CASW_Player *pPlayer, int RosterIndex, int nPref
 				{
 					const char *szWeaponClass = m->GetProfile()->m_DefaultWeaponsInSlots[ iWpnSlot ];
 					int nWeaponIndex = ASWEquipmentList()->GetIndexForSlot( iWpnSlot, szWeaponClass );
+					if ( nWeaponIndex < 0 )		// if there's a bad weapon here, then fall back to one of the starting weapons
+					{
+						if ( iWpnSlot == 2 )
+						{
+							nWeaponIndex = ASWEquipmentList()->GetIndexForSlot( iWpnSlot, "asw_weapon_medkit" );
+						}
+						else
+						{
+							nWeaponIndex = ASWEquipmentList()->GetIndexForSlot( iWpnSlot, "asw_weapon_rifle" );
+						}
+					}
 					if ( nWeaponIndex >= 0 )
 					{
 						m->m_iWeaponsInSlots.Set( iWpnSlot, nWeaponIndex );
@@ -1151,9 +1353,13 @@ void CAlienSwarm::ReassignMarines(CASW_Player *pPlayer)
 			//Msg("after search loop: Newcommander entindex is %d\n", pNewCommander ? pNewCommander->entindex() : -1);
 			
 			// sets the marine's commander to the other player we found, or no-one
-			pMR->SetCommander(pNewCommander);
-			if (pMR->GetMarineEntity())
-				pMR->GetMarineEntity()->SetCommander(pNewCommander);
+			pMR->SetCommander( pNewCommander );
+			CASW_Marine *pMarine = pMR->GetMarineEntity();
+			if ( pMarine && pNewCommander )
+			{
+				pMarine->SetCommander( pNewCommander );
+				pMarine->OrdersFromPlayer( pNewCommander, ASW_ORDER_FOLLOW, pNewCommander->GetMarine(), false );
+			}
 		}
 	}
 }
@@ -1424,14 +1630,21 @@ void CAlienSwarm::StartMission()
 	{
 		CASW_Campaign_Save* pSave = GetCampaignSave();
 		pSave->IncreaseRetries();
+		pSave->UpdateLastCommanders();
 		pSave->SaveGameToFile();
 	}	
 
 	m_Medals.OnStartMission();	
 
+	if ( ASWDirector() )
+	{
+		ASWDirector()->OnMissionStarted();
+	}
+
 	Msg("==STARTMISSION==\n");
 
 	SetGameState(ASW_GS_LAUNCHING);
+	mm_swarm_state.SetValue( "ingame" );
 	m_fNextLaunchingStep = gpGlobals->curtime + ASW_LAUNCHING_STEP;
 
 	// reset fail advice
@@ -1495,6 +1708,14 @@ void CAlienSwarm::StartMission()
 
 	CASW_GameStats.Event_MissionStarted();
 
+	// count eggs in map
+	ASWGameResource()->m_iStartingEggsInMap = 0;
+	CBaseEntity* pEntity = NULL;
+	while ((pEntity = gEntList.FindEntityByClassname( pEntity, "asw_egg" )) != NULL)
+	{
+		ASWGameResource()->m_iStartingEggsInMap++;
+	}
+
 	AddBonusChargesToPickups();
 }
 
@@ -1533,7 +1754,8 @@ void CAlienSwarm::UpdateLaunching()
 		}
 
 		SetGameState(ASW_GS_INGAME);
-		Msg("Setting game state to ingame\n");
+		mm_swarm_state.SetValue( "ingame" );
+		DevMsg( "Setting game state to ingame\n" );
 
 		// Alert gamestats of spawning
 		CASW_GameStats.Event_MarinesSpawned();
@@ -1572,6 +1794,13 @@ void CAlienSwarm::UpdateLaunching()
 				}
 			}
 		}
+
+		// Start up any button hints
+		for ( int i = 0; i < IASW_Use_Area_List::AutoList().Count(); i++ )
+		{
+			CASW_Use_Area *pArea = static_cast< CASW_Use_Area* >( IASW_Use_Area_List::AutoList()[ i ] );
+			pArea->UpdateWaitingForInput();
+		}
 	}
 	else
 	{
@@ -1584,6 +1813,13 @@ void CAlienSwarm::ReportMissingEquipment()
 {
 	if (m_hEquipReq.Get())
 		m_hEquipReq->ReportMissingEquipment();
+}
+
+void CAlienSwarm::ReportNeedTwoPlayers()
+{
+#ifdef GAME_DLL		
+	UTIL_ClientPrintAll( ASW_HUD_PRINTTALKANDCONSOLE, "#asw_need_two_players" );
+#endif
 }
 
 void CAlienSwarm::RestartMissionCountdown( CASW_Player *pPlayer )
@@ -1612,6 +1848,13 @@ void CAlienSwarm::RestartMission( CASW_Player *pPlayer, bool bForce )
 			Msg("not all players are ready!\n");
 			return;
 		}
+	}
+
+	if ( GetGameState() == ASW_GS_INGAME && gpGlobals->curtime - ASWGameRules()->m_fMissionStartedTime > 30.0f )
+	{
+		// They've been playing a bit... go to the mission fail screen instead!
+		ASWGameRules()->MissionComplete( false );
+		return;
 	}
 
 	// if we're ingame, then upload for state (we don't do this once the mission is over, as stats are already sent on MissionComplete)
@@ -1735,7 +1978,7 @@ void CAlienSwarm::CampaignSaveAndShowCampaignMap(CASW_Player* pPlayer, bool bFor
 			return;
 	}
 
-	if (!IsCampaignGame())
+	if ( !IsCampaignGame() || !GetCampaignInfo() )
 	{
 		Msg("Unable to CampaignSaveAndShowCampaignMap as this isn't a campaign game!\n");
 		return;
@@ -1786,26 +2029,26 @@ void CAlienSwarm::CampaignSaveAndShowCampaignMap(CASW_Player* pPlayer, bool bFor
 							break;						
 						}
 					}
-					if (bOnMission)
+					//if (bOnMission)
 					{
 						// check the debrief stats to see how many skill points to give
-						int iPointsToGive = 4;
+						int iPointsToGive = ASW_SKILL_POINTS_PER_MISSION;
 						if (m_hDebriefStats.Get())
 						{
 							iPointsToGive = m_hDebriefStats->GetSkillPointsAwarded(i);
 						}
-						Msg("Giving %s 4 points since s/he was on the mission.\n", pProfile->m_ShortName);
+						//Msg("Giving %s %d points since s/he was on the mission.\n", pProfile->m_ShortName, iPointsToGive );
 						for (int sp=0;sp<iPointsToGive;sp++)
 						{
-							pSave->IncreaseMarineSkill(i, ASW_NUM_MARINE_SKILLS - 1);
+							pSave->IncreaseMarineSkill( i, ASW_SKILL_SLOT_SPARE );
 						}
-					}
-					else
-					{
-						Msg("Giving %s only 2 points since s/he wasn't on the mission.\n", pProfile->m_ShortName);
-						pSave->IncreaseMarineSkill(i, ASW_NUM_MARINE_SKILLS - 1);
-						pSave->IncreaseMarineSkill(i, ASW_NUM_MARINE_SKILLS - 1);
-					}
+ 					}
+// 					else
+// 					{
+// 						Msg("Giving %s only 2 points since s/he wasn't on the mission.\n", pProfile->m_ShortName);
+// 						pSave->IncreaseMarineSkill( i, ASW_SKILL_SLOT_SPARE );
+// 						pSave->IncreaseMarineSkill( i, ASW_SKILL_SLOT_SPARE );
+// 					}
 				}
 			}
 		}
@@ -1891,7 +2134,7 @@ void CAlienSwarm::CampaignSaveAndShowCampaignMap(CASW_Player* pPlayer, bool bFor
 		MessageEnd();		
 
 		// give one second before changing map, so clients have time to do the above
-		Msg("[S] Setting m_fLaunchOutroMapTime to 10 seconds from now\n");
+		Msg("[S] Setting m_fLaunchOutroMapTime\n");
 		m_fLaunchOutroMapTime = gpGlobals->curtime + 1.0f;
 	}
 	else	
@@ -1905,6 +2148,7 @@ void CAlienSwarm::CampaignSaveAndShowCampaignMap(CASW_Player* pPlayer, bool bFor
 			}
 		}
 		SetGameState(ASW_GS_CAMPAIGNMAP);
+		GetCampaignSave()->SelectDefaultNextCampaignMission();
 	}
 }
 
@@ -2187,50 +2431,49 @@ void CAlienSwarm::StopStim()
 
 void CAlienSwarm::ThinkUpdateTimescale() RESTRICT 
 {
-	if ( GetGameState() != ASW_GS_INGAME )
+	if ( GetGameState() != ASW_GS_INGAME || m_bMissionFailed )
 	{
 		// No slowdown when we're not in game
 		GameTimescale()->SetDesiredTimescale( 1.0f );
 		return;
 	}
 
-	if ( asw_marine_death_cam.GetBool() && 
-		 gpGlobals->curtime >= m_fMarineDeathTime && gpGlobals->curtime <= m_fMarineDeathTime + asw_marine_death_cam_time.GetFloat() )
+	if ( asw_marine_death_cam.GetBool() )
 	{
-		// We need to slow down some before it counts!
-		if ( GameTimescale()->GetCurrentTimescale() > 0.4f )
+		if ( gpGlobals->curtime >= m_fMarineDeathTime && gpGlobals->curtime <= m_fMarineDeathTime + asw_time_scale_delay.GetFloat() + asw_marine_death_cam_time.GetFloat() )
 		{
-			m_fMarineDeathTime = gpGlobals->curtime;
-			m_bMarineDeathCam = false;
-		}
-		else
-		{
-			m_bMarineDeathCam = true;
-			MarineInvuln( true );
-		}
+			// Wait for the delay before invuln starts
+			if ( gpGlobals->curtime > m_fMarineDeathTime + asw_time_scale_delay.GetFloat() )
+			{
+				MarineInvuln( true );
+			}
 
-		GameTimescale()->SetDesiredTimescale( asw_marine_death_cam_time_scale.GetFloat(), 0.15f, 0.3, 3.0f );
-		return;
-	}
-	else if ( m_bMarineDeathCam )
-	{
-		m_bMarineDeathCam = false;
-		MarineInvuln( false );
+			GameTimescale()->SetDesiredTimescaleAtTime( asw_marine_death_cam_time_scale.GetFloat(), asw_marine_death_cam_time_interp.GetFloat(), CGameTimescale::INTERPOLATOR_EASE_IN_OUT, m_fMarineDeathTime + asw_time_scale_delay.GetFloat() );
+			return;
+		}
+		else if ( gpGlobals->curtime > m_fMarineDeathTime + asw_time_scale_delay.GetFloat() + asw_marine_death_cam_time.GetFloat() + 1.5f )
+		{
+			// Wait for a longer delay before invuln stops
+			MarineInvuln( false );
+
+			m_nMarineForDeathCam = -1;
+			m_fMarineDeathTime = 0.0f;
+		}
 	}
 
 	if ( gpGlobals->curtime >= ( m_fObjectiveSlowDownEndTime - asw_objective_slowdown_time.GetFloat() ) && gpGlobals->curtime < m_fObjectiveSlowDownEndTime )
 	{
-		GameTimescale()->SetDesiredTimescale( asw_objective_update_time_scale.GetFloat(), 0.08f, 0.1f, 2.0f );
+		GameTimescale()->SetDesiredTimescale( asw_objective_update_time_scale.GetFloat(), 1.5f, CGameTimescale::INTERPOLATOR_EASE_IN_OUT, asw_time_scale_delay.GetFloat() );
 		return;
 	}
 
 	if ( m_flStimEndTime > gpGlobals->curtime )
 	{
-		GameTimescale()->SetDesiredTimescale( asw_stim_time_scale.GetFloat() );
+		GameTimescale()->SetDesiredTimescale( asw_stim_time_scale.GetFloat(), 1.5f, CGameTimescale::INTERPOLATOR_EASE_IN_OUT, asw_time_scale_delay.GetFloat() );
 		return;
 	}
 
-	GameTimescale()->SetDesiredTimescale( 1.0f );
+	GameTimescale()->SetDesiredTimescale( 1.0f, 1.5f, CGameTimescale::INTERPOLATOR_EASE_IN_OUT, asw_time_scale_delay.GetFloat() );
 }
 
 void CAlienSwarm::PlayerThink( CBasePlayer *pPlayer )
@@ -2262,14 +2505,17 @@ void CAlienSwarm::Think()
 {
 	ThinkUpdateTimescale();
 	GetVoiceGameMgr()->Update( gpGlobals->frametime );
-	SetSkillLevel( asw_skill.GetInt() );
+	if ( m_iGameState <= ASW_GS_BRIEFING )
+	{
+		SetSkillLevel( asw_skill.GetInt() );
+	}
 
 	switch (m_iGameState)
 	{
 	case ASW_GS_BRIEFING:	
 		{
 			// let our mission chooser source think while we're relatively idle in the briefing, in case it needs to be scanning for missions
-			if (missionchooser && missionchooser->LocalMissionSource() && IsMultiplayer())
+			if ( missionchooser && missionchooser->LocalMissionSource() && gpGlobals->maxClients > 1 )
 			{
 				missionchooser->LocalMissionSource()->IdleThink();
 			}
@@ -2304,18 +2550,20 @@ void CAlienSwarm::Think()
 			{
 				CheckForceReady();
 			}
+			CheckTechFailure();
 		}
 		break;
 	case ASW_GS_OUTRO:
 		{
 			if (gpGlobals->curtime > m_fLaunchOutroMapTime)
 			{
+#ifdef OUTRO_MAP
 				Msg("[S] m_fLaunchOutroMapTime is up, doing changelevel!\n");
 				m_fLaunchOutroMapTime = 0;
 				if (engine->IsDedicatedServer())
 				{
 					// change to a single mission
-					engine->ChangeLevel(asw_default_mission.GetString(), NULL);
+					//engine->ChangeLevel(asw_default_mission.GetString(), NULL);
 				}
 				else
 				{
@@ -2337,44 +2585,10 @@ void CAlienSwarm::Think()
 					}
 					engine->ChangeLevel(pszOutro, NULL);
 				}
+#endif
 			}
 		}
 		break;
-	}
-
-	// check if all players have left and we need to restart the server
-	if (m_bCheckAllPlayersLeft)
-	{
-		int iPlayers = 0;
-
-		for ( int i = 1; i <= gpGlobals->maxClients; i++ )
-		{
-			CASW_Player* pOtherPlayer = dynamic_cast<CASW_Player*>(UTIL_PlayerByIndex(i));
-			
-			if ( pOtherPlayer && pOtherPlayer->IsConnected())
-			{
-				iPlayers++;
-			}
-		}
-
-		if (iPlayers == 0)
-		{
-			m_fEmptyServerTime += gpGlobals->frametime;
-			if (m_fEmptyServerTime > 10.0f)
-			{
-				if (engine->IsDedicatedServer())
-				{
-					// change to a single mission
-					Msg("Empty dedicated server restarting map\n");
-					engine->ChangeLevel(asw_default_mission.GetString(), NULL);
-				}
-			}
-		}
-		else
-		{
-			m_bCheckAllPlayersLeft = false;
-			m_fEmptyServerTime = 0;
-		}
 	}
 
 	if (m_iCurrentVoteType != ASW_VOTE_NONE)
@@ -2420,6 +2634,72 @@ void CAlienSwarm::Think()
 				ChangeLevel_Campaign( fixedname );
 			}
 		}
+	}
+}
+
+void CAlienSwarm::OnServerHibernating()
+{
+	int iPlayers = 0;
+	for ( int i = 1; i <= gpGlobals->maxClients; i++ )
+	{
+		CASW_Player* pOtherPlayer = dynamic_cast<CASW_Player*>( UTIL_PlayerByIndex( i ) );
+
+		if ( pOtherPlayer && pOtherPlayer->IsConnected() )
+		{
+			iPlayers++;
+		}
+	}
+
+	if ( iPlayers <= 0 )
+	{
+		// when server has no players, switch to the default campaign
+
+		IASW_Mission_Chooser_Source* pSource = missionchooser ? missionchooser->LocalMissionSource() : NULL;
+		if ( !pSource )
+			return;
+
+		const char *szCampaignName = asw_default_campaign.GetString();
+		const char *szMissionName = NULL;
+		KeyValues *pCampaignDetails = pSource->GetCampaignDetails( szCampaignName );
+		if ( !pCampaignDetails )
+		{
+			Warning( "Unable to find default campaign %s when server started hibernating.", szCampaignName );
+			return;
+		}
+
+		bool bSkippedFirst = false;
+		for ( KeyValues *pMission = pCampaignDetails->GetFirstSubKey(); pMission; pMission = pMission->GetNextKey() )
+		{
+			if ( !Q_stricmp( pMission->GetName(), "MISSION" ) )
+			{
+				if ( !bSkippedFirst )
+				{
+					bSkippedFirst = true;
+				}
+				else
+				{
+					szMissionName = pMission->GetString( "MapName", NULL );
+					break;
+				}
+			}
+		}
+		if ( !szMissionName )
+		{
+			Warning( "Unabled to find starting mission for campaign %s when server started hibernating.", szCampaignName );
+			return;
+		}
+
+		char szSaveFilename[ MAX_PATH ];
+		szSaveFilename[ 0 ] = 0;
+		if ( !pSource->ASW_Campaign_CreateNewSaveGame( &szSaveFilename[0], sizeof( szSaveFilename ), szCampaignName, ( gpGlobals->maxClients > 1 ), szMissionName ) )
+		{
+			Warning( "Unable to create new save game when server started hibernating.\n" );
+			return;
+		}
+		engine->ServerCommand( CFmtStr( "%s %s campaign %s\n",
+			"changelevel",
+			szMissionName,
+			szSaveFilename ) );
 	}
 }
 
@@ -2614,6 +2894,8 @@ void CAlienSwarm::GiveStartingWeaponToMarine(CASW_Marine* pMarine, int iEquipInd
 		 !stricmp(szWeaponClass, "asw_weapon_t75") ||
 		 !stricmp(szWeaponClass, "asw_weapon_freeze_grenades") ||
 		 !stricmp(szWeaponClass, "asw_weapon_bait") ||
+		 !stricmp(szWeaponClass, "asw_weapon_smart_bomb") ||
+		 !stricmp(szWeaponClass, "asw_weapon_jump_jet") ||
 		 !stricmp(szWeaponClass, "asw_weapon_tesla_trap")
 		)
 	{
@@ -2795,16 +3077,23 @@ void CAlienSwarm::CheatCompleteMission()
 		GetMissionManager()->CheatCompleteMission();
 }
 
-void CAlienSwarm::MissionComplete(bool bSuccess)
+void CAlienSwarm::MissionComplete( bool bSuccess )
 {
 	if ( m_iGameState >= ASW_GS_DEBRIEF )	// already completed the mission
 		return;
 
 	StopStim();
+
 	// setting these variables will make the player's go into their debrief screens
 	if ( bSuccess )
 	{
 		m_bMissionSuccess = true;
+		IGameEvent * event = gameeventmanager->CreateEvent( "mission_success" );
+		if ( event )
+		{
+			event->SetString( "strMapName", STRING( gpGlobals->mapname ) );
+			gameeventmanager->FireEvent( event );
+		}
 	}
 	else
 	{
@@ -2812,17 +3101,48 @@ void CAlienSwarm::MissionComplete(bool bSuccess)
 		m_nFailAdvice = ASWFailAdvice()->UseCurrentFailAdvice();
 	}
 	SetGameState(ASW_GS_DEBRIEF);
-	
-	// make sure all players are marked as not ready to leave debrief
-	if (ASWGameResource())
+
+	// Clear out any force ready state if we fail or succeed in the middle so that we always give a chance to award XP
+	SetForceReady( ASW_FR_NONE );
+
+	bool bSinglePlayer = false;
+
+	CASW_Game_Resource *pGameResource = ASWGameResource();
+	if ( pGameResource )
 	{
-		for (int i=0;i<ASW_MAX_READY_PLAYERS;i++)
+		bSinglePlayer = pGameResource->IsOfflineGame();
+
+		for ( int i = 0; i < ASW_MAX_READY_PLAYERS; i++ )
 		{
-			ASWGameResource()->m_bPlayerReady.Set(i, false);
+			// make sure all players are marked as not ready to leave debrief
+			pGameResource->m_bPlayerReady.Set(i, false);
+		}
+
+		if ( bSuccess )
+		{
+			// If they got out with half the total squad health, we're calling that well done
+			float fTotalHealthPercentage = 0.0f;
+			int nNumMarines = 0;
+
+			for ( int i = 0; i < pGameResource->GetMaxMarineResources(); i++ )
+			{
+				CASW_Marine_Resource *pMR = pGameResource->GetMarineResource( i );
+				if ( pMR )
+				{
+					fTotalHealthPercentage += pMR->GetHealthPercent();
+					nNumMarines++;
+				}
+			}
+
+			pGameResource->OnMissionCompleted( ( nNumMarines <= 0 ) ? ( false ) : ( fTotalHealthPercentage / nNumMarines > 0.5f ) );
+		}
+		else
+		{
+			pGameResource->OnMissionFailed();
 		}
 	}
 
-	Msg("Set game state to debrief\n");
+	DevMsg("Set game state to debrief\n");
 
 	// set all players to FL_FROZEN and calc their XP serverside
 	for ( int i = 1; i <= MAX_PLAYERS; i++ )
@@ -2859,9 +3179,9 @@ void CAlienSwarm::MissionComplete(bool bSuccess)
 		}
 	}
 	// make marine invulnerable
-	for (int i=0;i<ASWGameResource()->GetMaxMarineResources();i++)
+	for ( int i = 0; i < pGameResource->GetMaxMarineResources(); i++ )
 	{
-		CASW_Marine_Resource *pMR = ASWGameResource()->GetMarineResource( i );
+		CASW_Marine_Resource *pMR = pGameResource->GetMarineResource( i );
 		if ( pMR )
 		{
 			CASW_Marine *pMarine = pMR->GetMarineEntity();
@@ -2881,7 +3201,9 @@ void CAlienSwarm::MissionComplete(bool bSuccess)
 	}
 
 	// award medals	
-	if (!m_bCheated)
+#ifndef _DEBUG
+	if ( !m_bCheated )
+#endif
 		m_Medals.AwardMedals();
 
 	// create stats entity to network down all the interesting numbers
@@ -2892,16 +3214,16 @@ void CAlienSwarm::MissionComplete(bool bSuccess)
 		Msg("ASW: Error! Failed to create Debrief Stats\n");
 		return;
 	}
-	else if (ASWGameResource())
+	else if ( pGameResource )
 	{
 		// fill in debrief stats
 		//Msg("Created debrief stats, filling in values\n");	
 		int iTotalKills = 0;
 		float fWorstPenalty = 0;
-		for (int i=0;i<ASW_MAX_MARINE_RESOURCES;i++)
+		for ( int i = 0; i < ASW_MAX_MARINE_RESOURCES; i++ )
 		{
-			CASW_Marine_Resource *pMR = ASWGameResource()->GetMarineResource(i);
-			if (!pMR)
+			CASW_Marine_Resource *pMR = pGameResource->GetMarineResource( i );
+			if ( !pMR )
 				continue;
 		
 			m_hDebriefStats->m_iKills.Set(i, pMR->m_iAliensKilled);
@@ -2916,10 +3238,16 @@ void CAlienSwarm::MissionComplete(bool bSuccess)
 			m_hDebriefStats->m_iFF.Set(i,pMR->m_fFriendlyFireDamageDealt);
 			m_hDebriefStats->m_iDamage.Set(i,pMR->m_fDamageTaken);
 			m_hDebriefStats->m_iShotsFired.Set(i,pMR->m_iShotsFired);
+			m_hDebriefStats->m_iShotsHit.Set(i, pMR->m_iPlayerShotsFired - pMR->m_iPlayerShotsMissed );
 			m_hDebriefStats->m_iWounded.Set(i,pMR->m_bTakenWoundDamage);
 			m_hDebriefStats->m_iAliensBurned.Set(i,pMR->m_iMineKills);
 			m_hDebriefStats->m_iHealthHealed.Set(i,pMR->m_iMedicHealing);
 			m_hDebriefStats->m_iFastHacks.Set(i,pMR->m_iFastDoorHacks + pMR->m_iFastComputerHacks);
+
+			// Set starting equips for the marine
+			m_hDebriefStats->m_iStartingEquip0.Set(i, pMR->m_iInitialWeaponsInSlots[0]);
+			m_hDebriefStats->m_iStartingEquip1.Set(i, pMR->m_iInitialWeaponsInSlots[1]);
+			m_hDebriefStats->m_iStartingEquip2.Set(i, pMR->m_iInitialWeaponsInSlots[2]);
 						
 			// store the worst penalty for use later when penalizing skill points
 			float fPenalty = pMR->m_fFriendlyFireDamageDealt * 2 + pMR->m_fDamageTaken;
@@ -2928,6 +3256,7 @@ void CAlienSwarm::MissionComplete(bool bSuccess)
 
 			// award an additional skill point if they acheived certain medals in this mission:
 			int iMedalPoints = 0;
+#ifdef AWARD_SKILL_POINTS_FOR_MEDALS
 			iMedalPoints += (m_Medals.HasMedal(MEDAL_PERFECT, pMR, true)) ? 1 : 0;
 			iMedalPoints += (m_Medals.HasMedal(MEDAL_IRON_HAMMER, pMR, true)) ? 1 : 0;
 			iMedalPoints += (m_Medals.HasMedal(MEDAL_INCENDIARY_DEFENCE, pMR, true)) ? 1 : 0;
@@ -2937,9 +3266,10 @@ void CAlienSwarm::MissionComplete(bool bSuccess)
 			iMedalPoints += (m_Medals.HasMedal(MEDAL_GOLDEN_HALO, pMR, true)) ? 1 : 0;
 			iMedalPoints += (m_Medals.HasMedal(MEDAL_ELECTRICAL_SYSTEMS_EXPERT, pMR, true)) ? 1 : 0;
 			iMedalPoints += (m_Medals.HasMedal(MEDAL_COMPUTER_SYSTEMS_EXPERT, pMR, true)) ? 1 : 0;
+#endif
 
 			// give each marine a base of 4 skill points
-			m_hDebriefStats->m_iSkillPointsAwarded.Set(i, 4 + iMedalPoints);
+			m_hDebriefStats->m_iSkillPointsAwarded.Set( i, ASW_SKILL_POINTS_PER_MISSION + iMedalPoints );
 
 			// tell everyone about bouncing shot kills for debugging:
 			if (pMR->m_iAliensKilledByBouncingBullets > 0)
@@ -2951,9 +3281,10 @@ void CAlienSwarm::MissionComplete(bool bSuccess)
 		}		
 
 		// penalize skill points if each marine's penalty is over threshold of 60 and at least 20% of the worst marine's penalty
+#ifdef PENALIZE_SKILL_POINTS
 		for (int i=0;i<ASW_MAX_MARINE_RESOURCES;i++)
 		{
-			CASW_Marine_Resource *pMR = ASWGameResource()->GetMarineResource(i);
+			CASW_Marine_Resource *pMR = pGameResource->GetMarineResource(i);
 			if (!pMR)
 				continue;
 
@@ -2985,6 +3316,7 @@ void CAlienSwarm::MissionComplete(bool bSuccess)
 				}
 			}
 		}
+#endif
 
 		// fill in debrief stats team stats/time taken/etc
 		m_hDebriefStats->m_iTotalKills = iTotalKills;
@@ -2992,8 +3324,8 @@ void CAlienSwarm::MissionComplete(bool bSuccess)
 
 		// calc the speedrun time
 		int speedrun_time = 180;	// default of 3 mins
-		if (GetWorldEntity() && GetSpeedrunTime(gpGlobals->maxClients > 1) > 0)
-			speedrun_time = GetSpeedrunTime(gpGlobals->maxClients > 1);
+		if (GetWorldEntity() && GetSpeedrunTime() > 0)
+			speedrun_time = GetSpeedrunTime();
 
 		// put in the previous best times/kills for the debrief stats
 		const char *mapName = STRING(gpGlobals->mapname);
@@ -3018,7 +3350,7 @@ void CAlienSwarm::MissionComplete(bool bSuccess)
 				if (!MapScores()->IsModeUnlocked(mapName, GetSkillLevel(), ASW_SM_CARNAGE))
 				{					
 					// check for unlocking carnage (if we completed the mission on Insane)
-					bJustUnlockedCarnage = (GetSkillLevel() == 4);
+					bJustUnlockedCarnage = (GetSkillLevel() >= 4);
 					//Msg("Checked just carnage unlock = %d\n", bJustUnlockedCarnage);
 				}
 				if (!MapScores()->IsModeUnlocked(mapName, GetSkillLevel(), ASW_SM_UBER))
@@ -3031,12 +3363,12 @@ void CAlienSwarm::MissionComplete(bool bSuccess)
 				if (!MapScores()->IsModeUnlocked(mapName, GetSkillLevel(), ASW_SM_HARDCORE))
 				{
 					// check for unlocking hardcore (all marines alive on normal or above
-					if (ASWGameResource())
+					if ( pGameResource )
 					{
 						bool bAllMarinesAlive = true;
-						for (int i=0;i<ASWGameResource()->GetMaxMarineResources();i++)
+						for ( int i = 0; i < pGameResource->GetMaxMarineResources(); i++ )
 						{
-							CASW_Marine_Resource *pMR = ASWGameResource()->GetMarineResource(i);
+							CASW_Marine_Resource *pMR = pGameResource->GetMarineResource(i);
 							if (!pMR)
 								continue;
 							
@@ -3193,6 +3525,20 @@ void CAlienSwarm::BlipSpeech(int iMarine)
 	m_fLastBlipSpeechTime = gpGlobals->curtime;
 }
 
+void CAlienSwarm::MarineKilled( CASW_Marine *pMarine, const CTakeDamageInfo &info )
+{
+	if ( IsCampaignGame() && GetCampaignSave() )
+	{
+		GetCampaignSave()->OnMarineKilled();
+	}
+
+	for ( int i = 0; i < IASW_Marines_Past_Area_List::AutoList().Count(); i++ )
+	{
+		CASW_Marines_Past_Area *pArea = static_cast< CASW_Marines_Past_Area* >( IASW_Marines_Past_Area_List::AutoList()[ i ] );
+		pArea->OnMarineKilled( pMarine );
+	}
+}
+
 void CAlienSwarm::AlienKilled(CBaseEntity *pAlien, const CTakeDamageInfo &info)
 {
 	if (asw_debug_alien_damage.GetBool())
@@ -3217,8 +3563,48 @@ void CAlienSwarm::AlienKilled(CBaseEntity *pAlien, const CTakeDamageInfo &info)
 		CASW_Marine_Resource *pMR = pMarine->GetMarineResource();
 		if ( pMR )
 		{
-			pMR->m_iAliensKilled++;
+			pMR->m_iAliensKilled++;			
 			pMR->m_TimelineKillsTotal.RecordValue( 1.0f );
+
+			CASW_Game_Resource *pGameResource = ASWGameResource();
+			if ( pGameResource )
+			{
+				if ( pMR->GetCommander() && pMR->IsInhabited() && pGameResource->GetNumMarines( NULL, true ) > 3 )
+				{
+					pMR->m_iAliensKilledSinceLastFriendlyFireIncident++;
+					if ( pMR->m_iAliensKilledSinceLastFriendlyFireIncident > 25 && !pMR->m_bAwardedFFPartialAchievement )
+					{
+						pMR->m_bAwardedFFPartialAchievement = true;
+						//pMR->GetCommander()->AwardAchievement( ACHIEVEMENT_ASW_KILL_WITHOUT_FRIENDLY_FIRE );
+					}
+				}
+
+				if ( pMarine->GetDamageBuffEndTime() > gpGlobals->curtime && pMarine->m_hLastBuffGrenade.Get() && pMarine->m_hLastBuffGrenade->GetBuffedMarineCount() >= 4 )
+				{
+					pGameResource->m_iAliensKilledWithDamageAmp++;
+
+					if ( !pGameResource->m_bAwardedDamageAmpAchievement && pMR->GetCommander() && pMR->IsInhabited() )
+					{
+						static const int nRequiredDamageAmpKills = 15;
+						if ( pGameResource->m_iAliensKilledWithDamageAmp >= nRequiredDamageAmpKills )
+						{
+							pGameResource->m_bAwardedDamageAmpAchievement = true;
+							for ( int i = 1; i <= gpGlobals->maxClients; i++ )	
+							{
+								CASW_Player* pPlayer = dynamic_cast<CASW_Player*>( UTIL_PlayerByIndex( i ) );
+								if ( !pPlayer || !pPlayer->IsConnected() || !pPlayer->GetMarine() )
+									continue;
+
+								//pPlayer->AwardAchievement( ACHIEVEMENT_ASW_GROUP_DAMAGE_AMP );
+								if ( pPlayer->GetMarine()->GetMarineResource() )
+								{
+									pPlayer->GetMarine()->GetMarineResource()->m_bDamageAmpMedal = true;
+								}
+							}
+						}
+					}
+				}
+			}
 
 			//if (pMarine->m_fDieHardTime > 0)
 			//{
@@ -3228,6 +3614,7 @@ void CAlienSwarm::AlienKilled(CBaseEntity *pAlien, const CTakeDamageInfo &info)
 			// count rad volume kills
 			if (pAlien && pAlien->Classify() != CLASS_EARTH_FAUNA)
 			{
+				int nOldBarrelKills = pMR->m_iBarrelKills;
 				CASW_Radiation_Volume *pRad = dynamic_cast<CASW_Radiation_Volume*>(info.GetInflictor());
 				if (pRad)
 				{
@@ -3240,6 +3627,13 @@ void CAlienSwarm::AlienKilled(CBaseEntity *pAlien, const CTakeDamageInfo &info)
 				{
 					pMR->m_iBarrelKills++;
 				}
+				//if ( pMR->GetCommander() && pMR->IsInhabited() )
+				//{
+				//	if ( nOldBarrelKills < asw_medal_barrel_kills.GetInt() && pMR->m_iBarrelKills >= asw_medal_barrel_kills.GetInt() )
+				//	{
+				//		pMR->GetCommander()->AwardAchievement( ACHIEVEMENT_ASW_BARREL_KILLS );
+				//	}
+				//}
 			}
 
 			if ( pMR->m_iSavedLife < asw_medal_lifesaver_kills.GetInt() && pAlien->Classify() == CLASS_ASW_DRONE )
@@ -3361,11 +3755,17 @@ void CAlienSwarm::AlienKilled(CBaseEntity *pAlien, const CTakeDamageInfo &info)
 			}
 		}
 	}
-	else 
+
+	CASW_Sentry_Top *pSentry = NULL;
+	if ( !pMarine )
 	{
-		// count sentry kills	
-		CASW_Sentry_Top *pSentry = dynamic_cast<CASW_Sentry_Top*>(info.GetAttacker());
-		if (pSentry && pSentry->GetSentryBase() && pSentry->GetSentryBase()->m_hDeployer.Get())
+		pSentry = dynamic_cast< CASW_Sentry_Top* >( info.GetAttacker() );
+	}
+	
+	if ( pSentry )
+	{
+		// count sentry kills
+		if ( pSentry->GetSentryBase() && pSentry->GetSentryBase()->m_hDeployer.Get())
 		{
 			pMarine = pSentry->GetSentryBase()->m_hDeployer.Get();
 			if (pMarine && pMarine->GetMarineResource())
@@ -3374,6 +3774,43 @@ void CAlienSwarm::AlienKilled(CBaseEntity *pAlien, const CTakeDamageInfo &info)
 			}
 		}
 	}
+
+	CFire *pFire = NULL;
+	if ( !pMarine )
+	{
+		pFire = dynamic_cast< CFire* >( info.GetAttacker() );
+	}
+
+	if ( pFire )
+	{
+		pMarine = dynamic_cast< CASW_Marine* >( pFire->GetOwner() );
+	}
+
+	// send a game event for achievements to use
+	IGameEvent *pEvent = gameeventmanager->CreateEvent( "alien_died", false );
+	if ( !pEvent )
+		return;
+
+	CBaseEntity *pWeapon = NULL;
+
+	if ( pSentry )
+	{
+		pWeapon = pSentry;
+	}
+	else if ( pFire )
+	{
+		pWeapon = pFire;
+	}
+	else
+	{
+		pWeapon = info.GetWeapon();
+	}
+	
+	pEvent->SetInt( "alien", pAlien ? pAlien->Classify() : 0 );
+	pEvent->SetInt( "marine", pMarine ? pMarine->entindex() : 0 );		
+	pEvent->SetInt( "weapon", pWeapon ? pWeapon->Classify() : 0 );
+
+	gameeventmanager->FireEvent( pEvent );
 }
 
 #endif /* not CLIENT_DLL */
@@ -3483,14 +3920,43 @@ bool CAlienSwarm::ShouldCollide( int collisionGroup0, int collisionGroup1 )
 	if (collisionGroup0 == ASW_COLLISION_GROUP_SHOTGUN_PELLET && collisionGroup1 == ASW_COLLISION_GROUP_SHOTGUN_PELLET )
 		return false;
 
+	// the pellets that the flamer shoots.  Doesn not collide with small aliens or marines, DOES collide with doors and shieldbugs
+	if (collisionGroup1 == ASW_COLLISION_GROUP_FLAMER_PELLETS)
+	{
+		if (collisionGroup0 == ASW_COLLISION_GROUP_EGG || collisionGroup0 == ASW_COLLISION_GROUP_PARASITE ||
+			collisionGroup0 == ASW_COLLISION_GROUP_ALIEN || collisionGroup0 == COLLISION_GROUP_PLAYER ||
+			collisionGroup0 == COLLISION_GROUP_NPC || collisionGroup0 == COLLISION_GROUP_DEBRIS ||
+			collisionGroup0 == ASW_COLLISION_GROUP_SHOTGUN_PELLET || collisionGroup0 == ASW_COLLISION_GROUP_FLAMER_PELLETS || 
+			collisionGroup0 == ASW_COLLISION_GROUP_SENTRY || collisionGroup0 == ASW_COLLISION_GROUP_SENTRY_PROJECTILE 
+			|| collisionGroup0 == ASW_COLLISION_GROUP_IGNORE_NPCS || collisionGroup0 == COLLISION_GROUP_WEAPON )
+		{
+			return false;
+		}
+		else
+			return true;
+	}
+
+	// the pellets that the flamer shoots.  Doesn not collide with small aliens or marines, DOES collide with doors and shieldbugs
+	if (collisionGroup1 == ASW_COLLISION_GROUP_EXTINGUISHER_PELLETS)
+	{
+		if (collisionGroup0 == COLLISION_GROUP_DEBRIS ||
+			collisionGroup0 == ASW_COLLISION_GROUP_SHOTGUN_PELLET || collisionGroup0 == ASW_COLLISION_GROUP_FLAMER_PELLETS ||
+			collisionGroup0 == ASW_COLLISION_GROUP_SENTRY || collisionGroup0 == ASW_COLLISION_GROUP_SENTRY_PROJECTILE
+			|| collisionGroup0 == ASW_COLLISION_GROUP_EXTINGUISHER_PELLETS || collisionGroup0 == COLLISION_GROUP_WEAPON )
+		{
+			return false;
+		}
+		else
+			return true;
+	}
+
 	// fire wall pieces don't get blocked by aliens/marines
-	
 	if (collisionGroup1 == ASW_COLLISION_GROUP_IGNORE_NPCS)
 	{
 		if (collisionGroup0 == ASW_COLLISION_GROUP_EGG || collisionGroup0 == ASW_COLLISION_GROUP_PARASITE ||
 			collisionGroup0 == ASW_COLLISION_GROUP_ALIEN || collisionGroup0 == COLLISION_GROUP_PLAYER ||
 			collisionGroup0 == COLLISION_GROUP_NPC || collisionGroup0 == COLLISION_GROUP_DEBRIS ||
-			collisionGroup0 == ASW_COLLISION_GROUP_SHOTGUN_PELLET || collisionGroup0 == COLLISION_GROUP_DEBRIS
+			collisionGroup0 == ASW_COLLISION_GROUP_SHOTGUN_PELLET 
 			|| collisionGroup0 == ASW_COLLISION_GROUP_IGNORE_NPCS || collisionGroup0 == ASW_COLLISION_GROUP_BIG_ALIEN)
 		{
 			return false;
@@ -3531,20 +3997,47 @@ bool CAlienSwarm::ShouldCollide( int collisionGroup0, int collisionGroup1 )
 		}
 	}
 
-	// sentry projectiles only collide with doors, pretty much
+	// sentry projectiles only collide with doors, walls and shieldbugs
 	if ( collisionGroup1 == ASW_COLLISION_GROUP_SENTRY_PROJECTILE )
 	{
 		if (collisionGroup0 == ASW_COLLISION_GROUP_EGG || collisionGroup0 == ASW_COLLISION_GROUP_PARASITE ||
 			collisionGroup0 == ASW_COLLISION_GROUP_ALIEN || collisionGroup0 == COLLISION_GROUP_PLAYER ||
 			collisionGroup0 == COLLISION_GROUP_NPC || collisionGroup0 == COLLISION_GROUP_DEBRIS ||
-			collisionGroup0 == ASW_COLLISION_GROUP_SHOTGUN_PELLET || collisionGroup0 == COLLISION_GROUP_DEBRIS || 
-			collisionGroup0 == ASW_COLLISION_GROUP_IGNORE_NPCS || collisionGroup0 == ASW_COLLISION_GROUP_SENTRY || 
-			collisionGroup0 == ASW_COLLISION_GROUP_BIG_ALIEN)
+			collisionGroup0 == ASW_COLLISION_GROUP_SHOTGUN_PELLET ||
+			collisionGroup0 == ASW_COLLISION_GROUP_IGNORE_NPCS || collisionGroup0 == ASW_COLLISION_GROUP_SENTRY ||
+			collisionGroup0 == COLLISION_GROUP_WEAPON)
 		{
 			return false;
 		}
 		else
 			return true;
+	}
+
+	if ( collisionGroup1 == ASW_COLLISION_GROUP_ALIEN_MISSILE )
+	{
+		if ( collisionGroup0 == COLLISION_GROUP_NPC ||
+			collisionGroup0 == ASW_COLLISION_GROUP_SHOTGUN_PELLET || 
+			collisionGroup0 == COLLISION_GROUP_WEAPON ||
+			collisionGroup0 == COLLISION_GROUP_PROJECTILE ||
+			collisionGroup0 == ASW_COLLISION_GROUP_ALIEN_MISSILE ||
+			collisionGroup0 == COLLISION_GROUP_PLAYER )	// NOTE: alien projectiles do not collide with marines using their normal touch functions.  Instead we do lag comped traces
+		{
+			return false;
+		}
+	}
+
+	if ( collisionGroup1 == ASW_COLLISION_GROUP_PLAYER_MISSILE )
+	{
+		if ( collisionGroup0 == ASW_COLLISION_GROUP_PLAYER_MISSILE ||
+			collisionGroup0 == ASW_COLLISION_GROUP_SHOTGUN_PELLET || 
+			collisionGroup0 == COLLISION_GROUP_DEBRIS || 
+			collisionGroup0 == COLLISION_GROUP_WEAPON ||
+			collisionGroup0 == COLLISION_GROUP_PROJECTILE ||
+			collisionGroup0 == COLLISION_GROUP_PLAYER ||
+			collisionGroup0 == ASW_COLLISION_GROUP_ALIEN_MISSILE )
+		{
+			return false;
+		}
 	}
 
 	// HL2 collision rules
@@ -3676,7 +4169,7 @@ void CAlienSwarm::CreateStandardEntities( void )
 //  and if the target is inside a flare radius
 bool CAlienSwarm::CanFlareAutoaimAt(CASW_Marine* pMarine, CBaseEntity *pEntity)
 {
-	if (!pMarine || !pEntity || !g_pHeadFlare)
+	if (!pMarine || !pEntity || !g_pHeadFlare || !pEntity->IsNPC() )
 		return false;
 
 	CASW_Weapon* pWeapon = pMarine->GetActiveASWWeapon();
@@ -3684,13 +4177,6 @@ bool CAlienSwarm::CanFlareAutoaimAt(CASW_Marine* pMarine, CBaseEntity *pEntity)
 		return false;
 
 	if (!pWeapon->ShouldFlareAutoaim())
-		return false;
-
-	// only aim at certain classes
-	CAI_BaseNPC* pNPC = dynamic_cast<CAI_BaseNPC*>(pEntity);
-	//CASW_SimpleAI* pAI = dynamic_cast<CASW_SimpleAI*>(pEntity);
-	//if (!pNPC && !pAI)
-	if (!pNPC)
 		return false;
 
 	// go through all our flares and check if this entity is inside any of them
@@ -4064,7 +4550,10 @@ void CAlienSwarm::RadiusDamage( const CTakeDamageInfo &info, const Vector &vecSr
 	}
 }
 
-void CAlienSwarm::FreezeAliensInRadius( CBaseEntity *pInflictor, float flFreezeAmount, const Vector &vecSrcIn, float flRadius )
+ConVar asw_stumble_knockback( "asw_stumble_knockback", "300", FCVAR_CHEAT, "Velocity given to aliens that get knocked back" );
+ConVar asw_stumble_lift( "asw_stumble_lift", "300", FCVAR_CHEAT, "Upwards velocity given to aliens that get knocked back" );
+
+void CAlienSwarm::StumbleAliensInRadius( CBaseEntity *pInflictor, const Vector &vecSrcIn, float flRadius )
 {
 	const int MASK_RADIUS_DAMAGE = MASK_SHOT&(~CONTENTS_HITBOX);
 	CBaseEntity *pEntity = NULL;
@@ -4088,7 +4577,7 @@ void CAlienSwarm::FreezeAliensInRadius( CBaseEntity *pInflictor, float flFreezeA
 			continue;
 
 		// don't stumble marines
-		if ( pEntity->Classify() == CLASS_ASW_MARINE )
+		if (pEntity->Classify() == CLASS_ASW_MARINE )
 		{
 			continue;
 		}
@@ -4162,10 +4651,240 @@ void CAlienSwarm::FreezeAliensInRadius( CBaseEntity *pInflictor, float flFreezeA
 				}
 			}
 		}
+
+		Vector vecToTarget = pAlien->WorldSpaceCenter() - pInflictor->WorldSpaceCenter();
+		vecToTarget.z = 0;
+		VectorNormalize( vecToTarget );
+		pAlien->Knockback( vecToTarget * asw_stumble_knockback.GetFloat() + Vector( 0, 0, 1 ) * asw_stumble_lift.GetFloat() );
+		pAlien->ForceFlinch( vecSrc );
+	}
+}
+
+void CAlienSwarm::ShockNearbyAliens( CASW_Marine *pMarine, CASW_Weapon *pWeaponSource )
+{
+	if ( !pMarine )
+		return;
+
+	const float flRadius = 160.0f;
+	const float flRadiusSqr = flRadius * flRadius;
+
+	// debug stun radius
+	//NDebugOverlay::Circle( GetAbsOrigin() + Vector( 0, 0, 1.0f ), QAngle( -90.0f, 0, 0 ), flRadius, 255, 0, 0, 0, true, 5.0f );
+
+	CAI_BaseNPC **ppAIs = g_AI_Manager.AccessAIs();
+	int nAIs = g_AI_Manager.NumAIs();
+
+	for ( int i = 0; i < nAIs; i++ )
+	{
+		CAI_BaseNPC *pNPC = ppAIs[ i ];
+
+		if( !pNPC->IsAlive() )
+			continue;
+
+		// ignore hidden objects
+		if ( pNPC->IsEffectActive( EF_NODRAW ) )
+			continue;
+
+		// Disregard things that want to be disregarded
+		if( pNPC->Classify() == CLASS_NONE )
+			continue; 
+
+		// Disregard bullseyes
+		if( pNPC->Classify() == CLASS_BULLSEYE )
+			continue;
+
+		// ignore marines
+		if( pNPC->Classify() == CLASS_ASW_MARINE || pNPC->Classify() == CLASS_ASW_COLONIST )
+			continue;
+
+		float flDist = (pMarine->GetAbsOrigin() - pNPC->GetAbsOrigin()).LengthSqr();
+		if( flDist > flRadiusSqr )
+			continue;
+
+		CRecipientFilter filter;
+		filter.AddAllPlayers();
+		UserMessageBegin( filter, "ASWEnemyZappedByThorns" );
+		WRITE_FLOAT( pMarine->entindex() );
+		WRITE_SHORT( pNPC->entindex() );
+		MessageEnd();
+
+		ClearMultiDamage();	
+		CTakeDamageInfo shockDmgInfo( pWeaponSource, pMarine, 5.0f, DMG_SHOCK );					
+		Vector vecDir = pNPC->WorldSpaceCenter() - pMarine->WorldSpaceCenter();
+		VectorNormalize( vecDir );
+		shockDmgInfo.SetDamagePosition( pNPC->WorldSpaceCenter() * vecDir * -20.0f );
+		shockDmgInfo.SetDamageForce( vecDir );
+		shockDmgInfo.ScaleDamageForce( 1.0 );
+		shockDmgInfo.SetWeapon( pWeaponSource );
+
+		trace_t tr;
+		UTIL_TraceLine( pMarine->WorldSpaceCenter(), pNPC->WorldSpaceCenter(), MASK_SHOT, pMarine, COLLISION_GROUP_NONE, &tr );
+		pNPC->DispatchTraceAttack( shockDmgInfo, vecDir, &tr );
+		ApplyMultiDamage();
+	}
+}
+
+void CAlienSwarm::FreezeAliensInRadius( CBaseEntity *pInflictor, float flFreezeAmount, const Vector &vecSrcIn, float flRadius )
+{
+	const int MASK_RADIUS_DAMAGE = MASK_SHOT&(~CONTENTS_HITBOX);
+	CBaseEntity *pEntity = NULL;
+	trace_t		tr;
+	Vector		vecSpot;
+	int nFrozen = 0;
+	Vector vecSrc = vecSrcIn;
+
+	vecSrc.z += 1;// in case grenade is lying on the ground
+
+	float flHalfRadiusSqr = Square( flRadius / 2.0f );
+	//float flMarineHalfRadiusSqr = flHalfRadiusSqr * asw_marine_explosion_protection.GetFloat();
+
+	// iterate on all entities in the vicinity.
+	for ( CEntitySphereQuery sphere( vecSrc, flRadius ); (pEntity = sphere.GetCurrentEntity()) != NULL; sphere.NextEntity() )
+	{
+		if ( pEntity->m_takedamage == DAMAGE_NO )
+			continue;
+
+		if ( !pEntity->IsNPC() )
+			continue;
+
+		// don't stumble marines
+		if ( pEntity->Classify() == CLASS_ASW_MARINE )
+		{
+#ifdef GAME_DLL		
+			// but, do extinguish them if they are on fire
+			CBaseAnimating *pAnim = assert_cast<CBaseAnimating *>(pEntity);
+			if ( pAnim->IsOnFire() )
+			{
+				CEntityFlame *pFireChild = dynamic_cast<CEntityFlame *>( pAnim->GetEffectEntity() );
+				if ( pFireChild )
+				{
+					pAnim->SetEffectEntity( NULL );
+					UTIL_Remove( pFireChild );	
+				}			
+				pAnim->Extinguish();
+			}
+#endif
+			continue;
+		}
+
+		CASW_Alien *pAlien = dynamic_cast< CASW_Alien* >( pEntity );
+		if ( !pAlien )
+			continue;
+
+		// Check that the explosion can 'see' this entity.
+		vecSpot = pEntity->BodyTarget( vecSrc, false );
+		UTIL_TraceLine( vecSrc, vecSpot, MASK_RADIUS_DAMAGE, pInflictor, COLLISION_GROUP_NONE, &tr );
+
+
+		if ( tr.fraction != 1.0 )
+		{
+			if ( IsExplosionTraceBlocked(&tr) )
+			{
+				if( ShouldUseRobustRadiusDamage( pEntity ) )
+				{
+					if( vecSpot.DistToSqr( vecSrc ) > flHalfRadiusSqr )
+					{
+						// Only use robust model on a target within one-half of the explosion's radius.
+						continue;
+					}
+
+					Vector vecToTarget = vecSpot - tr.endpos;
+					VectorNormalize( vecToTarget );
+
+					// We're going to deflect the blast along the surface that 
+					// interrupted a trace from explosion to this target.
+					Vector vecUp, vecDeflect;
+					CrossProduct( vecToTarget, tr.plane.normal, vecUp );
+					CrossProduct( tr.plane.normal, vecUp, vecDeflect );
+					VectorNormalize( vecDeflect );
+
+					// Trace along the surface that intercepted the blast...
+					UTIL_TraceLine( tr.endpos, tr.endpos + vecDeflect * ROBUST_RADIUS_PROBE_DIST, MASK_RADIUS_DAMAGE, pInflictor, COLLISION_GROUP_NONE, &tr );
+					//NDebugOverlay::Line( tr.startpos, tr.endpos, 255, 255, 0, false, 10 );
+
+					// ...to see if there's a nearby edge that the explosion would 'spill over' if the blast were fully simulated.
+					UTIL_TraceLine( tr.endpos, vecSpot, MASK_RADIUS_DAMAGE, pInflictor, COLLISION_GROUP_NONE, &tr );
+					//NDebugOverlay::Line( tr.startpos, tr.endpos, 255, 0, 0, false, 10 );
+
+					if( tr.fraction != 1.0 && tr.DidHitWorld() )
+					{
+						// Still can't reach the target.
+						continue;
+					}
+					// else fall through
+				}
+				else
+				{
+					continue;
+				}
+			}
+
+			// UNDONE: Probably shouldn't let children block parents either?  Or maybe those guys should set their owner if they want this behavior?
+			if( tr.m_pEnt && tr.m_pEnt != pEntity && tr.m_pEnt->GetOwnerEntity() != pEntity )
+			{
+				// Some entity was hit by the trace, meaning the explosion does not have clear
+				// line of sight to the entity that it's trying to hurt. If the world is also
+				// blocking, we do no damage.
+				//CBaseEntity *pBlockingEntity = tr.m_pEnt;
+				//Msg( "%s may be blocked by %s...", pEntity->GetClassname(), pBlockingEntity->GetClassname() );
+
+				UTIL_TraceLine( vecSrc, vecSpot, CONTENTS_SOLID, pInflictor, COLLISION_GROUP_NONE, &tr );
+
+				if( tr.fraction != 1.0 )
+				{
+					continue;
+				}
+			}
+		}
 #ifdef GAME_DLL
+		CBaseAnimating *pAnim = pAlien;
+		if ( pAnim->IsOnFire() )
+		{
+			CEntityFlame *pFireChild = dynamic_cast<CEntityFlame *>( pAnim->GetEffectEntity() );
+			if ( pFireChild )
+			{
+				pAnim->SetEffectEntity( NULL );
+				UTIL_Remove( pFireChild );	
+			}			
+			pAnim->Extinguish();
+		}
+
 		pAlien->Freeze( flFreezeAmount, pInflictor, NULL );
+		nFrozen++;
 #endif
 	}
+#ifdef GAME_DLL
+	if ( nFrozen >= 6 )
+	{
+		CASW_Marine *pMarine = dynamic_cast<CASW_Marine*>( pInflictor );
+		if ( pMarine && pMarine->IsInhabited() && pMarine->GetCommander() )
+		{
+			//pMarine->GetCommander()->AwardAchievement( ACHIEVEMENT_ASW_FREEZE_GRENADE );
+			if ( pMarine->GetMarineResource() )
+			{
+				pMarine->GetMarineResource()->m_bFreezeGrenadeMedal = true;
+			}
+		}
+	}
+#endif
+}
+
+void CAlienSwarm::ClientCommandKeyValues( edict_t *pEntity, KeyValues *pKeyValues )
+{
+#ifdef GAME_DLL
+
+	CASW_Player *pPlayer = ( CASW_Player * )CBaseEntity::Instance( pEntity );
+	if ( !pPlayer )
+		return;
+
+	char const *szCommand = pKeyValues->GetName();
+
+	if ( FStrEq( szCommand, "XPUpdate" ) )
+	{
+		pPlayer->SetNetworkedExperience( pKeyValues->GetInt( "xp" ) );
+		pPlayer->SetNetworkedPromotion( pKeyValues->GetInt( "pro" ) );
+	}
+#endif
 }
 
 //-----------------------------------------------------------------------------
@@ -4184,12 +4903,89 @@ bool CAlienSwarm::ClientCommand( CBaseEntity *pEdict, const CCommand &args )
 	if ( pPlayer->ClientCommand( args ) )
 		return true;
 
+	const char *pcmd = args[0];
+	if ( FStrEq( pcmd, "achievement_earned" ) )
+	{
+		CASW_Player *pPlayer = static_cast<CASW_Player*>( pEdict );
+		if ( pPlayer && pPlayer->ShouldAnnounceAchievement() )
+		{
+			// let's check this came from the client .dll and not the console
+			unsigned short mask = UTIL_GetAchievementEventMask();
+			int iPlayerID = pPlayer->GetUserID();
+
+			int iAchievement = atoi( args[1] ) ^ mask;
+			int code = ( iPlayerID ^ iAchievement ) ^ mask;
+
+			if ( code == atoi( args[2] ) )
+			{
+				IGameEvent * event = gameeventmanager->CreateEvent( "achievement_earned" );
+				if ( event )
+				{
+					event->SetInt( "player", pEdict->entindex() );
+					event->SetInt( "achievement", iAchievement );
+					gameeventmanager->FireEvent( event );
+				}
+
+				pPlayer->OnAchievementEarned( iAchievement );
+
+				CASW_Marine_Resource *pMR = NULL;
+				if ( pPlayer->GetMarine() )
+				{
+					pMR = pPlayer->GetMarine()->GetMarineResource();
+				}
+				if ( !pMR )
+				{
+					pMR = ASWGameResource()->GetFirstMarineResourceForPlayer( pPlayer );
+				}
+				
+				if ( pMR )
+				{
+					pMR->m_aAchievementsEarned.AddToTail( iAchievement );
+
+					if ( pMR->m_bAwardedMedals )
+					{
+						// already earned medals, i.e. this achievement was earned during the debrief.
+						//  need to update the medal string with the new achievement
+
+						bool bHasMedal = false;
+						for ( int i = 0; i < pMR->m_CharMedals.Count(); i++ )
+						{
+							if ( MedalMatchesAchievement( pMR->m_CharMedals[i], iAchievement ) )
+							{
+								bHasMedal = true;
+								break;
+							}
+						}
+						
+						if ( !bHasMedal )
+						{
+							char achievement_buffer[ 255 ];
+							achievement_buffer[0] = 0;
+
+							if ( pMR->m_MedalsAwarded.Get()[0] )
+							{
+								Q_snprintf( achievement_buffer, sizeof( achievement_buffer ), "%s %d", pMR->m_MedalsAwarded.Get(), -iAchievement );
+							}
+							else
+							{
+								Q_snprintf( achievement_buffer, sizeof( achievement_buffer ), "%d", -iAchievement );
+							}
+							Q_snprintf( pMR->m_MedalsAwarded.GetForModify(), 255, "%s", achievement_buffer );
+						}
+					}
+				}
+			}
+		}
+
+		return true;
+	}
+
 	return false;
 }
 
 #endif // #ifndef CLIENT_DLL
 
-bool CAlienSwarm::CanSpendPoint(CASW_Player *pPlayer, int iProfileIndex, int iSkillIndex)
+bool CAlienSwarm::CanSpendPoint(CASW_Player *pPlayer, int iProfileIndex, int nSkillSlot)
 {
 	if (!IsCampaignGame() || !ASWGameResource() || !pPlayer)
 	{
@@ -4200,9 +4996,8 @@ bool CAlienSwarm::CanSpendPoint(CASW_Player *pPlayer, int iProfileIndex, int iSk
 	CASW_Game_Resource *pGameResource = ASWGameResource();
 	// only allow spending if we have the marine selected in multiplayer
 	CASW_Marine_Profile *pProfile = NULL;
-	bool bHasPrereq = false;
-	//Msg("CanSpendPoint sel=%d multi=%d ", pGameResource->IsRosterSelected(iProfileIndex), IsMultiplayer());
-	if (pGameResource->IsRosterSelected(iProfileIndex) || !IsMultiplayer())
+
+	if ( pGameResource->IsRosterSelected(iProfileIndex) || IsOfflineGame() )
 	{
 		bool bSelectedByMe = false;
 		for (int i=0; i<pGameResource->GetMaxMarineResources();i++)
@@ -4212,19 +5007,10 @@ bool CAlienSwarm::CanSpendPoint(CASW_Player *pPlayer, int iProfileIndex, int iSk
 			{
 				pProfile = pMarineResource->GetProfile();
 				bSelectedByMe = (pMarineResource->GetCommander() == pPlayer);
-
-				// while we have the profile, check if marine is trying to spend a skill that has prereqs
-				if (iSkillIndex == 1)
-				{
-					if (pProfile && pProfile->GetMarineClass() == MARINE_CLASS_MEDIC)
-						bHasPrereq = true;
-					else if (pProfile && pProfile->GetMarineClass() == MARINE_CLASS_SPECIAL_WEAPONS)
-						bHasPrereq = true;
-				}
 				break;
 			}
 		}
-		if (!bSelectedByMe && IsMultiplayer())
+		if (!bSelectedByMe && !IsOfflineGame() )
 		{
 			//Msg("Returning false because this is multiplayer and he's not selected by me\n");
 			return false;
@@ -4250,32 +5036,21 @@ bool CAlienSwarm::CanSpendPoint(CASW_Player *pPlayer, int iProfileIndex, int iSk
 		return false;
 	}
 	
-	int iCurrentSkillNum = ASWGameResource()->GetMarineSkill(iProfileIndex, iSkillIndex);
-	int iMaxSkillNum = ASWGameResource()->GetMaxSkillPoints(pProfile, iSkillIndex);
-	int iSparePoints = ASWGameResource()->GetMarineSkill(iProfileIndex, ASW_NUM_MARINE_SKILLS - 1);
-
-	// check it's not a prereq skill (sw or medic)
-	if (bHasPrereq)
-	{
-		int iPreSkill = ASWGameResource()->GetMarineSkill(iProfileIndex, 0);
-		if (iPreSkill < 5)
-		{
-			//Msg("returning false cos of prereq\n");
-			return false;	// prereq isn't maxed
-		}
-	}
+	int iCurrentSkillValue = ASWGameResource()->GetMarineSkill( iProfileIndex, nSkillSlot );
+	int iMaxSkillValue = MarineSkills()->GetMaxSkillPoints( pProfile->GetSkillMapping( nSkillSlot ) );
+	int iSparePoints = ASWGameResource()->GetMarineSkill( iProfileIndex, ASW_SKILL_SLOT_SPARE );
 	
 	//Msg("returning comparison\n");
-	return ((iCurrentSkillNum < iMaxSkillNum) && (iSparePoints > 0));
+	return ((iCurrentSkillValue < iMaxSkillValue) && (iSparePoints > 0));
 }
 
 #ifndef CLIENT_DLL
-bool CAlienSwarm::SpendSkill(int iProfileIndex, int iSkillIndex)
+bool CAlienSwarm::SpendSkill(int iProfileIndex, int nSkillSlot)
 {
 	if (iProfileIndex < 0 || iProfileIndex >= ASW_NUM_MARINE_PROFILES )
 		return false;
 
-	if (iSkillIndex < 0 || iSkillIndex >= ASW_NUM_MARINE_SKILLS - 1)		// -1 since the last skill is 'spare' points
+	if (nSkillSlot < 0 || nSkillSlot >= ASW_SKILL_SLOT_SPARE)		// -1 since the last skill is 'spare' points
 		return false;
 
 	if (!ASWGameResource() || !IsCampaignGame())
@@ -4285,12 +5060,12 @@ bool CAlienSwarm::SpendSkill(int iProfileIndex, int iSkillIndex)
 	if (!pProfile)
 		return false;
 
-	int iCurrentSkillNum = ASWGameResource()->GetMarineSkill(iProfileIndex, iSkillIndex);
-	int iMaxSkillNum = ASWGameResource()->GetMaxSkillPoints(pProfile, iSkillIndex);
-	int iSparePoints = ASWGameResource()->GetMarineSkill(iProfileIndex, ASW_NUM_MARINE_SKILLS - 1);
+	int iCurrentSkillValue = ASWGameResource()->GetMarineSkill(iProfileIndex, nSkillSlot);
+	int iMaxSkillValue = MarineSkills()->GetMaxSkillPoints( pProfile->GetSkillMapping( nSkillSlot ) );
+	int iSparePoints = ASWGameResource()->GetMarineSkill(iProfileIndex, ASW_SKILL_SLOT_SPARE);
 
 	// skill is maxed out
-	if (iCurrentSkillNum >= iMaxSkillNum)
+	if (iCurrentSkillValue >= iMaxSkillValue)
 		return false;
 
 	// check we have some spare points
@@ -4307,8 +5082,8 @@ bool CAlienSwarm::SpendSkill(int iProfileIndex, int iSkillIndex)
 		return false;
 
 	// spend the point
-	pSave->IncreaseMarineSkill(iProfileIndex, iSkillIndex);
-	pSave->ReduceMarineSkill(iProfileIndex, ASW_NUM_MARINE_SKILLS - 1);
+	pSave->IncreaseMarineSkill(iProfileIndex, nSkillSlot);
+	pSave->ReduceMarineSkill(iProfileIndex, ASW_SKILL_SLOT_SPARE);
 	ASWGameResource()->UpdateMarineSkills(pSave);
 	pSave->SaveGameToFile();	// save with the new stats
 
@@ -4317,7 +5092,7 @@ bool CAlienSwarm::SpendSkill(int iProfileIndex, int iSkillIndex)
 	users.MakeReliable();
 	UserMessageBegin( users, "ASWSkillSpent" );
 		WRITE_BYTE( iProfileIndex );
-		WRITE_BYTE( iSkillIndex );
+		WRITE_BYTE( nSkillSlot );
 	MessageEnd();
 
 	return true;
@@ -4346,6 +5121,8 @@ bool CAlienSwarm::SkillsUndo(CASW_Player *pPlayer, int iProfileIndex)
 	if (!ASWGameResource()->GetCampaignSave()->IsMarineAlive(iProfileIndex))
 		return false;
 
+	bool bSinglePlayer = ASWGameResource()->IsOfflineGame();
+
 	// check we have this marine selected
 	CASW_Game_Resource *pGameResource = ASWGameResource();
 	if (pGameResource->IsRosterSelected(iProfileIndex))
@@ -4357,13 +5134,13 @@ bool CAlienSwarm::SkillsUndo(CASW_Player *pPlayer, int iProfileIndex)
 			if (pMarineResource && pMarineResource->GetProfile()->m_ProfileIndex == iProfileIndex)
 			{
 				bSelectedByMe = (pMarineResource->GetCommander() == pPlayer);
-				break;
+				break;                                     
 			}
 		}
 		if (!bSelectedByMe)
 			return false;
 	}
-	else if (gpGlobals->maxClients > 1)	// has to be selected in multiplayer to manipulate skills
+	else if (!bSinglePlayer)	// has to be selected in multiplayer to manipulate skills
 		return false;
 
 
@@ -4377,23 +5154,41 @@ bool CAlienSwarm::SkillsUndo(CASW_Player *pPlayer, int iProfileIndex)
 void CAlienSwarm::OnSkillLevelChanged( int iNewLevel )
 {
 	Msg("Skill level changed\n");
-	if (GetGameState() > ASW_GS_BRIEFING)
+	if ( !( GetGameState() == ASW_GS_BRIEFING || GetGameState() == ASW_GS_DEBRIEF ) )
 	{
 		m_bCheated = true;
 	}
+
+	const char *szDifficulty = "normal";
 	if (iNewLevel == 1)	//  easy
+	{
 		m_iMissionDifficulty = 3;
+		szDifficulty = "easy";
+	}
 	else if (iNewLevel == 3) // hard
+	{
 		m_iMissionDifficulty = 7;
+		szDifficulty = "hard";
+	}
 	else if (iNewLevel == 4) // insane
+	{
 		m_iMissionDifficulty = 10;
+		szDifficulty = "insane";
+	}
+	else if (iNewLevel == 5) // imba
+	{
+		m_iMissionDifficulty = 13;
+		szDifficulty = "imba";
+	}
 	else  // normal
+	{
 		m_iMissionDifficulty = 5;
+	}
 
 	// modify mission difficulty by campaign modifier
-	if (IsCampaignGame())
+	if ( IsCampaignGame() )
 	{				
-		if (GetCampaignInfo() && GetCampaignSave())
+		if ( GetCampaignInfo() && GetCampaignSave() && !GetCampaignSave()->UsingFixedSkillPoints() )
 		{
 			int iCurrentLoc = GetCampaignSave()->m_iCurrentPosition;
 			CASW_Campaign_Info::CASW_Campaign_Mission_t* mission = GetCampaignInfo()->GetMission(iCurrentLoc);
@@ -4404,21 +5199,53 @@ void CAlienSwarm::OnSkillLevelChanged( int iNewLevel )
 		}
 	}
 
+	// reduce difficulty by 1 for each missing marine
+	if ( ASWGameResource() && asw_adjust_difficulty_by_number_of_marines.GetBool() )
+	{
+		int nMarines = ASWGameResource()->GetNumMarines( NULL, false );
+		if ( nMarines == 3 )
+		{
+			m_iMissionDifficulty--;
+		}
+		else if ( nMarines <= 2 )
+		{
+			m_iMissionDifficulty -= 2;
+		}
+	}
+	// make sure difficulty doesn't go too low
+	m_iMissionDifficulty = MAX( m_iMissionDifficulty, 2 );
+
 	// modify health of all live aliens
-	FindAndModifyAlienHealth("asw_drone");
-	FindAndModifyAlienHealth("asw_drone_jumper");
-	FindAndModifyAlienHealth("asw_simple_drone");
-	FindAndModifyAlienHealth("asw_parasite");
-	//ModifyAlienHealth("asw_grub");
-	FindAndModifyAlienHealth("asw_buzzer");
-	FindAndModifyAlienHealth("asw_shieldbug");		
-	FindAndModifyAlienHealth("asw_queen");
+	if ( ASWSpawnManager() )
+	{
+		for ( int i = 0; i < ASWSpawnManager()->GetNumAlienClasses(); i++ )
+		{
+			FindAndModifyAlienHealth( ASWSpawnManager()->GetAlienClass( i )->m_pszAlienClass );
+		}
+	}
+
+	if ( gameeventmanager )
+	{
+		IGameEvent * event = gameeventmanager->CreateEvent( "difficulty_changed" );
+		if ( event )
+		{
+			event->SetInt( "newDifficulty", iNewLevel );
+			event->SetInt( "oldDifficulty", m_iSkillLevel );
+			event->SetString( "strDifficulty", szDifficulty );
+			gameeventmanager->FireEvent( event );
+		}
+	}
+
+	UpdateMatchmakingTagsCallback( NULL, "0", 0.0f );
 		
 	m_iSkillLevel = iNewLevel;
 }
 
 void CAlienSwarm::FindAndModifyAlienHealth(const char *szClass)
 {
+	if ( !szClass || szClass[0] == 0 )
+		return;
+
 	CBaseEntity* pEntity = NULL;
 	while ((pEntity = gEntList.FindEntityByClassname( pEntity, szClass )) != NULL)
 	{
@@ -4430,12 +5257,43 @@ void CAlienSwarm::FindAndModifyAlienHealth(const char *szClass)
 	}
 }
 
+void CAlienSwarm::RequestSkill( CASW_Player *pPlayer, int nSkill )
+{
+	if ( !( m_iGameState == ASW_GS_BRIEFING || m_iGameState == ASW_GS_DEBRIEF ) )	// don't allow skill change outside of briefing
+		return;
+
+	if ( nSkill >= 1 && nSkill <= 5 && ASWGameResource() && ASWGameResource()->GetLeader() == pPlayer )
+	{
+		ConVar *var = (ConVar *)cvar->FindVar( "asw_skill" );
+		if (var)
+		{
+			int iOldSkill = var->GetInt();
+
+			var->SetValue( nSkill );
+
+			if ( iOldSkill != var->GetInt() )
+			{
+				CReliableBroadcastRecipientFilter filter;
+				filter.RemoveRecipient( pPlayer );		// notify everyone except the player changing the difficulty level
+				switch(var->GetInt())
+				{
+				case 1: UTIL_ClientPrintFilter( filter, ASW_HUD_PRINTTALKANDCONSOLE, "#asw_set_difficulty_easy", pPlayer->GetPlayerName() ); break;
+				case 2: UTIL_ClientPrintFilter( filter, ASW_HUD_PRINTTALKANDCONSOLE, "#asw_set_difficulty_normal", pPlayer->GetPlayerName() ); break;
+				case 3: UTIL_ClientPrintFilter( filter, ASW_HUD_PRINTTALKANDCONSOLE, "#asw_set_difficulty_hard", pPlayer->GetPlayerName() ); break;
+				case 4: UTIL_ClientPrintFilter( filter, ASW_HUD_PRINTTALKANDCONSOLE, "#asw_set_difficulty_insane", pPlayer->GetPlayerName() ); break;
+				case 5: UTIL_ClientPrintFilter( filter, ASW_HUD_PRINTTALKANDCONSOLE, "#asw_set_difficulty_imba", pPlayer->GetPlayerName() ); break;
+				}
+			}
+		}
+	}
+}
+
 void CAlienSwarm::RequestSkillUp(CASW_Player *pPlayer)
 {
 	if (m_iGameState != ASW_GS_BRIEFING)	// don't allow skill change outside of briefing
 		return;
 
-	if (m_iSkillLevel < 4 && ASWGameResource() && ASWGameResource()->GetLeader() == pPlayer)
+	if (m_iSkillLevel < 5 && ASWGameResource() && ASWGameResource()->GetLeader() == pPlayer)
 	{
 		ConVar *var = (ConVar *)cvar->FindVar( "asw_skill" );
 		if (var)
@@ -4464,7 +5322,7 @@ void CAlienSwarm::RequestSkillDown(CASW_Player *pPlayer)
 }
 
 // alters alien health by 20% per notch away from 8
-int CAlienSwarm::ModifyAlienHealthBySkillLevel(int health)
+float CAlienSwarm::ModifyAlienHealthBySkillLevel(float health)
 {
 	float fDiff = GetMissionDifficulty() - 5;
 	float f = 1.0 + fDiff * asw_difficulty_alien_health_step.GetFloat();
@@ -4494,7 +5352,7 @@ void CAlienSwarm::ClientSettingsChanged( CBasePlayer *pPlayer )
 
 	// first check if new name is really different
 	if (  pszOldName[0] != 0 && 
-		  Q_strncmp( pszOldName, pszNewName, MAX_PLAYER_NAME_LENGTH-1 ) )
+		  Q_strncmp( pszOldName, pszNewName, ASW_MAX_PLAYER_NAME_LENGTH-1 ) )
 	{
 		// ok, player send different name
 
@@ -4639,6 +5497,7 @@ void CAlienSwarm::SetLeaderVote(CASW_Player *pPlayer, int iPlayerIndex)
 		if (pOtherPlayer && pOtherPlayer != pPlayer)
 		{
 			ASWGameResource()->SetLeader(pOtherPlayer);
+			CASW_Game_Resource::s_bLeaderGivenDifficultySuggestion = false;
 			UTIL_ClientPrintAll(ASW_HUD_PRINTTALKANDCONSOLE, "#asw_player_made_leader", pOtherPlayer->GetPlayerName());
 			ClearLeaderKickVotes(pOtherPlayer, true, false);
 			return;
@@ -4709,6 +5568,7 @@ void CAlienSwarm::SetLeaderVote(CASW_Player *pPlayer, int iPlayerIndex)
 		if (pOtherPlayer)
 		{
 			ASWGameResource()->SetLeader(pOtherPlayer);
+			CASW_Game_Resource::s_bLeaderGivenDifficultySuggestion = false;
 			UTIL_ClientPrintAll(ASW_HUD_PRINTTALKANDCONSOLE, "#asw_player_made_leader", pOtherPlayer->GetPlayerName());
 			ClearLeaderKickVotes(pOtherPlayer, true, false);
 		}
@@ -4811,8 +5671,23 @@ void CAlienSwarm::SetKickVote(CASW_Player *pPlayer, int iPlayerIndex)
 			Msg("kick voting %d out (votes %d/%d)\n", iPlayerIndex, iVotes, iVotesNeeded);
 			ClientPrint( pOtherPlayer, HUD_PRINTCONSOLE, "#asw_kicked_by_vote" );
 			UTIL_ClientPrintAll(ASW_HUD_PRINTTALKANDCONSOLE, "#asw_player_kicked", pOtherPlayer->GetPlayerName());
+
+			bool bPlayerCrashed = false;
+			INetChannelInfo *pNetChanInfo = engine->GetPlayerNetInfo( pOtherPlayer->entindex() );
+			if ( !pNetChanInfo || pNetChanInfo->IsTimingOut() )
+			{
+				// don't ban the player
+				DevMsg( "Will not ban kicked player: net channel was idle for %.2f sec.\n", pNetChanInfo ? pNetChanInfo->GetTimeSinceLastReceived() : 0.0f );
+				bPlayerCrashed = true;
+			}
+			if ( ( sv_vote_kick_ban_duration.GetInt() > 0 ) && !bPlayerCrashed )
+			{
+				// don't roll the kick command into this, it will fail on a lan, where kickid will go through
+				engine->ServerCommand( CFmtStr( "banid %d %d;", sv_vote_kick_ban_duration.GetInt(), pOtherPlayer->GetUserID() ) );
+			}
+
 			char buffer[256];
-			Q_snprintf(buffer, sizeof(buffer), "asw_kick %s\n", pOtherPlayer->GetPlayerName());
+			Q_snprintf(buffer, sizeof(buffer), "kickid %d\n", pOtherPlayer->GetUserID());
 			Msg("sending command: %s\n", buffer);
 			engine->ServerCommand(buffer);			
 
@@ -4837,7 +5712,7 @@ void CAlienSwarm::SetKickVote(CASW_Player *pPlayer, int iPlayerIndex)
 	}
 }
 
-void CAlienSwarm::StartVote(CASW_Player *pPlayer, int iVoteType, const char *szVoteName)
+void CAlienSwarm::StartVote(CASW_Player *pPlayer, int iVoteType, const char *szVoteName, int nCampaignIndex)
 {
 	if (!pPlayer)
 		return;
@@ -4848,7 +5723,7 @@ void CAlienSwarm::StartVote(CASW_Player *pPlayer, int iVoteType, const char *szV
 		return;
 	}
 
-	if (iVoteType < ASW_VOTE_CAMPAIGN || iVoteType > ASW_VOTE_SINGLE_MISSION)
+	if (iVoteType < ASW_VOTE_SAVED_CAMPAIGN || iVoteType > ASW_VOTE_CHANGE_MISSION)
 		return;
 
 	// Check this is a valid vote, i.e.:
@@ -4861,7 +5736,7 @@ void CAlienSwarm::StartVote(CASW_Player *pPlayer, int iVoteType, const char *szV
 
 	IASW_Mission_Chooser_Source* pMissionSource = missionchooser->LocalMissionSource();
 
-	if (iVoteType == ASW_VOTE_SINGLE_MISSION && !pMissionSource->MissionExists(szVoteName, true))
+	if (iVoteType == ASW_VOTE_CHANGE_MISSION && !pMissionSource->MissionExists(szVoteName, true))
 	{
 		ClientPrint(pPlayer, ASW_HUD_PRINTTALKANDCONSOLE, "#asw_mission_doesnt_exist");
 		return;
@@ -4871,23 +5746,34 @@ void CAlienSwarm::StartVote(CASW_Player *pPlayer, int iVoteType, const char *szV
 		ClientPrint(pPlayer, ASW_HUD_PRINTTALKANDCONSOLE, "#asw_save_doesnt_exist");
 		return;
 	}
-	if (iVoteType == ASW_VOTE_CAMPAIGN && !pMissionSource->CampaignExists(szVoteName))
+
+	ASW_Mission_Chooser_Mission *pContainingCampaign = NULL;
+	if ( iVoteType == ASW_VOTE_CHANGE_MISSION && nCampaignIndex != -1 )
 	{
-		ClientPrint(pPlayer, ASW_HUD_PRINTTALKANDCONSOLE, "#asw_campaign_doesnt_exist");
-		return;
+		pContainingCampaign = pMissionSource->GetCampaign( nCampaignIndex );
+		if ( !pContainingCampaign )
+		{
+			ClientPrint(pPlayer, ASW_HUD_PRINTTALKANDCONSOLE, "#asw_campaign_doesnt_exist");
+			return;
+		}
 	}
 
 	// start the new vote!
 	m_iCurrentVoteType = iVoteType;
 	Q_strncpy( m_szCurrentVoteName, szVoteName, 128 );
 	// store a pretty description if we can
-	if (iVoteType == ASW_VOTE_SINGLE_MISSION)
+	if (iVoteType == ASW_VOTE_CHANGE_MISSION)
 	{		
 		Q_strncpy( m_szCurrentVoteDescription.GetForModify(), pMissionSource->GetPrettyMissionName(szVoteName), 128 );
-	}	
-	else if (iVoteType == ASW_VOTE_CAMPAIGN)
-	{
-		Q_strncpy( m_szCurrentVoteDescription.GetForModify(), pMissionSource->GetPrettyCampaignName(szVoteName), 128 );
+		Q_strncpy( m_szCurrentVoteMapName.GetForModify(), szVoteName, 128 );
+		if ( !pContainingCampaign )
+		{
+			Q_strncpy( m_szCurrentVoteCampaignName.GetForModify(), "", 128 );
+		}
+		else
+		{
+			Q_strncpy( m_szCurrentVoteCampaignName.GetForModify(), pContainingCampaign->m_szMissionName, 128 );
+		}
 	}
 	else if (iVoteType == ASW_VOTE_SAVED_CAMPAIGN)
 	{		
@@ -4908,7 +5794,7 @@ void CAlienSwarm::StartVote(CASW_Player *pPlayer, int iVoteType, const char *szV
 	
 	// print a message telling players about the new vote that has started and how to bring up their voting options
 	const char *desc = m_szCurrentVoteDescription;
-	if (iVoteType == ASW_VOTE_SINGLE_MISSION)
+	if (iVoteType == ASW_VOTE_CHANGE_MISSION)
 	{
 		UTIL_ClientPrintAll(ASW_HUD_PRINTTALKANDCONSOLE, "#asw_vote_mission_start", pPlayer->GetPlayerName(), desc);		
 	}
@@ -4916,12 +5802,12 @@ void CAlienSwarm::StartVote(CASW_Player *pPlayer, int iVoteType, const char *szV
 	{
 		UTIL_ClientPrintAll(ASW_HUD_PRINTTALKANDCONSOLE, "#asw_vote_saved_start", pPlayer->GetPlayerName(), desc);		
 	}
-	else if (iVoteType == ASW_VOTE_CAMPAIGN)
-	{
-		UTIL_ClientPrintAll(ASW_HUD_PRINTTALKANDCONSOLE, "#asw_vote_campaign_start", pPlayer->GetPlayerName(), desc);		
-	}
+// 	else if (iVoteType == ASW_VOTE_CAMPAIGN)
+// 	{
+// 		UTIL_ClientPrintAll(ASW_HUD_PRINTTALKANDCONSOLE, "#asw_vote_campaign_start", pPlayer->GetPlayerName(), desc);		
+// 	}
 
-	UTIL_ClientPrintAll(ASW_HUD_PRINTTALKANDCONSOLE, "#asw_press_f1");
+	//UTIL_ClientPrintAll(ASW_HUD_PRINTTALKANDCONSOLE, "#asw_press_vote_key", "^%playerlist%" );
 	CastVote(pPlayer, true);
 }
 
@@ -4965,14 +5851,14 @@ void CAlienSwarm::CastVote(CASW_Player *pPlayer, bool bVoteYes)
 // removes a player's vote from the current vote (used when they disconnect)
 void CAlienSwarm::RemoveVote(CASW_Player *pPlayer)
 {
-	if (!pPlayer || pPlayer->m_iMapVoted == 0)
+	if (!pPlayer || pPlayer->m_iMapVoted.Get() == 0)
 		return;
 
 	if (m_iCurrentVoteType == ASW_VOTE_NONE)
 		return;
 
 	// count his vote
-	if (pPlayer->m_iMapVoted == 2)
+	if (pPlayer->m_iMapVoted.Get() == 2)
 		m_iCurrentVoteYes--;
 	else
 		m_iCurrentVoteNo--;
@@ -4981,7 +5867,7 @@ void CAlienSwarm::RemoveVote(CASW_Player *pPlayer)
 }
 
 void CAlienSwarm::UpdateVote()
-{	
+{
 	if (m_iCurrentVoteType == ASW_VOTE_NONE)
 		return;
 
@@ -4994,6 +5880,8 @@ void CAlienSwarm::UpdateVote()
 	if ((float(iNumPlayers) * asw_vote_map_fraction.GetFloat()) > iNeededVotes)
 		iNeededVotes++;
 
+	bool bSinglePlayer = ASWGameResource() && ASWGameResource()->IsOfflineGame();
+
 	if (m_iCurrentVoteYes >= iNeededVotes)
 	{
 		if (ASWGameResource())
@@ -5001,39 +5889,39 @@ void CAlienSwarm::UpdateVote()
 
 		// make it so
 		UTIL_ClientPrintAll( ASW_HUD_PRINTTALKANDCONSOLE, "#asw_vote_passed" );
-		if (m_iCurrentVoteType == ASW_VOTE_SINGLE_MISSION)
+		if (m_iCurrentVoteType == ASW_VOTE_CHANGE_MISSION)
 		{
 			// if we're ingame, then upload for state (we don't do this once the mission is over, as stats are already sent on MissionComplete)
 			// stats todo:
 			//if (GetGameState() == ASW_GS_INGAME && ASWGameStats())
 				//ASWGameStats()->AddMapRecord();
 
-			// changes level into single mission mode
-			engine->ChangeLevel(GetCurrentVoteName(), NULL);
-		}
-		else if (m_iCurrentVoteType == ASW_VOTE_CAMPAIGN)
-		{
-			// if we're ingame, then upload for state (we don't do this once the mission is over, as stats are already sent on MissionComplete)
-			// stats todO:
-			//if (GetGameState() == ASW_GS_INGAME && ASWGameStats())
-				//ASWGameStats()->AddMapRecord();
-
-			// start a new campaign
-			const char *pNewSaveName = GenerateNewSaveGameName();
-			if (!pNewSaveName)
+			const char *szCampaignName = GetCurrentVoteCampaignName();
+			if ( !szCampaignName || !szCampaignName[0] )
 			{
-				Msg("Error! No more room for autogenerated save names, delete some save games!\n");
-				return;
+				// changes level into single mission mode
+				engine->ChangeLevel(GetCurrentVoteName(), NULL);
 			}
-			Msg("Picked autogen save name %s\n", pNewSaveName);
-			char szMapCommand[MAX_PATH];
-			Q_snprintf(szMapCommand, sizeof( szMapCommand ), "asw_server_startcampaign %s %s %s change\n",
-				GetCurrentVoteName(),
-				pNewSaveName,
-				gpGlobals->maxClients > 1 ? "MP" : "SP"
-			);
-			Msg("Running command: %s\n", szMapCommand);
-			engine->ServerCommand(szMapCommand);
+			else
+			{
+				// start a new campaign on the specified mission
+				IASW_Mission_Chooser_Source* pSource = missionchooser ? missionchooser->LocalMissionSource() : NULL;
+				if ( !pSource )
+					return;
+
+				char szSaveFilename[ MAX_PATH ];
+				szSaveFilename[ 0 ] = 0;
+				const char *szStartingMission = GetCurrentVoteName();
+				if ( !pSource->ASW_Campaign_CreateNewSaveGame( &szSaveFilename[0], sizeof( szSaveFilename ), szCampaignName, ( gpGlobals->maxClients > 1 ), szStartingMission ) )
+				{
+					Msg( "Unable to create new save game.\n" );
+					return;
+				}
+				engine->ServerCommand( CFmtStr( "%s %s campaign %s\n",
+					"changelevel",
+					szStartingMission ? szStartingMission : "lobby",
+					szSaveFilename ) );
+			}
 		}
 		else if (m_iCurrentVoteType == ASW_VOTE_SAVED_CAMPAIGN)
 		{
@@ -5049,7 +5937,7 @@ void CAlienSwarm::UpdateVote()
 				char szMapCommand[MAX_PATH];
 				Q_snprintf(szMapCommand, sizeof( szMapCommand ), "asw_server_loadcampaign %s %s change\n",
 					GetCurrentVoteName(),
-					gpGlobals->maxClients > 1 ? "MP" : "SP"
+					bSinglePlayer ? "SP" : "MP"
 				);
 				engine->ServerCommand(szMapCommand);
 			}
@@ -5061,8 +5949,8 @@ void CAlienSwarm::UpdateVote()
 		m_fVoteEndTime = 0;
 		m_PlayersVoted.Purge();
 	}
-	else if (m_iCurrentVoteNo >= iNeededVotes || gpGlobals->curtime >= m_fVoteEndTime		// check if vote has timed out also
-		|| (m_iCurrentVoteNo + m_iCurrentVoteYes) >= iNumPlayers)			// or if everyone's voted and it didn't trigger a yes
+	else if ( asw_vote_map_fraction.GetFloat() <= 1.0f && (m_iCurrentVoteNo >= iNeededVotes || gpGlobals->curtime >= m_fVoteEndTime		// check if vote has timed out also
+		|| (m_iCurrentVoteNo + m_iCurrentVoteYes) >= iNumPlayers) )			// or if everyone's voted and it didn't trigger a yes
 	{
 		// the people decided against this vote, clear it all
 		UTIL_ClientPrintAll( ASW_HUD_PRINTTALKANDCONSOLE, "#asw_vote_failed" );
@@ -5207,7 +6095,8 @@ void CAlienSwarm::SetForceReady(int iForceReadyType)
 	// if it didn't, print a message saying we're starting a countdown
 	if (m_iForceReadyType == ASW_FR_INGAME_RESTART)
 	{
-		UTIL_ClientPrintAll( ASW_HUD_PRINTTALKANDCONSOLE, "#asw_ingame_restart_5" );
+		//UTIL_ClientPrintAll( ASW_HUD_PRINTTALKANDCONSOLE, "#asw_ingame_restart_5" );
+		m_flRestartingMissionTime = m_fForceReadyTime;
 	}
 	else if (m_iForceReadyType > ASW_FR_NONE)
 	{
@@ -5243,14 +6132,14 @@ void CAlienSwarm::CheckForceReady()
 		m_iForceReadyCount = iSecondsLeft;
 		if ( m_iForceReadyType == ASW_FR_INGAME_RESTART )
 		{
-			switch (iSecondsLeft)
-			{
-				case 4:  UTIL_ClientPrintAll( ASW_HUD_PRINTTALKANDCONSOLE, "#asw_ingame_restart_4" ); break;
-				case 3:  UTIL_ClientPrintAll( ASW_HUD_PRINTTALKANDCONSOLE, "#asw_ingame_restart_3" ); break;
-				case 2:  UTIL_ClientPrintAll( ASW_HUD_PRINTTALKANDCONSOLE, "#asw_ingame_restart_2" ); break;
-				case 1:  UTIL_ClientPrintAll( ASW_HUD_PRINTTALKANDCONSOLE, "#asw_ingame_restart_1" ); break;
-				default: break;
-			}
+// 			switch (iSecondsLeft)
+// 			{
+// 				case 4:  UTIL_ClientPrintAll( ASW_HUD_PRINTTALKANDCONSOLE, "#asw_ingame_restart_4" ); break;
+// 				case 3:  UTIL_ClientPrintAll( ASW_HUD_PRINTTALKANDCONSOLE, "#asw_ingame_restart_3" ); break;
+// 				case 2:  UTIL_ClientPrintAll( ASW_HUD_PRINTTALKANDCONSOLE, "#asw_ingame_restart_2" ); break;
+// 				case 1:  UTIL_ClientPrintAll( ASW_HUD_PRINTTALKANDCONSOLE, "#asw_ingame_restart_1" ); break;
+// 				default: break;
+// 			}
 		}
 		else
 		{
@@ -5332,6 +6221,7 @@ void CAlienSwarm::FinishForceReady()
 					pGameResource->m_bPlayerReady.Set(i, false);
 				}				
 				SetGameState(ASW_GS_CAMPAIGNMAP);
+				GetCampaignSave()->SelectDefaultNextCampaignMission();
 			}
 			break;
 
@@ -5339,22 +6229,22 @@ void CAlienSwarm::FinishForceReady()
 	};	
 }
 
-
-void CAlienSwarm::OnSVCheatsEnabled()
+void CAlienSwarm::OnSVCheatsChanged()
 {
-	m_bCheated = true;
+	ConVarRef sv_cheats( "sv_cheats" );
+	if ( sv_cheats.GetBool() )
+	{
+		m_bCheated = true;
+	}
 }
 //ConCommand asw_notify_ch( "asw_notify_ch", StartedCheating_f, "Internal use", 0 );
 
-int CAlienSwarm::GetSpeedrunTime(bool bMultiplayer)
+int CAlienSwarm::GetSpeedrunTime( void )
 {
 	CAlienSwarmProxy* pSwarmProxy = dynamic_cast<CAlienSwarmProxy*>(gEntList.FindEntityByClassname( NULL, "asw_gamerules" ));
 	Assert(pSwarmProxy);
 
-	if (bMultiplayer || pSwarmProxy->m_iSpeedrunTimeSingleplayer == 0)
-			return pSwarmProxy->m_iSpeedrunTime;
-
-	return pSwarmProxy->m_iSpeedrunTimeSingleplayer;
+	return pSwarmProxy->m_iSpeedrunTime;
 }
 
 void CAlienSwarm::BroadcastSound( const char *sound )
@@ -5433,6 +6323,37 @@ void CAlienSwarm::DropPowerup( CBaseEntity *pSource, const CTakeDamageInfo &info
 	pPowerup->SetAbsVelocity( vel );
 }
 
+void CAlienSwarm::CheckTechFailure()
+{	
+	if ( m_flTechFailureRestartTime > 0 && gpGlobals->curtime >= m_flTechFailureRestartTime )
+	{
+		CASW_Game_Resource *pGameResource = ASWGameResource();
+		if ( !pGameResource )
+			return;
+
+		// count number of live techs
+		bool bTech = false;
+		for (int i=0;i<pGameResource->GetMaxMarineResources();i++)
+		{
+			CASW_Marine_Resource *pMR = pGameResource->GetMarineResource(i);
+			if (pMR && pMR->GetHealthPercent() > 0 && pMR->GetProfile() && pMR->GetProfile()->CanHack())
+			{
+				bTech = true;
+				break;
+			}
+		}
+		if ( !bTech && pGameResource->CountAllAliveMarines() > 0 )
+		{
+			// tell all clients that it's time to restart
+			CReliableBroadcastRecipientFilter users;
+			users.MakeReliable();
+			UserMessageBegin( users, "ASWTechFailure" );
+			MessageEnd();
+
+			SetForceReady( ASW_FR_INGAME_RESTART );
+		}
+	}
+}
 #endif  // !CLIENT_DLL
 
 void CAlienSwarm::RefreshSkillData ( bool forceUpdate )
@@ -5461,7 +6382,13 @@ void CAlienSwarm::RefreshSkillData ( bool forceUpdate )
 
 bool CAlienSwarm::IsMultiplayer()
 {
-	return gpGlobals->maxClients > 1;
+	// always true - controls behavior of achievement manager, etc.
+	return true;
+}
+
+bool CAlienSwarm::IsOfflineGame()
+{
+	return ( ASWGameResource() && ASWGameResource()->IsOfflineGame() );
 }
 
 int CAlienSwarm::CampaignMissionsLeft()
@@ -5554,6 +6481,16 @@ bool CAlienSwarm::MarineHasRoomInAmmoBag(CASW_Marine *pMarine, int iAmmoIndex)
 
 	return false;
 }
+
+#ifdef GAME_DLL
+void CheatsChangeCallback( IConVar *pConVar, const char *pOldString, float flOldValue )
+{
+	if ( ASWGameRules() )
+	{
+		ASWGameRules()->OnSVCheatsChanged();
+	}
+}
+#endif
 
 void CAlienSwarm::LevelInitPostEntity()
 {
@@ -5668,28 +6605,30 @@ void CAlienSwarm::LevelInitPostEntity()
 		m_iUnlockedModes = 0;
 	}
 	
-	// temp comment for linux ds crash
-	//Msg("ASWGameRules: Mapname is: %s\n", gpGlobals->mapname);
-	if ( IsLobbyMap() )
-	{
-		SetGameState(ASW_GS_CAMPAIGNMAP);
-		Msg("Setting game state to ASW_GS_CAMPAIGNMAP\n");
-	}
-	else
-	{
-		SetGameState(ASW_GS_BRIEFING);
-		SetMaxMarines();
-		SetInitialGameMode();
-	}	
+	SetGameState(ASW_GS_BRIEFING);
+	mm_swarm_state.SetValue( "briefing" );
+	SetMaxMarines();
+	SetInitialGameMode();
 
 	// create the burning system
-	CASW_Burning *pFire = dynamic_cast<CASW_Burning*>(CreateEntityByName("asw_burning"));	
+	CASW_Burning *pFire = dynamic_cast<CASW_Burning*>( CreateEntityByName( "asw_burning" ) );	
 	pFire->Spawn();
 
 	ConVar *var = (ConVar *)cvar->FindVar( "sv_cheats" );
-	if (var)
+	if ( var )
 	{
 		m_bCheated = var->GetBool();
+		static bool s_bInstalledCheatsChangeCallback = false;
+		if ( !s_bInstalledCheatsChangeCallback )
+		{
+			var->InstallChangeCallback( CheatsChangeCallback );
+			s_bInstalledCheatsChangeCallback = true;
+		}
+	}
+
+	if ( IsLobbyMap() )
+	{
+		OnServerHibernating();
 	}
 #endif  // !CLIENT_DLL
 }
@@ -5700,7 +6639,20 @@ int CAlienSwarm::TotalInfestDamage()
 	{
 		return 500;
 	}
-	return 100 + GetMissionDifficulty() * 25;
+
+	switch ( m_iSkillLevel )
+	{
+	case 1:
+		return 175;
+	case 2:
+		return 225;
+	case 3:
+		return 270;
+	case 4:
+		return 280;	// BARELY survivable with Bastille and heal beacon
+	case 5:
+		return 280;
+	}
 
 	// ASv1 Total infest damage = 90 + difficulty * 20;
 	// Infest damage rate = Total infest damage / 20;
@@ -5721,6 +6673,7 @@ int CAlienSwarm::TotalInfestDamage()
 	//  Medkit heals 50 hps for normal marines and 50 to 80 for medics)
 	// In ASv1 satchel healed 25 to 85.   Charges were: 6, 7 (at 3 star) or 8 (at 4 star+)
 	// Giving a total hps healed for 1 satchel = 150 to 680
+	return 225;
 }
 
 bool CAlienSwarm::ShouldPlayStimMusic()
@@ -5849,4 +6802,14 @@ const QAngle& CAlienSwarm::GetTopDownMovementAxis()
 {
 	static QAngle axis = ASW_MOVEMENT_AXIS;
 	return axis;
+}
+
+bool CAlienSwarm::IsHardcoreFF()
+{
+	return ( asw_marine_ff_absorption.GetInt() != 1 || asw_sentry_friendly_fire_scale.GetFloat() != 0.0f );
+}
+
+bool CAlienSwarm::IsOnslaught()
+{
+	return ( asw_horde_override.GetBool() || asw_wanderer_override.GetBool() );
 }

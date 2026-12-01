@@ -107,7 +107,7 @@ public:
 	virtual void SetAlienOrders(AlienOrder_t Orders, Vector vecOrderSpot, CBaseEntity* pOrderObject) { }
 	AlienOrder_t GetAlienOrders() { return AOT_None; }
 	virtual void MoveAside() { }
-	virtual void ASW_Ignite( float flFlameLifetime, float flSize, CBaseEntity *pAttacker );
+	virtual void ASW_Ignite( float flFlameLifetime, float flSize, CBaseEntity *pAttacker, CBaseEntity *pDamagingWeapon = NULL );
 	virtual void ElectroStun( float flStunTime ) { }
 	virtual void Extinguish();
 	CNetworkVar(bool, m_bOnFire);

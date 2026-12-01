@@ -23,6 +23,7 @@ public:
 	void Precache();
 
 	virtual const float GetAutoAimAmount() { return 0.26f; }
+	virtual const float GetAutoAimRadiusScale() { return 1.5f; }
 	virtual float GetWeaponDamage();
 	virtual void SecondaryAttack();
 
@@ -31,6 +32,7 @@ public:
 
 		virtual const char* GetPickupClass() { return "asw_pickup_prifle"; }		
 	#else
+		virtual bool HasSecondaryExplosive( void ) const { return false; }
 		virtual const char* GetPartialReloadSound(int iPart);
 
 		virtual const char* GetTracerEffectName() { return "tracer_proto_rifle"; }	// particle effect name

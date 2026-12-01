@@ -6,6 +6,10 @@
 #include "asw_util_shared.h"
 #include "c_asw_marine.h"
 #include "c_asw_player.h"
+#include "c_asw_pickup_weapon.h"
+#include "asw_equipment_list.h"
+#include "asw_weapon_parse.h"
+#include "asw_hud_use_icon.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -13,17 +17,17 @@
 IMPLEMENT_CLIENTCLASS_DT(C_ASW_Sentry_Base, DT_ASW_Sentry_Base, CASW_Sentry_Base)
 	RecvPropBool(RECVINFO(m_bAssembled)),
 	RecvPropBool(RECVINFO(m_bIsInUse)),
-	RecvPropFloat(RECVINFO(m_fAssembleProgress)),	
+	RecvPropFloat(RECVINFO(m_fAssembleProgress)),
+	RecvPropFloat(RECVINFO(m_fAssembleCompleteTime)),
 	RecvPropInt(RECVINFO(m_iAmmo)),	
+	RecvPropInt(RECVINFO(m_iMaxAmmo)),	
 	RecvPropBool(RECVINFO(m_bSkillMarineHelping)),
+	RecvPropInt(RECVINFO(m_nGunType)),
 END_RECV_TABLE()
 
 BEGIN_PREDICTION_DATA( C_ASW_Sentry_Base )
 
 END_PREDICTION_DATA()
-
-bool C_ASW_Sentry_Base::s_bLoadedAssemblingIcons = false;
-int  C_ASW_Sentry_Base::s_nAssemblingIconTextureID = -1;
 
 CUtlVector<C_ASW_Sentry_Base*>	g_SentryGuns;
 
@@ -36,6 +40,7 @@ C_ASW_Sentry_Base::C_ASW_Sentry_Base()
 	m_fAssembleProgress = 0;
 	m_bSkillMarineHelping = false;
 	g_SentryGuns.AddToTail( this );
+	m_nUseIconTextureID = -1;
 }
 
 
@@ -58,15 +63,34 @@ int C_ASW_Sentry_Base::DrawModel( int flags, const RenderableInstance_t &instanc
 
 int C_ASW_Sentry_Base::GetSentryIconTextureID()
 {
-	if (!s_bLoadedAssemblingIcons)
+	int nIndex = g_WeaponUseIcons.Find( GetWeaponClass() );
+	if ( nIndex == g_WeaponUseIcons.InvalidIndex() && ASWEquipmentList() )
 	{
-		// load the portrait textures
-		s_nAssemblingIconTextureID = vgui::surface()->CreateNewTextureID();		
-		vgui::surface()->DrawSetTextureFile( s_nAssemblingIconTextureID, "vgui/swarm/UseIcons/UseIconSentry", true, false);
-		s_bLoadedAssemblingIcons = true;
+		CASW_WeaponInfo *pInfo = ASWEquipmentList()->GetWeaponDataFor( GetWeaponClass() );
+		if ( pInfo )
+		{
+			m_nUseIconTextureID = vgui::surface()->CreateNewTextureID();
+			char buffer[ 256 ];
+			Q_snprintf( buffer, sizeof( buffer ), "vgui/%s", pInfo->szEquipIcon );
+			vgui::surface()->DrawSetTextureFile( m_nUseIconTextureID, buffer, true, false);
+
+			nIndex = g_WeaponUseIcons.Insert( GetWeaponClass(), m_nUseIconTextureID );
+		}
+	}
+	else
+	{
+		m_nUseIconTextureID = g_WeaponUseIcons.Element( nIndex );
 	}
 
-	return s_nAssemblingIconTextureID;
+	return m_nUseIconTextureID;
+}
+
+bool C_ASW_Sentry_Base::WantsDismantle( void ) const
+{
+	if ( IsInUse() || !IsAssembled() || GetAmmo() <= 0 || gpGlobals->curtime < m_fAssembleCompleteTime + 5.0f )
+		return false;
+
+	return true;
 }
 
 bool C_ASW_Sentry_Base::IsUsable(C_BaseEntity *pUser)
@@ -82,7 +106,7 @@ bool C_ASW_Sentry_Base::GetUseAction(ASWUseAction &action, C_ASW_Marine *pUser)
 		if ( pPlayer && pUser->IsInhabited() && pPlayer->m_flUseKeyDownTime != 0.0f && ( gpGlobals->curtime - pPlayer->m_flUseKeyDownTime ) > 0.2f )		// if player has started holding down the USE key
 		{
 			TryLocalize( "#asw_disassembling_sentry", action.wszText, sizeof( action.wszText ) );
-			action.fProgress = ( ( gpGlobals->curtime - pPlayer->m_flUseKeyDownTime ) - 0.2f ) / ( ASW_USE_KEY_HOLD_TIME - 0.2f );
+			action.fProgress = ( ( gpGlobals->curtime - pPlayer->m_flUseKeyDownTime ) - 0.2f ) / ( ASW_USE_KEY_HOLD_SENTRY_TIME - 0.2f );
 			action.fProgress = clamp<float>( action.fProgress, 0.0f, 1.0f );
 			action.bShowHoldButtonUseKey = false;
 			action.bShowUseKey = false;
@@ -116,61 +140,55 @@ bool C_ASW_Sentry_Base::GetUseAction(ASWUseAction &action, C_ASW_Marine *pUser)
 		action.UseTarget = this;
 		action.fProgress = GetAssembleProgress();
 	}
-	action.UseIconRed = 255;
-	action.UseIconGreen = 255;
-	action.UseIconBlue = 255;
+	action.UseIconRed = 66;
+	action.UseIconGreen = 142;
+	action.UseIconBlue = 192;
 	action.iInventorySlot = -1;
+	action.bWideIcon = true;
 	return true;
 }
 
-void C_ASW_Sentry_Base::CustomPaint(int ix, int iy, int alpha)
-{
+void C_ASW_Sentry_Base::CustomPaint( int ix, int iy, int alpha, vgui::Panel *pUseIcon )
+{	
+	if ( !m_bAssembled )
+		return;
+
 	if (s_hAmmoFont == vgui::INVALID_FONT)
 	{
 		vgui::HScheme scheme = vgui::scheme()->LoadSchemeFromFile("resource/SwarmSchemeNew.res", "SwarmSchemeNew");
 		vgui::IScheme *pScheme = vgui::scheme()->GetIScheme(scheme);
 		if (pScheme)
-			s_hAmmoFont = vgui::scheme()->GetIScheme(scheme)->GetFont("DefaultSmall");
+			s_hAmmoFont = vgui::scheme()->GetIScheme(scheme)->GetFont("DefaultSmall", true);
 	}
 
 	if (s_hAmmoFont == vgui::INVALID_FONT || alpha <= 0)
 		return;
+	
+	int nAmmo = MAX( 0, GetAmmo() );
+	Color textColor( 255, 255, 255, 255 );
+	if ( nAmmo < 50 )
+	{
+		textColor = Color( 255, 255, 0, 255 );
+	}
 
-	int r, g, b;
-	r = g = b = 255;
-	if (GetAmmo() < 50)	// make ammo counter red if we're low
-		g = b = 0;
+	if ( pUseIcon )
+	{
+		CASW_HUD_Use_Icon *pUseIconPanel = static_cast<CASW_HUD_Use_Icon*>(pUseIcon);
+		float flProgress = (float) nAmmo / (float) GetMaxAmmo();
+		char szCountText[64];
+		Q_snprintf( szCountText, sizeof( szCountText ), "%d", MAX( nAmmo, 0 ) );
+		pUseIconPanel->CustomPaintProgressBar( ix, iy, alpha / 255.0f, flProgress, szCountText, s_hAmmoFont, textColor, "#asw_ammo_label" );
+	}
+}
 
-	float fScale = ScreenHeight() / 768.0f;
-
-	int ft = vgui::surface()->GetFontTall(s_hAmmoFont);
-
-	// inset the ammo counter
-	ix += fScale * 3.0f;
-	iy += fScale * 3.0f;
-
-	const wchar_t *pwchAmmoDropLabel = g_pVGuiLocalize->Find( "#asw_ammo_label" );
-
-	char szAmmoPercent[ 64 ];
-	V_snprintf( szAmmoPercent, sizeof( szAmmoPercent ), "%d", GetAmmo() );
-	wchar_t wszAmmoPercent[ 64 ];
-	g_pVGuiLocalize->ConvertANSIToUnicode( szAmmoPercent, wszAmmoPercent, sizeof( wszAmmoPercent ) );
-
-	vgui::surface()->DrawSetTextFont( s_hAmmoFont );
-
-	// drop shadow
-	vgui::surface()->DrawSetTextColor( 0, 0, 0, alpha );
-	vgui::surface()->DrawSetTextPos( ix+1, iy+1 );
-	vgui::surface()->DrawPrintText( pwchAmmoDropLabel, V_wcslen( pwchAmmoDropLabel ) );
-
-	vgui::surface()->DrawSetTextPos( ix+1, iy+1+ft );
-	vgui::surface()->DrawPrintText( wszAmmoPercent, V_wcslen( wszAmmoPercent ) );
-
-	// actual text
-	vgui::surface()->DrawSetTextColor( r, g, b, alpha );
-	vgui::surface()->DrawSetTextPos( ix, iy );
-	vgui::surface()->DrawPrintText( pwchAmmoDropLabel, V_wcslen( pwchAmmoDropLabel ) );
-
-	vgui::surface()->DrawSetTextPos( ix, iy+ft );
-	vgui::surface()->DrawPrintText( wszAmmoPercent, V_wcslen( wszAmmoPercent ) );
+const char* C_ASW_Sentry_Base::GetWeaponClass()
+{
+	switch( m_nGunType.Get() )
+	{
+		case 0: return "asw_weapon_sentry";
+		case 1: return "asw_weapon_sentry_cannon";
+		case 2: return "asw_weapon_sentry_flamer";
+		case 3: return "asw_weapon_sentry_freeze";
+	}
+	return "asw_weapon_sentry";
 }

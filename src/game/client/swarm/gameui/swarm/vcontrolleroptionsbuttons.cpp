@@ -149,7 +149,7 @@ void ControllerOptionsButtons::Activate()
 
 	// Figure out which button should be default
 
-#if defined ( _GAMECONSOLE )
+#if defined ( _X360 )
 	CGameUIConVarRef joy_cfg_preset("joy_cfg_preset");
 	if ( joy_cfg_preset.IsValid() )
 	{

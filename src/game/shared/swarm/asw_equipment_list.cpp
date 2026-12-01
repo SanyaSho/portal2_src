@@ -238,8 +238,6 @@ void CASW_EquipmentList::LoadTextures()
 	if (m_bLoadedTextures)
 		return;
 
-	Msg("CASW_EquipmentList::LoadTextures\n");
-
 	m_bLoadedTextures = true;
 	char buffer[256];
 	for (int i=0;i<m_Regular.Count();i++)

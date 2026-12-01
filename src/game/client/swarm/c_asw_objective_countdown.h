@@ -15,6 +15,7 @@ public:
 	virtual			~C_ASW_Objective_Countdown();
 
 	virtual void OnDataChanged( DataUpdateType_t updateType );
+	virtual float GetCountdownFinishTime() { return m_fCountdownFinishTime;  }
 	CNetworkVar(float, m_fCountdownFinishTime);
 
 	bool m_bLaunchedPanel;

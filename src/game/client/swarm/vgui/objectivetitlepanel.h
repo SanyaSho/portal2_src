@@ -7,7 +7,6 @@
 
 #include <vgui/VGUI.h>
 #include <vgui_controls/Panel.h>
-#include "RosterPanel.h"
 #include <vgui/IImage.h>
 
 class C_ASW_Player;
@@ -42,6 +41,7 @@ public:
 
 	vgui::Label* m_ObjectiveLabel;
 	vgui::ImagePanel* m_ObjectiveImagePanel;
+	vgui::ImagePanel* m_pCheckbox;
 
 	void SetIndex(int i) { m_Index = i; }
 	int m_Index;

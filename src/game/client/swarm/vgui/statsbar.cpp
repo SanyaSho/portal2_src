@@ -9,15 +9,15 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include <tier0/memdbgon.h>
 
-extern ConVar asw_debug_tooltips;
-
 StatsBar::StatsBar(vgui::Panel *parent, const char *name) :
 	vgui::Panel(parent, name)
 {
+	m_pUnusedBar = new vgui::Panel( this, "UnusedBarPanel" );
+	m_pUnusedBar->SetVisible( true );
 	m_pBar = new vgui::Panel(this, "StatsBarPanel");
 	m_pBar->SetVisible(false);
 	m_pIncreaseBar = new vgui::Panel( this, "IncreaseBarPanel" );
-	m_pIncreaseBar->SetVisible( false );
+	m_pIncreaseBar->SetVisible( false );	
 
 	m_pLabel = new vgui::Label(this, "StatsBarLabel", "");
 	m_pLabel->SetContentAlignment(vgui::Label::a_center);
@@ -32,6 +32,8 @@ StatsBar::StatsBar(vgui::Panel *parent, const char *name) :
 	m_bDisplayPercentage = false;
 	m_bDisplayTime = false;
 	m_bShowCumulativeTotal = false;
+	m_flNextUpdateTime = 0;
+	m_flUpdateInterval = 0.05f;
 	
 	m_bInit = false;
 	m_fStartTime = 0;
@@ -43,19 +45,24 @@ StatsBar::StatsBar(vgui::Panel *parent, const char *name) :
 	m_BarColor = Color(66,142,192,255);	// lightblue
 	m_IncreaseBarColor = Color(66,142,192,255);	// white
 	m_BackgroundColor = Color(65,74,96,255);	// greyblue
+	m_UnusedColor = Color(65,74,96,255);
 }
 
-void StatsBar::SetColors(Color text, Color bar, Color increasebar, Color background)
+void StatsBar::SetColors(Color text, Color bar, Color increasebar, Color unusedbar, Color background)
 {
 	m_TextColor = text;
 	m_BarColor = bar;
 	m_IncreaseBarColor = increasebar;
 	m_BackgroundColor = background;
+	m_UnusedColor = unusedbar;
 
 	m_pLabel->SetFgColor( m_TextColor );
 	m_pBar->SetBgColor( m_BarColor );
+	m_pUnusedBar->SetBgColor( unusedbar );
 	m_pIncreaseBar->SetBgColor( m_IncreaseBarColor );
 	SetBgColor( m_BackgroundColor );
+
+	m_flNextUpdateTime = 0;
 // 	if ( m_hExternalCounter.Get() )
 // 	{
 // 		m_hExternalCounter->SetFgColor( m_TextColor );
@@ -76,6 +83,11 @@ void StatsBar::ApplySchemeSettings(vgui::IScheme *pScheme)
 		m_pLabel->SetFgColor(m_TextColor);
 		m_pLabel->SetFont( pScheme->GetFont( "Default", IsProportional() ) );
 	}
+
+	m_pUnusedBar->SetPaintBackgroundEnabled( true );
+	m_pUnusedBar->SetPaintBackgroundType( 0 );
+	m_pUnusedBar->SetBgColor( m_UnusedColor );
+
 	m_pBar->SetPaintBackgroundEnabled( true );
 	m_pBar->SetPaintBackgroundType( 0 );
 	m_pBar->SetBgColor( m_BarColor );
@@ -87,6 +99,7 @@ void StatsBar::ApplySchemeSettings(vgui::IScheme *pScheme)
 	SetPaintBackgroundEnabled(true);
 	SetPaintBackgroundType(0);
 	SetBgColor(m_BackgroundColor);
+	m_flNextUpdateTime = 0;
 }
 
 void StatsBar::PerformLayout()
@@ -102,6 +115,11 @@ void StatsBar::PerformLayout()
 void StatsBar::OnThink()
 {
 	BaseClass::OnThink();
+
+	if ( m_flNextUpdateTime > gpGlobals->curtime )
+		return;
+
+	m_flNextUpdateTime = gpGlobals->curtime + m_flUpdateInterval;
 
 	if (m_fStartTime > 0 && gpGlobals->curtime > m_fStartTime && m_bInit)
 	{		
@@ -122,6 +140,8 @@ void StatsBar::OnThink()
 	float flBarMax = GetBarMax();
 	float initial_bar_fraction = ( m_fStart - flBarMin ) / ( flBarMax - flBarMin );
 	initial_bar_fraction = MAX( initial_bar_fraction, 0 );
+
+	m_pUnusedBar->SetBounds( padding, padding, w - padding * 2, t - padding * 2 );
 
 	if ( initial_bar_fraction > 0 )
 	{
@@ -227,6 +247,7 @@ void StatsBar::Init(float fCurrent, float fTarget, float fIncreaseRate, bool bDi
 	m_bDisplayInteger = bDisplayInteger;
 	m_bDisplayPercentage = bDisplayPercentage;
 	m_bInit = true;
+	m_flNextUpdateTime = 0;
 	InvalidateLayout(false, true);
 	//Msg("StatsBar::Init cur=%f target=%f rate=%f max=%f int=%d perc=%d\n", fCurrent, fTarget, fIncreaseRate, fBarMax, bDisplayInteger, bDisplayPercentage);
 }
@@ -242,18 +263,20 @@ void StatsBar::AddMinMax( float flBarMin, float flBarMax )
 	bounds.flMin = flBarMin;
 	bounds.flMax = flBarMax;
 	m_Bounds.AddToTail( bounds );
+	m_flNextUpdateTime = 0;
 }
 
 void StatsBar::ClearMinMax()
 {
 	m_Bounds.Purge();
+	m_flNextUpdateTime = 0;
 }
 
 float StatsBar::GetBarMin()
 {
 	for ( int i = 0; i < m_Bounds.Count(); i++ )
 	{
-		if ( m_fCurrent >= m_Bounds[ i ].flMin && m_fCurrent <= m_Bounds[ i ].flMax )
+		if ( ( m_fCurrent >= m_Bounds[ i ].flMin && m_fCurrent < m_Bounds[ i ].flMax ) || ( i == m_Bounds.Count() - 1 ) )
 			return m_Bounds[ i ].flMin;
 	}
 	return 0.0f;
@@ -263,7 +286,7 @@ float StatsBar::GetBarMax()
 {
 	for ( int i = 0; i < m_Bounds.Count(); i++ )
 	{
-		if ( m_fCurrent >= m_Bounds[ i ].flMin && m_fCurrent <= m_Bounds[ i ].flMax )
+		if ( ( m_fCurrent >= m_Bounds[ i ].flMin && m_fCurrent < m_Bounds[ i ].flMax ) || ( i == m_Bounds.Count() - 1 ) )
 			return m_Bounds[ i ].flMax;
 	}
 	return 100.0f;

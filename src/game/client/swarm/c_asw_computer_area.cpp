@@ -25,7 +25,6 @@ IMPLEMENT_CLIENTCLASS_DT( C_ASW_Computer_Area, DT_ASW_Computer_Area, CASW_Comput
 
 	RecvPropEHandle( RECVINFO( m_hSecurityCam1 ) ),
 	RecvPropEHandle( RECVINFO( m_hTurret1 ) ),
-	RecvPropEHandle( RECVINFO( m_hPanelProp ) ),
 
 	RecvPropString( RECVINFO( m_MailFile ) ),
 	RecvPropString( RECVINFO( m_NewsFile ) ),
@@ -63,55 +62,15 @@ bool C_ASW_Computer_Area::s_bLoadedUseIconTexture = false;
 int  C_ASW_Computer_Area::s_nUseIconTextureID = -1;
 bool C_ASW_Computer_Area::s_bLoadedHackIconTexture = false;
 int  C_ASW_Computer_Area::s_nHackIconTextureID = -1;
+bool C_ASW_Computer_Area::s_bLoadedUseIconPDA = false;
+int  C_ASW_Computer_Area::s_nUseIconPDA = -1;
 
 C_ASW_Computer_Area::C_ASW_Computer_Area()
 {
 	m_bOldWaitingForInput = false;
 
-	Q_snprintf(m_szLockedIconTexture, sizeof(m_szLockedIconTexture), "vgui/swarm/UseIcons/PanelLocked");
-	Q_snprintf(m_szLockedIconText, sizeof(m_szLockedIconText), "#asw_attempt_access");
-	Q_snprintf(m_szOpenIconTexture, sizeof(m_szOpenIconTexture), "vgui/swarm/UseIcons/PanelUnlocked");
-	Q_snprintf(m_szOpenIconText, sizeof(m_szOpenIconText), "#asw_open");
-	Q_snprintf(m_szCloseIconTexture, sizeof(m_szCloseIconTexture), "vgui/swarm/UseIcons/PanelNoPower");
-	Q_snprintf(m_szCloseIconText, sizeof(m_szCloseIconText), "#asw_close");
-	Q_snprintf(m_szHackIconTexture, sizeof(m_szHackIconTexture), "vgui/swarm/UseIcons/PanelLocked");
-	Q_snprintf(m_szHackIconText, sizeof(m_szHackIconText), "#asw_access_terminal");
-	Q_snprintf(m_szUseIconTexture, sizeof(m_szUseIconTexture), "vgui/swarm/UseIcons/PanelUnlocked");
-	Q_snprintf(m_szUseIconText, sizeof(m_szUseIconText), "#asw_access_terminal");
 	m_iActiveCam = 1;	// should be set serverside and networked down depending on which cam we're using?
 	m_fLastPositiveSoundTime = 0;
-}
-
-void C_ASW_Computer_Area::OnDataChanged( DataUpdateType_t updateType )
-{
-	BaseClass::OnDataChanged(updateType);
-
-	if ( m_bOldWaitingForInput != m_bWaitingForInput )
-	{
-		m_bOldWaitingForInput = m_bWaitingForInput;
-
-		if ( m_bWaitingForInput )
-		{
-			// Fire event
-			IGameEvent * event = gameeventmanager->CreateEvent( "button_area_active" );
-			if ( event )
-			{
-				event->SetInt( "entindex", entindex() );
-				event->SetBool( "locked", IsLocked() );
-				gameeventmanager->FireEventClientSide( event );
-			}
-		}
-		else
-		{
-			// Fire event
-			IGameEvent * event = gameeventmanager->CreateEvent( "button_area_inactive" );
-			if ( event )
-			{
-				event->SetInt( "entindex", entindex() );
-				gameeventmanager->FireEventClientSide( event );
-			}
-		}
-	}
 }
 
 C_ASW_Door* C_ASW_Computer_Area::GetDoor()
@@ -127,7 +86,7 @@ int C_ASW_Computer_Area::GetLockedIconTextureID()
 	{
 		// load the portrait textures
 		s_nLockedIconTextureID = vgui::surface()->CreateNewTextureID();		
-		vgui::surface()->DrawSetTextureFile( s_nLockedIconTextureID, m_szLockedIconTexture, true, false);
+		vgui::surface()->DrawSetTextureFile( s_nLockedIconTextureID, "vgui/swarm/UseIcons/PanelLocked", true, false);
 		s_bLoadedLockedIconTexture = true;
 	}
 
@@ -139,7 +98,7 @@ int C_ASW_Computer_Area::GetOpenIconTextureID()
 	{
 		// load the portrait textures
 		s_nOpenIconTextureID = vgui::surface()->CreateNewTextureID();		
-		vgui::surface()->DrawSetTextureFile( s_nOpenIconTextureID, m_szOpenIconTexture, true, false);
+		vgui::surface()->DrawSetTextureFile( s_nOpenIconTextureID, "vgui/swarm/UseIcons/PanelUnlocked", true, false);
 		s_bLoadedOpenIconTexture = true;
 	}
 
@@ -151,7 +110,7 @@ int C_ASW_Computer_Area::GetCloseIconTextureID()
 	{
 		// load the portrait textures
 		s_nCloseIconTextureID = vgui::surface()->CreateNewTextureID();		
-		vgui::surface()->DrawSetTextureFile( s_nCloseIconTextureID, m_szCloseIconTexture, true, false);
+		vgui::surface()->DrawSetTextureFile( s_nCloseIconTextureID, "vgui/swarm/UseIcons/PanelNoPower", true, false);
 		s_bLoadedCloseIconTexture = true;
 	}
 
@@ -163,7 +122,7 @@ int C_ASW_Computer_Area::GetUseIconTextureID()
 	{
 		// load the portrait textures
 		s_nUseIconTextureID = vgui::surface()->CreateNewTextureID();		
-		vgui::surface()->DrawSetTextureFile( s_nUseIconTextureID, m_szUseIconTexture, true, false);
+		vgui::surface()->DrawSetTextureFile( s_nUseIconTextureID, "vgui/swarm/UseIcons/PanelUnlocked", true, false);
 		s_bLoadedUseIconTexture = true;
 	}
 
@@ -175,11 +134,24 @@ int C_ASW_Computer_Area::GetHackIconTextureID()
 	{
 		// load the portrait textures
 		s_nHackIconTextureID = vgui::surface()->CreateNewTextureID();		
-		vgui::surface()->DrawSetTextureFile( s_nHackIconTextureID, m_szHackIconTexture, true, false);
+		vgui::surface()->DrawSetTextureFile( s_nHackIconTextureID, "vgui/swarm/UseIcons/PanelLocked", true, false);
 		s_bLoadedHackIconTexture = true;
 	}
 
 	return s_nHackIconTextureID;
+}
+
+int C_ASW_Computer_Area::GetUseIconPDATextureID()
+{
+	if (!s_bLoadedUseIconPDA)
+	{
+		// load the portrait textures
+		s_nUseIconTextureID = vgui::surface()->CreateNewTextureID();		
+		vgui::surface()->DrawSetTextureFile( s_nUseIconTextureID, "vgui/swarm/UseIcons/UseIconPDA", true, false);
+		s_bLoadedUseIconPDA = true;
+	}
+
+	return s_nUseIconTextureID;
 }
 
 int C_ASW_Computer_Area::GetNumMenuOptions()
@@ -258,10 +230,15 @@ bool C_ASW_Computer_Area::GetUseAction(ASWUseAction &action, C_ASW_Marine *pUser
 		else
 		{
 			action.iUseIconTexture = GetUseIconTextureID();
-			if (IsPDA())
-				TryLocalize( "#asw_access_pda", action.wszText, sizeof( action.wszText ) );
+			if ( IsPDA() )
+			{
+				action.iUseIconTexture = GetUseIconPDATextureID();
+				TryLocalize( GetUseIconPDAText(), action.wszText, sizeof( action.wszText ) );
+			}
 			else
+			{
 				TryLocalize( GetUseIconText(), action.wszText, sizeof( action.wszText ) );
+			}
 			action.UseTarget = this;
 			action.fProgress = -1;			
 		}

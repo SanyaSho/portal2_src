@@ -73,7 +73,7 @@ void CASW_VGUI_Frame::ApplySchemeSettings(vgui::IScheme *pScheme)
 	SetBgColor( Color(0,0,0,153) );
 	SetMouseInputEnabled(true);
 
-	vgui::HFont DefaultFont = pScheme->GetFont( "Verdana", IsProportional() );
+	vgui::HFont DefaultFont = pScheme->GetFont( "Default", IsProportional() );
 
 	m_pTitleLabel->SetFgColor(Color(255,255,255,255));
 	m_pTitleLabel->SetFont(DefaultFont);
@@ -146,7 +146,7 @@ void CASW_VGUI_Frame::OnThink()
 
 bool CASW_VGUI_Frame::MouseClick(int x, int y, bool bRightClick, bool bDown)
 {
-	Msg("CASW_VGUI_Frame::MouseClick x=%d y=%d closeover=%d miniover=%d down=%d\n", x, y, m_pCloseImage->IsCursorOver(), m_pMiniImage->IsCursorOver(), bDown);
+	//Msg("CASW_VGUI_Frame::MouseClick x=%d y=%d closeover=%d miniover=%d down=%d\n", x, y, m_pCloseImage->IsCursorOver(), m_pMiniImage->IsCursorOver(), bDown);
 	if (m_pCloseImage->IsCursorOver() && !bDown)
 	{
 		// close it all down		

@@ -76,7 +76,13 @@ bool CASW_Trace_Filter_Melee::ShouldHitEntity( IHandleEntity *pHandleEntity, int
 
 		if ( m_nNumHits == ASW_MAX_HITS_PER_TRACE )
 		{
-			Warning( "%s(): This trace filter already hit the maximum (=%d) number of entities, not considering %d:%s\n", __FUNCTION__, ASW_MAX_HITS_PER_TRACE, pEntity->entindex(), pEntity->GetClassname() );
+#ifdef GAME_DLL
+			if ( asw_debug_marine_damage.GetBool() )
+			{
+				Warning( "%s(): This trace filter already hit the maximum (=%d) number of entities, not considering %d:%s\n", __FUNCTION__, ASW_MAX_HITS_PER_TRACE, pEntity->entindex(), pEntity->GetClassname() );
+			}
+#endif
+
 			return false;
 		}
 
@@ -209,7 +215,9 @@ bool CASW_Trace_Filter_Melee::ShouldHitEntity( IHandleEntity *pHandleEntity, int
 		}
 #endif
 
-		return true;
+		// we return false here so the trace will continue to its end, hitting each entity within the ray
+		// NOTE: This means to detect a hit from this trace filter, you must use the m_HitTraces array.
+		return false;
 	}
 
 	return false;

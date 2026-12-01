@@ -62,7 +62,7 @@ void CASW_Intro_Control::InputShowCredits( inputdata_t &inputdata )
 void CASW_Intro_Control::InputShowCainMail( inputdata_t &inputdata )
 {
 		// listen server goes back to the default mission
-	if (!engine->IsDedicatedServer() && ASWGameRules() && ASWGameRules()->IsMultiplayer())
+	if ( !engine->IsDedicatedServer() && ASWGameRules() && gpGlobals->maxClients > 1 )
 	{
 		CBasePlayer *pPlayer = UTIL_GetListenServerHost();
 		if (pPlayer)
@@ -115,12 +115,12 @@ void CASW_Intro_Control::CheckReconnect()
 	if (!engine->IsDedicatedServer() && ASWGameRules())
 	{
 		// listen server goes back to the default mission
-		if (ASWGameRules()->IsMultiplayer())
+		if ( gpGlobals->maxClients > 1 )
 		{
 			CBasePlayer *pPlayer = UTIL_GetListenServerHost();
 			if (pPlayer)
 			{
-				engine->ChangeLevel(asw_default_mission.GetString(), NULL);
+				//engine->ChangeLevel(asw_default_mission.GetString(), NULL);
 			}
 		}
 	}

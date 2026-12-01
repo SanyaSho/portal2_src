@@ -75,7 +75,7 @@ void InGameChapterSelect::ApplySchemeSettings(vgui::IScheme *pScheme)
 	KeyValues *pGameSettings = g_pMatchFramework->GetMatchNetworkMsgController()->GetActiveServerGameDetails( NULL );
 	KeyValues::AutoDelete autodelete_pGameSettings( pGameSettings );
 
-	char const *szGameMode = pGameSettings->GetString( "game/mode", "coop" );
+	char const *szGameMode = pGameSettings->GetString( "game/mode", "campaign" );
 
 	if ( !GameModeIsSingleChapter( szGameMode ) )
 		pGameSettings->SetInt( "game/chapter", 1 );
@@ -206,20 +206,6 @@ void InGameChapterSelect::OnCommand(const char *command)
 			}
 		}
 
-		DropDownMenu *pChapterDropDown = dynamic_cast< DropDownMenu* >( FindChildByName( "DrpChapter" ) );
-		if( pChapterDropDown ) //missions change what the available campaigns are, we should listen on that flyout as well
-		{
-			pGameSettings->SetString( "game/campaign", m_chCampaign );
-			UpdateChapterFlyout( pGameSettings, this, pChapterDropDown );
-			
-			// Chapters are directly selectable only in some game modes
-			pChapterDropDown->SetEnabled( GameModeIsSingleChapter( pGameSettings->GetString( "game/mode" ) ) );
-			
-			m_nChapter = 1;
-			CFmtStr strSelection( "#L4D360UI_Chapter_%d", m_nChapter );
-			pChapterDropDown->SetCurrentSelection( strSelection );
-			UpdateChapterImage( m_chCampaign, m_nChapter );
-		}
 	}
 	else if ( char const *szChapterSelected = StringAfterPrefix( command, "#L4D360UI_Chapter_" ) )
 	{
@@ -306,36 +292,5 @@ void InGameChapterSelect::OnFlyoutMenuCancelled()
 
 void InGameChapterSelect::UpdateChapterImage( char const *szMission, int nChapter, char const *szForceImage /* = NULL */ )
 {
-	vgui::ImagePanel* imgLevelImage = dynamic_cast< vgui::ImagePanel* >( FindChildByName( "ImgLevelImage" ) );
-	if( !imgLevelImage )
-		return;
 	
-	if ( szForceImage )
-	{
-		imgLevelImage->SetImage( szForceImage );
-		return;
-	}
-
-	KeyValues *pGameSettings = g_pMatchFramework->GetMatchNetworkMsgController()->GetActiveServerGameDetails( NULL );
-	KeyValues::AutoDelete autodelete_pGameSettings( pGameSettings );
-	if ( !pGameSettings )
-		return;
-
-	if ( szMission )
-		pGameSettings->SetString( "game/campaign", szMission );
-
-	if ( nChapter && GameModeIsSingleChapter( pGameSettings->GetString( "game/mode" ) ) )
-		pGameSettings->SetInt( "game/chapter", nChapter );
-	else
-		pGameSettings->SetInt( "game/chapter", 0 );
-
-	KeyValues *pMissionInfo = NULL;
-	if ( KeyValues *pMapInfo = GetMapInfoRespectingAnyChapter( pGameSettings, &pMissionInfo ) )
-	{
-		imgLevelImage->SetImage( pMapInfo->GetString( "image" ) );
-	}
-	else
-	{
-		imgLevelImage->SetImage( "maps/any" );
-	}
 }

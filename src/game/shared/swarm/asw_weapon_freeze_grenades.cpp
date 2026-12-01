@@ -41,7 +41,7 @@ BEGIN_PREDICTION_DATA( CASW_Weapon_Freeze_Grenades )
 	
 END_PREDICTION_DATA()
 
-LINK_ENTITY_TO_CLASS( asw_weapon_freeze_grenades, CASW_Weapon_Freeze_Grenades );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_weapon_freeze_grenades, ASW_Weapon_Freeze_Grenades );
 PRECACHE_WEAPON_REGISTER( asw_weapon_freeze_grenades );
 
 #ifndef CLIENT_DLL
@@ -126,6 +126,8 @@ void CASW_Weapon_Freeze_Grenades::PrimaryAttack( void )
 		}
 #else
 		pMarine->DoAnimationEvent( PLAYERANIMEVENT_THROW_GRENADE );
+
+		pMarine->OnWeaponFired( this, 1 );
 #endif
 
 		// start our delayed attack

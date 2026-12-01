@@ -218,5 +218,10 @@ bool CASW_Objective::KeyValue( const char *szKeyName, const char *szValue )
 void CASW_Objective::InputSetVisible( inputdata_t &inputdata )
 {
 	m_bVisible = inputdata.value.Bool();
-	Msg("Objective %s SetVisible %d\n", STRING(GetEntityName()), m_bVisible.Get());
+	//Msg("Objective %s SetVisible %d\n", STRING(GetEntityName()), m_bVisible.Get());
+
+	CReliableBroadcastRecipientFilter filter;
+	UserMessageBegin( filter, "ShowObjectives" );
+	WRITE_FLOAT( 5.0f );
+	MessageEnd();
 }

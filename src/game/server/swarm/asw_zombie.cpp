@@ -930,7 +930,7 @@ void CASW_Zombie::TraceAttack( const CTakeDamageInfo &info, const Vector &vecDir
 
 	if ( subInfo.GetDamage() >= 1.0 && !(subInfo.GetDamageType() & DMG_SHOCK ) )
 	{
-		if( !IsPlayer() || ( IsPlayer() && g_pGameRules->IsMultiplayer() ) )
+		if( !IsPlayer() || ( IsPlayer() && gpGlobals->maxClients > 1 ) )
 		{
 			// NPC's always bleed. Players only bleed in multiplayer.
 			//SpawnBlood( ptr->endpos, vecDir, BloodColor(), subInfo.GetDamage() );// a little surface blood.
@@ -1032,7 +1032,7 @@ void CASW_Zombie::SetSpawner(CASW_Base_Spawner* spawner)
 	m_hSpawner = spawner;
 }
 
-void CASW_Zombie::ASW_Ignite( float flFlameLifetime, float flSize, CBaseEntity *pAttacker )
+void CASW_Zombie::ASW_Ignite( float flFlameLifetime, float flSize, CBaseEntity *pAttacker, CBaseEntity *pDamagingWeapon /*= NULL */ )
 {
 	if (AllowedToIgnite())
 	{

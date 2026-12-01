@@ -7,7 +7,7 @@
 
 #undef fopen
 
-#if !defined( _GAMECONSOLE )
+#if !defined( _X360 )
 #include <windows.h> // SRC only!!
 #endif
 
@@ -59,7 +59,7 @@
 #include "ivtex.h"
 #include <io.h>
 
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 #include "xbox/xbox_win32stubs.h"
 #endif
 
@@ -568,11 +568,13 @@ void COptionsSubMultiplayer::OnCommand( const char *command )
 {
 	if ( !stricmp( command, "Advanced" ) )
 	{
+#ifndef _XBOX
 		if (!m_hMultiplayerAdvancedDialog.Get())
 		{
 			m_hMultiplayerAdvancedDialog = new CMultiplayerAdvancedDialog( this );
 		}
 		m_hMultiplayerAdvancedDialog->Activate();
+#endif
 	}
 	else if (!stricmp( command, "ImportSprayImage" ) )
 	{
@@ -596,6 +598,7 @@ void COptionsSubMultiplayer::OnCommand( const char *command )
 // file selected.  This can only happen when someone selects an image to be imported as a spray logo.
 void COptionsSubMultiplayer::OnFileSelected(const char *fullpath)
 {
+#ifndef _XBOX
 	if ((fullpath == NULL) || (fullpath[0] == 0))
 	{
 		return;
@@ -909,6 +912,7 @@ void COptionsSubMultiplayer::OnFileSelected(const char *fullpath)
 
 	// change the cursor back to normal
 	surface()->SetCursor(dc_user);
+#endif
 }
 
 struct ValveJpegErrorHandler_t 
@@ -940,7 +944,7 @@ static void ValveJpegErrorHandler( j_common_ptr cinfo )
 // convert the JPEG file given to a TGA file at the given output path.
 ConversionErrorType COptionsSubMultiplayer::ConvertJPEGToTGA(const char *jpegpath, const char *tgaPath)
 {
-#if !defined( _GAMECONSOLE )
+#if !defined( _X360 )
 	struct jpeg_decompress_struct jpegInfo;
 	struct ValveJpegErrorHandler_t jerr;
 	JSAMPROW row_pointer[1];

@@ -182,4 +182,4 @@ void CC_ASW_TileGen( const CCommand &args )
 	pFrame->MoveToCenterOfScreen();
 	pFrame->Activate();
 }
-static ConCommand asw_tilegen("asw_tilegen", CC_ASW_TileGen, 0 );
+static ConCommand asw_tilegen("asw_tilegen", CC_ASW_TileGen, "Experimental tile based level generator.", FCVAR_CHEAT );

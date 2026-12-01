@@ -28,6 +28,7 @@ public:
 	virtual	void		Spawn();
 	virtual void		SetHealthByDifficultyLevel();
 	virtual void		Precache();
+	virtual void		NPCThink();
 
 #if 0
 	virtual float		GetMovementSpeedModifier();
@@ -45,6 +46,10 @@ public:
 	// sounds
 	virtual void PainSound( const CTakeDamageInfo &info );
 	virtual void DeathSound( const CTakeDamageInfo &info );
+
+	void SetCurrentHealingTarget( CBaseEntity *pTarget );
+
+	CNetworkVar( EHANDLE, m_hHealingTarget );
 
 private:
 	CAI_ASW_CombatStunBehavior		m_CombatStunBehavior;

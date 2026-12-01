@@ -31,12 +31,20 @@ class CASW_VGUI_Stylin_Cam : public CASW_HudElement, public vgui::Panel
 	virtual void ApplySchemeSettings(vgui::IScheme *pScheme);
 	virtual void OnThink();							// called every frame before painting, but only if panel is visible
 	virtual void PerformLayout();
-	int GetIdealWidth();
+	int GetStylinCamSize();
 
-	vgui::ImagePanel* m_pCameraImage;
-	bool m_bFadingOut, m_bFadingIn;
+	bool ShouldShowStylinCam();
 
-	static void CASW_VGUI_Stylin_Cam::EnableStylinCamera();
+	vgui::ImagePanel *m_pCameraImage;
+	bool m_bFadingOutCameraImage, m_bFadingInCameraImage;
+
+	bool ShouldShowCommanderFace();
+
+	vgui::ImagePanel *m_pCommanderImage;
+	vgui::ImagePanel *m_pCommanderFlash;
+	bool m_bFadingOutCommanderFace, m_bFadingInCommanderFace;
+
+	bool m_bCommanderFace;
 };
 
 #endif /* _INCLUDED_ASW_VGUI_STYLIN_CAM */

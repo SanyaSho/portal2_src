@@ -7,11 +7,14 @@
 #include "missionchooser/iasw_mission_chooser.h"
 #include "missionchooser/iasw_mission_chooser_source.h"
 #include "asw_marine_resource.h"
+#include "asw_game_resource.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
 LINK_ENTITY_TO_CLASS( asw_campaign_save, CASW_Campaign_Save );
+
+ConVar asw_custom_skill_points( "asw_custom_skill_points", "0", FCVAR_ARCHIVE, "If set, marines will start with no skill points and will spend them as they progress through the campaign." );
 
 void ASWSendProxy_String_tToString( const SendProp *pProp, const void *pStruct, const void *pData, DVariant *pOut, int iElement, int objectID )
 {
@@ -36,6 +39,7 @@ IMPLEMENT_SERVERCLASS_ST(CASW_Campaign_Save, DT_ASW_Campaign_Save)
 
 	SendPropArray3( SENDINFO_ARRAY3( m_NumVotes ), SendPropInt( SENDINFO_ARRAY( m_NumVotes ), 8, SPROP_UNSIGNED ) ),
 	SendPropFloat( SENDINFO(m_fVoteEndTime) ),
+	SendPropBool( SENDINFO( m_bFixedSkillPoints ) ),
 END_SEND_TABLE()
 
 BEGIN_DATADESC( CASW_Campaign_Save )
@@ -50,6 +54,7 @@ CASW_Campaign_Save::CASW_Campaign_Save()
 	m_CampaignName.GetForModify()[0] = 0;
 	m_iCurrentPosition = 0;	
 	m_iNumMissionsComplete = 0;
+	m_iInitialNumMissionsComplete = 0;
 	m_iNumPlayers = 0;
 	m_bMultiplayerGame = false;
 	m_CurrentSaveFileName = NULL_STRING;	
@@ -58,6 +63,7 @@ CASW_Campaign_Save::CASW_Campaign_Save()
 	m_PlayerIDs.Purge();
 	m_PlayerNames.Purge();
 	m_fVoteEndTime = 0;	
+	m_bFixedSkillPoints = true;
 	m_iMoveDestination = -1;
 	for (int i=0;i<ASW_MAX_MISSIONS_PER_CAMPAIGN;i++)
 	{
@@ -72,17 +78,19 @@ CASW_Campaign_Save::CASW_Campaign_Save()
 		m_bMarineDead.Set(i, false);
 		m_bMarineWounded.Set(i, false);
 		m_LastCommanders[i] = NULL_STRING;
+		m_LastMarineResourceSlot[i] = 0;
 
-		for (int k=0;k<ASW_NUM_MARINE_SKILLS;k++)
+		for (int k=0;k<ASW_NUM_SKILL_SLOTS;k++)
 		{
 			m_iMarineSkill[i][k] = 0;
 			m_iPreviousMarineSkill[i][k] = 0;
 		}
 		// give 2 skill points to spend at the start
-		m_iMarineSkill[i][ASW_MARINE_SKILL_SPARE] = 2;
-		m_iPreviousMarineSkill[i][ASW_MARINE_SKILL_SPARE] = 2;
+		m_iMarineSkill[i][ASW_SKILL_SLOT_SPARE] = 2;
+		m_iPreviousMarineSkill[i][ASW_SKILL_SLOT_SPARE] = 2;
 		m_iParasitesKilled[i] = 0;
 	}
+	m_iNumDeaths = 0;
 }
 
 CASW_Campaign_Save::~CASW_Campaign_Save()
@@ -110,8 +118,11 @@ bool CASW_Campaign_Save::LoadGameFromFile(const char *szFileName)
 		Q_strncpy( m_CampaignName.GetForModify(), pSaveKeyValues->GetString("CampaignName"), 255 );
 		m_iCurrentPosition = pSaveKeyValues->GetInt("CurrentPosition");
 		m_iNumMissionsComplete = pSaveKeyValues->GetInt("NumMissionsComplete");
+		m_iInitialNumMissionsComplete = pSaveKeyValues->GetInt("InitialNumMissionsComplete");
 		m_bMultiplayerGame = pSaveKeyValues->GetInt("Multiplayer") != 0;		
 		Q_strncpy( m_DateTime.GetForModify(), pSaveKeyValues->GetString("DateTime"), 255 );		
+		m_iNumDeaths = pSaveKeyValues->GetInt("NumDeaths");
+		m_bFixedSkillPoints = !asw_custom_skill_points.GetBool(); //pSaveKeyValues->GetBool( "FixedSkillPoints", true );
 		
 		m_iNumPlayers = pSaveKeyValues->GetInt("NumPlayers");
 		m_PlayerNames.Purge();
@@ -138,33 +149,19 @@ bool CASW_Campaign_Save::LoadGameFromFile(const char *szFileName)
 				int MarineID = pkvSubSection->GetInt("MarineID");
 				if (MarineID >=0 && MarineID < ASW_NUM_MARINE_PROFILES)
 				{
-					m_iMarineSkill[MarineID][ASW_MARINE_SKILL_CLASS1] = pkvSubSection->GetInt("SkillClass1");
-					m_iMarineSkill[MarineID][ASW_MARINE_SKILL_CLASS2] = pkvSubSection->GetInt("SkillClass2");
-					m_iMarineSkill[MarineID][ASW_MARINE_SKILL_CLASS3] = pkvSubSection->GetInt("SkillClass3");
+					m_iMarineSkill[MarineID][ASW_SKILL_SLOT_0] = pkvSubSection->GetInt("SkillSlot0");
+					m_iMarineSkill[MarineID][ASW_SKILL_SLOT_1] = pkvSubSection->GetInt("SkillSlot1");
+					m_iMarineSkill[MarineID][ASW_SKILL_SLOT_2] = pkvSubSection->GetInt("SkillSlot2");
+					m_iMarineSkill[MarineID][ASW_SKILL_SLOT_3] = pkvSubSection->GetInt("SkillSlot3");
+					m_iMarineSkill[MarineID][ASW_SKILL_SLOT_4] = pkvSubSection->GetInt("SkillSlot4");
+					m_iMarineSkill[MarineID][ASW_SKILL_SLOT_SPARE] = pkvSubSection->GetInt("SkillSlotSpare");
 
-					m_iMarineSkill[MarineID][ASW_MARINE_SKILL_ACCURACY] = pkvSubSection->GetInt("SkillAccuracy");
-					m_iMarineSkill[MarineID][ASW_MARINE_SKILL_GRENADES] = pkvSubSection->GetInt("SkillGrenades");
-					m_iMarineSkill[MarineID][ASW_MARINE_SKILL_HEALTH] = pkvSubSection->GetInt("SkillHealth");	
-
-					m_iMarineSkill[MarineID][ASW_MARINE_SKILL_MELEE] = pkvSubSection->GetInt("SkillMelee");										
-					m_iMarineSkill[MarineID][ASW_MARINE_SKILL_RELOADING] = pkvSubSection->GetInt("SkillEdged");
-					m_iMarineSkill[MarineID][ASW_MARINE_SKILL_AGILITY] = pkvSubSection->GetInt("SkillAgility");
-
-					m_iMarineSkill[MarineID][ASW_MARINE_SKILL_SPARE] = pkvSubSection->GetInt("SkillSpare");
-
-					m_iPreviousMarineSkill[MarineID][ASW_MARINE_SKILL_CLASS1] = pkvSubSection->GetInt("UndoSkillClass1");
-					m_iPreviousMarineSkill[MarineID][ASW_MARINE_SKILL_CLASS2] = pkvSubSection->GetInt("UndoSkillClass2");
-					m_iPreviousMarineSkill[MarineID][ASW_MARINE_SKILL_CLASS3] = pkvSubSection->GetInt("UndoSkillClass3");
-
-					m_iPreviousMarineSkill[MarineID][ASW_MARINE_SKILL_ACCURACY] = pkvSubSection->GetInt("UndoSkillAccuracy");
-					m_iPreviousMarineSkill[MarineID][ASW_MARINE_SKILL_GRENADES] = pkvSubSection->GetInt("UndoSkillGrenades");
-					m_iPreviousMarineSkill[MarineID][ASW_MARINE_SKILL_HEALTH] = pkvSubSection->GetInt("UndoSkillHealth");	
-
-					m_iPreviousMarineSkill[MarineID][ASW_MARINE_SKILL_MELEE] = pkvSubSection->GetInt("UndoSkillMelee");										
-					m_iPreviousMarineSkill[MarineID][ASW_MARINE_SKILL_RELOADING] = pkvSubSection->GetInt("UndoSkillEdged");
-					m_iPreviousMarineSkill[MarineID][ASW_MARINE_SKILL_AGILITY] = pkvSubSection->GetInt("UndoSkillAgility");
-
-					m_iPreviousMarineSkill[MarineID][ASW_MARINE_SKILL_SPARE] = pkvSubSection->GetInt("UndoSkillSpare");
+					m_iPreviousMarineSkill[MarineID][ASW_SKILL_SLOT_0] = pkvSubSection->GetInt("UndoSkillSlot0");
+					m_iPreviousMarineSkill[MarineID][ASW_SKILL_SLOT_1] = pkvSubSection->GetInt("UndoSkillSlot1");
+					m_iPreviousMarineSkill[MarineID][ASW_SKILL_SLOT_2] = pkvSubSection->GetInt("UndoSkillSlot2");
+					m_iPreviousMarineSkill[MarineID][ASW_SKILL_SLOT_3] = pkvSubSection->GetInt("UndoSkillSlot3");
+					m_iPreviousMarineSkill[MarineID][ASW_SKILL_SLOT_4] = pkvSubSection->GetInt("UndoSkillSlot4");
+					m_iPreviousMarineSkill[MarineID][ASW_SKILL_SLOT_SPARE] = pkvSubSection->GetInt("UndoSkillSlotSpare");
 
 					m_iParasitesKilled[MarineID] = pkvSubSection->GetInt("ParasitesKilled");
 
@@ -193,10 +190,12 @@ bool CASW_Campaign_Save::LoadGameFromFile(const char *szFileName)
 			{
 				for (int i=0;i<ASW_NUM_MARINE_PROFILES;i++)
 				{
-					char buffer[8];
+					char buffer[16];
 					Q_snprintf(buffer, sizeof(buffer), "Comm%d", i);
 					string_t stringID = AllocPooledString(pkvSubSection->GetString(buffer));					
 					m_LastCommanders[i] = stringID;
+					Q_snprintf(buffer, sizeof(buffer), "Slot%d", i);
+					m_LastMarineResourceSlot[i] = pkvSubSection->GetInt(buffer);
 				}				
 			}
 			
@@ -258,7 +257,10 @@ bool CASW_Campaign_Save::SaveGameToFile(const char *szFileName)
 	pSaveKeyValues->SetString("CampaignName", m_CampaignName.Get());
 	pSaveKeyValues->SetInt("CurrentPosition", m_iCurrentPosition);
 	pSaveKeyValues->SetInt("NumMissionsComplete", m_iNumMissionsComplete);
+	pSaveKeyValues->SetInt("InitialNumMissionsComplete", m_iInitialNumMissionsComplete);
 	pSaveKeyValues->SetInt("Multiplayer", m_bMultiplayerGame ? 1 : 0);
+	pSaveKeyValues->SetInt( "NumDeaths", m_iNumDeaths );
+	pSaveKeyValues->SetBool( "FixedSkillPoints", m_bFixedSkillPoints );
 
 	// update date
 	int year, month, dayOfWeek, day, hour, minute, second;
@@ -284,33 +286,19 @@ bool CASW_Campaign_Save::SaveGameToFile(const char *szFileName)
 		pSubSection = new KeyValues("MARINE");
 		pSubSection->SetInt("MarineID", MarineID);
 
-		pSubSection->SetInt("SkillClass1", m_iMarineSkill[MarineID][ASW_MARINE_SKILL_CLASS1]);
-		pSubSection->SetInt("SkillClass2", m_iMarineSkill[MarineID][ASW_MARINE_SKILL_CLASS2]);
-		pSubSection->SetInt("SkillClass3", m_iMarineSkill[MarineID][ASW_MARINE_SKILL_CLASS3]);
+		pSubSection->SetInt("SkillSlot0", m_iMarineSkill[MarineID][ASW_SKILL_SLOT_0]);
+		pSubSection->SetInt("SkillSlot1", m_iMarineSkill[MarineID][ASW_SKILL_SLOT_1]);
+		pSubSection->SetInt("SkillSlot2", m_iMarineSkill[MarineID][ASW_SKILL_SLOT_2]);
+		pSubSection->SetInt("SkillSlot3", m_iMarineSkill[MarineID][ASW_SKILL_SLOT_3]);
+		pSubSection->SetInt("SkillSlot4", m_iMarineSkill[MarineID][ASW_SKILL_SLOT_4]);
+		pSubSection->SetInt("SkillSlotSpare", m_iMarineSkill[MarineID][ASW_SKILL_SLOT_SPARE]);
 
-		pSubSection->SetInt("SkillAccuracy", m_iMarineSkill[MarineID][ASW_MARINE_SKILL_ACCURACY]);
-		pSubSection->SetInt("SkillGrenades", m_iMarineSkill[MarineID][ASW_MARINE_SKILL_GRENADES]);
-		pSubSection->SetInt("SkillHealth", m_iMarineSkill[MarineID][ASW_MARINE_SKILL_HEALTH]);
-
-		pSubSection->SetInt("SkillEdged", m_iMarineSkill[MarineID][ASW_MARINE_SKILL_RELOADING]);		
-		pSubSection->SetInt("SkillMelee", m_iMarineSkill[MarineID][ASW_MARINE_SKILL_MELEE]);				
-		pSubSection->SetInt("SkillAgility", m_iMarineSkill[MarineID][ASW_MARINE_SKILL_AGILITY]);
-		
-		pSubSection->SetInt("SkillSpare", m_iMarineSkill[MarineID][ASW_MARINE_SKILL_SPARE]);
-
-		pSubSection->SetInt("UndoSkillClass1", m_iPreviousMarineSkill[MarineID][ASW_MARINE_SKILL_CLASS1]);
-		pSubSection->SetInt("UndoSkillClass2", m_iPreviousMarineSkill[MarineID][ASW_MARINE_SKILL_CLASS2]);
-		pSubSection->SetInt("UndoSkillClass3", m_iPreviousMarineSkill[MarineID][ASW_MARINE_SKILL_CLASS3]);
-
-		pSubSection->SetInt("UndoSkillAccuracy", m_iPreviousMarineSkill[MarineID][ASW_MARINE_SKILL_ACCURACY]);
-		pSubSection->SetInt("UndoSkillGrenades", m_iPreviousMarineSkill[MarineID][ASW_MARINE_SKILL_GRENADES]);
-		pSubSection->SetInt("UndoSkillHealth", m_iPreviousMarineSkill[MarineID][ASW_MARINE_SKILL_HEALTH]);
-
-		pSubSection->SetInt("UndoSkillEdged", m_iPreviousMarineSkill[MarineID][ASW_MARINE_SKILL_RELOADING]);		
-		pSubSection->SetInt("UndoSkillMelee", m_iPreviousMarineSkill[MarineID][ASW_MARINE_SKILL_MELEE]);				
-		pSubSection->SetInt("UndoSkillAgility", m_iPreviousMarineSkill[MarineID][ASW_MARINE_SKILL_AGILITY]);
-		
-		pSubSection->SetInt("UndoSkillSpare", m_iPreviousMarineSkill[MarineID][ASW_MARINE_SKILL_SPARE]);
+		pSubSection->SetInt("UndoSkillSlot0", m_iPreviousMarineSkill[MarineID][ASW_SKILL_SLOT_0]);
+		pSubSection->SetInt("UndoSkillSlot1", m_iPreviousMarineSkill[MarineID][ASW_SKILL_SLOT_1]);
+		pSubSection->SetInt("UndoSkillSlot2", m_iPreviousMarineSkill[MarineID][ASW_SKILL_SLOT_2]);
+		pSubSection->SetInt("UndoSkillSlot3", m_iPreviousMarineSkill[MarineID][ASW_SKILL_SLOT_3]);
+		pSubSection->SetInt("UndoSkillSlot4", m_iPreviousMarineSkill[MarineID][ASW_SKILL_SLOT_4]);
+		pSubSection->SetInt("UndoSkillSlotSpare", m_iPreviousMarineSkill[MarineID][ASW_SKILL_SLOT_SPARE]);
 		
 		pSubSection->SetInt("ParasitesKilled", m_iParasitesKilled[MarineID]);
 		pSubSection->SetString("MissionsCompleted", STRING(m_MissionsCompleteNames[MarineID]));
@@ -365,51 +353,7 @@ bool CASW_Campaign_Save::SaveGameToFile(const char *szFileName)
 			}
 		}
 	}
-	// save which marines the players have selected
-	// add which marines he has selected
-	CASW_Game_Resource *pGameResource = ASWGameResource();
-	if (pGameResource && ASWGameRules() && ASWGameRules()->GetGameState() >= ASW_GS_INGAME)	// don't refresh marine selections if we're in briefing
-	{
-		// first check there were some marines selected (i.e. we're not in the campaign lobby map)
-		int iNumMarineResources = 0;
-		for (int i=0;i<pGameResource->GetMaxMarineResources();i++)
-		{
-			if (pGameResource->GetMarineResource(i))
-				iNumMarineResources++;
-		}
-		if (iNumMarineResources > 0)
-		{
-			char buffer[256];
-			for (int i=0;i<ASW_NUM_MARINE_PROFILES;i++)
-			{
-				// look for a marine info for this marine
-				bool bFound = false;
-				for (int k=0;k<pGameResource->GetMaxMarineResources();k++)
-				{
-					CASW_Marine_Resource *pMR = pGameResource->GetMarineResource(k);
-					if (pMR && pMR->GetProfileIndex() == i && pMR->GetCommander())
-					{
-						CASW_Player *pPlayer = pMR->GetCommander();
-						if (pPlayer)
-						{
-							// store the commander who has this marine
-							Q_snprintf(buffer, sizeof(buffer), "%s%s",pPlayer->GetPlayerName(), pPlayer->GetASWNetworkID());
-							m_LastCommanders[i] = AllocPooledString(buffer);
-							bFound = true;
-							break;
-						}
-					}
-				}
-				if (!bFound)
-				{
-					m_LastCommanders[i] = AllocPooledString("");
-				}
-				
-			}
-		}
-		
-	}
-	
+
 	pSaveKeyValues->SetInt("NumPlayers", m_PlayerNames.Count());	
 	
 	// write out player names
@@ -430,9 +374,11 @@ bool CASW_Campaign_Save::SaveGameToFile(const char *szFileName)
 	pSubSection = new KeyValues("COMM");
 	for (int i=0;i<ASW_NUM_MARINE_PROFILES;i++)
 	{
-		char buffer[8];
+		char buffer[16];
 		Q_snprintf(buffer, sizeof(buffer), "Comm%d", i);
 		pSubSection->SetString(buffer, STRING(m_LastCommanders[i]));		
+		Q_snprintf(buffer, sizeof(buffer), "Slot%d", i);
+		pSubSection->SetInt( buffer, m_LastMarineResourceSlot[i] );
 	}
 	pSaveKeyValues->AddSubKey(pSubSection);
 
@@ -449,6 +395,54 @@ bool CASW_Campaign_Save::SaveGameToFile(const char *szFileName)
 	return false;
 }
 
+void CASW_Campaign_Save::UpdateLastCommanders()
+{
+	// save which marines the players have selected
+	// add which marines he has selected
+	CASW_Game_Resource *pGameResource = ASWGameResource();
+	if ( !pGameResource )
+		return;
+
+	// first check there were some marines selected (i.e. we're not in the campaign lobby map)
+	int iNumMarineResources = 0;
+	for (int i=0;i<pGameResource->GetMaxMarineResources();i++)
+	{
+		if (pGameResource->GetMarineResource(i))
+			iNumMarineResources++;
+	}
+	if ( iNumMarineResources <= 0 )
+		return;
+	
+	char buffer[256];
+	for (int i=0;i<ASW_NUM_MARINE_PROFILES;i++)
+	{
+		// look for a marine info for this marine
+		bool bFound = false;
+		for (int k=0;k<pGameResource->GetMaxMarineResources();k++)
+		{
+			CASW_Marine_Resource *pMR = pGameResource->GetMarineResource(k);
+			if (pMR && pMR->GetProfileIndex() == i && pMR->GetCommander())
+			{
+				CASW_Player *pPlayer = pMR->GetCommander();
+				if (pPlayer)
+				{
+					// store the commander who has this marine
+					Q_snprintf(buffer, sizeof(buffer), "%s%s",pPlayer->GetPlayerName(), pPlayer->GetASWNetworkID());
+					m_LastCommanders[i] = AllocPooledString(buffer);
+					m_LastMarineResourceSlot[i] = k;
+					bFound = true;
+					break;
+				}
+			}
+		}
+		if (!bFound)
+		{
+			m_LastCommanders[i] = AllocPooledString("");
+			m_LastMarineResourceSlot[i] = 0;
+		}
+	}
+}
+
 void CASW_Campaign_Save::DebugInfo()
 {
 	Msg("Savegame contents:\n");
@@ -456,7 +450,9 @@ void CASW_Campaign_Save::DebugInfo()
 	Msg(" Lowest Skill Level Played: %d\n", m_iLowestSkillLevelPlayed);	
 	Msg(" Campaign Name: %s\n", m_CampaignName.Get());
 	Msg(" Current Position: %d\n", m_iCurrentPosition);
-	Msg(" Num Missions Complete: %d\n", m_iNumMissionsComplete);	
+	Msg(" Num Missions Complete: %d\n", m_iNumMissionsComplete);
+	Msg(" Initial Num Missions Complete: %d\n", m_iInitialNumMissionsComplete);
+	Msg( "Num deaths: %d\n", m_iNumDeaths);
 	Msg(" [");
 	for (int i=0;i<ASW_MAX_MISSIONS_PER_CAMPAIGN;i++)
 	{
@@ -517,7 +513,7 @@ const char * CASW_Campaign_Save::GetCampaignName()
 	return m_CampaignName;
 }
 
-bool CASW_Campaign_Save::CreateNewSaveGame(char *szFileName, int iFileNameMaxLen, const char *szCampaignName, bool bMultiplayerGame)	// szFileName arg is the desired filename or NULL for an autogenerated one.  Function sets szFileName with the filename used.
+bool CASW_Campaign_Save::CreateNewSaveGame(char *szFileName, int iFileNameMaxLen, const char *szCampaignName, bool bMultiplayerGame, const char *szStartingMission)	// szFileName arg is the desired filename or NULL for an autogenerated one.  Function sets szFileName with the filename used.
 {
 	if (!szFileName)
 		return false;
@@ -525,7 +521,7 @@ bool CASW_Campaign_Save::CreateNewSaveGame(char *szFileName, int iFileNameMaxLen
 	if (!missionchooser || !missionchooser->LocalMissionSource())
 		return false;
 
-	return missionchooser->LocalMissionSource()->ASW_Campaign_CreateNewSaveGame(szFileName, iFileNameMaxLen, szCampaignName, bMultiplayerGame);
+	return missionchooser->LocalMissionSource()->ASW_Campaign_CreateNewSaveGame(szFileName, iFileNameMaxLen, szCampaignName, bMultiplayerGame, szStartingMission);
 }
 
 int CASW_Campaign_Save::ShouldTransmit( const CCheckTransmitInfo *pInfo )
@@ -550,98 +546,99 @@ int CASW_Campaign_Save::GetRetries()
 	return m_NumRetries[m_iCurrentPosition];
 }
 
-void CASW_Campaign_Save::IncreaseMarineSkill(int iProfileIndex, int iSkillIndex)
+void CASW_Campaign_Save::IncreaseMarineSkill( int nProfileIndex, int nSkillSlot )
 {
-	if (iProfileIndex < 0 || iProfileIndex >= ASW_NUM_MARINE_PROFILES)
+	if (nProfileIndex < 0 || nProfileIndex >= ASW_NUM_MARINE_PROFILES)
 		return;
 
-	if (iSkillIndex < 0 || iSkillIndex >= ASW_NUM_MARINE_SKILLS)
+	if (nSkillSlot < 0 || nSkillSlot >= ASW_NUM_SKILL_SLOTS)
 		return;
 
-	m_iMarineSkill[iProfileIndex][iSkillIndex]++;	
+	m_iMarineSkill[nProfileIndex][nSkillSlot]++;	
 }
 
-void CASW_Campaign_Save::ReduceMarineSkill(int iProfileIndex, int iSkillIndex)
+void CASW_Campaign_Save::ReduceMarineSkill(int nProfileIndex, int nSkillSlot)
 {
-	if (iProfileIndex < 0 || iProfileIndex >= ASW_NUM_MARINE_PROFILES)
+	if (nProfileIndex < 0 || nProfileIndex >= ASW_NUM_MARINE_PROFILES)
 		return;
 
-	if (iSkillIndex < 0 || iSkillIndex >= ASW_NUM_MARINE_SKILLS)
+	if (nSkillSlot < 0 || nSkillSlot >= ASW_NUM_SKILL_SLOTS)
 		return;
 
-	m_iMarineSkill[iProfileIndex][iSkillIndex]--;	
+	m_iMarineSkill[nProfileIndex][nSkillSlot]--;	
 }
 
-void CASW_Campaign_Save::ReviveMarine(int iProfileIndex)
+void CASW_Campaign_Save::ReviveMarine(int nProfileIndex)
 {
-	if (iProfileIndex < 0 || iProfileIndex >= ASW_NUM_MARINE_PROFILES)
+	if (nProfileIndex < 0 || nProfileIndex >= ASW_NUM_MARINE_PROFILES)
 		return;
 
-	if (IsMarineAlive(iProfileIndex))	// don't revive ones already alive!
+	if (IsMarineAlive(nProfileIndex))	// don't revive ones already alive!
 		return;
 
 	// revive
-	SetMarineDead(iProfileIndex, false);
-	SetMarineWounded(iProfileIndex, false);
+	SetMarineDead(nProfileIndex, false);
+	SetMarineWounded(nProfileIndex, false);
 	
 	// reset skills
-	for (int i=0;i<ASW_NUM_MARINE_SKILLS;i++)
+	for (int i=0;i<ASW_NUM_SKILL_SLOTS;i++)
 	{
-		m_iMarineSkill[iProfileIndex][i] = 0;
-		m_iPreviousMarineSkill[iProfileIndex][i] = 0;
+		m_iMarineSkill[nProfileIndex][i] = 0;
+		m_iPreviousMarineSkill[nProfileIndex][i] = 0;
 	}
 
 	// give marine skill points equivalent to a marine that didn't part in any missions
-	m_iMarineSkill[iProfileIndex][ASW_NUM_MARINE_SKILLS-1] = m_iNumMissionsComplete.Get() * 2 + 2;
-	m_iPreviousMarineSkill[iProfileIndex][ASW_NUM_MARINE_SKILLS-1] = m_iNumMissionsComplete.Get() * 2 + 2;
+	m_iMarineSkill[nProfileIndex][ASW_SKILL_SLOT_SPARE] = m_iNumMissionsComplete.Get() * 2 + 2;
+	m_iPreviousMarineSkill[nProfileIndex][ASW_SKILL_SLOT_SPARE] = m_iNumMissionsComplete.Get() * 2 + 2;
 
 	// misc
-	m_iParasitesKilled[iProfileIndex] = 0;	
-	m_MissionsCompleteNames.Set(iProfileIndex, NULL_STRING);
-	m_Medals.Set(iProfileIndex, NULL_STRING);	
-	m_LastCommanders[iProfileIndex] = NULL_STRING;	
+	m_iParasitesKilled[nProfileIndex] = 0;	
+	m_MissionsCompleteNames.Set(nProfileIndex, NULL_STRING);
+	m_Medals.Set(nProfileIndex, NULL_STRING);	
+	m_LastCommanders[nProfileIndex] = NULL_STRING;	
+	m_LastMarineResourceSlot[nProfileIndex] = 0;
 }
 
-int CASW_Campaign_Save::GetParasitesKilled(int iProfileIndex)
+int CASW_Campaign_Save::GetParasitesKilled(int nProfileIndex)
 {
-	if (iProfileIndex < 0 || iProfileIndex >= ASW_NUM_MARINE_PROFILES)
+	if (nProfileIndex < 0 || nProfileIndex >= ASW_NUM_MARINE_PROFILES)
 		return 0;
 
-	return m_iParasitesKilled[iProfileIndex];
+	return m_iParasitesKilled[nProfileIndex];
 }
 
-void CASW_Campaign_Save::AddParasitesKilled(int iProfileIndex, int iParasitesKilled)
+void CASW_Campaign_Save::AddParasitesKilled(int nProfileIndex, int iParasitesKilled)
 {
-	if (iProfileIndex < 0 || iProfileIndex >= ASW_NUM_MARINE_PROFILES)
+	if (nProfileIndex < 0 || nProfileIndex >= ASW_NUM_MARINE_PROFILES)
 		return;
 
-	m_iParasitesKilled[iProfileIndex] += iParasitesKilled;
+	m_iParasitesKilled[nProfileIndex] += iParasitesKilled;
 }
 
-void CASW_Campaign_Save::SetMarineWounded(int iProfileIndex, bool bWounded)
+void CASW_Campaign_Save::SetMarineWounded(int nProfileIndex, bool bWounded)
 {
-	if (iProfileIndex < 0 || iProfileIndex >= ASW_NUM_MARINE_PROFILES)
+	if (nProfileIndex < 0 || nProfileIndex >= ASW_NUM_MARINE_PROFILES)
 		return;
 
-	m_bMarineWounded.Set(iProfileIndex, bWounded);
+	m_bMarineWounded.Set(nProfileIndex, bWounded);
 }
 
-void CASW_Campaign_Save::SetMarineDead(int iProfileIndex, bool bDead)
+void CASW_Campaign_Save::SetMarineDead(int nProfileIndex, bool bDead)
 {
-	if (iProfileIndex < 0 || iProfileIndex >= ASW_NUM_MARINE_PROFILES)
+	if (nProfileIndex < 0 || nProfileIndex >= ASW_NUM_MARINE_PROFILES)
 		return;
 
-	m_bMarineDead.Set(iProfileIndex, bDead);	
+	m_bMarineDead.Set(nProfileIndex, bDead);	
 }
 
-void CASW_Campaign_Save::RevertSkillsToUndoState(int iProfileIndex)
+void CASW_Campaign_Save::RevertSkillsToUndoState(int nProfileIndex)
 {
-	if (iProfileIndex < 0 || iProfileIndex >= ASW_NUM_MARINE_PROFILES)
+	if (nProfileIndex < 0 || nProfileIndex >= ASW_NUM_MARINE_PROFILES)
 		return; 
 
-	for (int k=0;k<ASW_NUM_MARINE_SKILLS;k++)
+	for (int k=0;k<ASW_NUM_SKILL_SLOTS;k++)
 	{
-		m_iMarineSkill[iProfileIndex][k] = m_iPreviousMarineSkill[iProfileIndex][k];
+		m_iMarineSkill[nProfileIndex][k] = m_iPreviousMarineSkill[nProfileIndex][k];
 	}	
 }
 
@@ -649,7 +646,7 @@ void CASW_Campaign_Save::UpdateSkillUndoState()
 {
 	for (int i=0;i<ASW_NUM_MARINE_PROFILES;i++)
 	{
-		for (int k=0;k<ASW_NUM_MARINE_SKILLS;k++)
+		for (int k=0;k<ASW_NUM_SKILL_SLOTS;k++)
 		{
 			m_iPreviousMarineSkill[i][k] = m_iMarineSkill[i][k];
 		}
@@ -658,6 +655,17 @@ void CASW_Campaign_Save::UpdateSkillUndoState()
 
 void CASW_Campaign_Save::SetMoveDestination(int iMission)
 {
+	if (!ASWGameRules() || !ASWGameRules()->GetCampaignInfo())
+		return;
+
+	CASW_Campaign_Info *pCI = ASWGameRules()->GetCampaignInfo();
+	if ( !pCI )
+		return;
+
+	CASW_Campaign_Info::CASW_Campaign_Mission_t *pMission = pCI->GetMission( iMission );
+	if (!pMission)
+		return;
+
 	if (iMission != m_iMoveDestination)
 	{
 		m_iMoveDestination = iMission;
@@ -1033,7 +1041,7 @@ void CASW_Campaign_Save::PlayerDisconnected(CASW_Player *pPlayer)
 	// check for ending the vote
 	if (pGameResource->AreAllOtherPlayersReady(pPlayer->entindex()))
 	{
-		if (ASWGameRules()->IsMultiplayer())
+		if ( gpGlobals->maxClients > 1 )
 		{
 			if (!m_fVoteEndTime != 0)
 			{	
@@ -1096,7 +1104,7 @@ void CASW_Campaign_Save::PlayerVote(CASW_Player* pPlayer, int iMission)
 
 	if (pGameResource->AreAllOtherPlayersReady(pPlayer->entindex()))
 	{
-		if (ASWGameRules()->IsMultiplayer())
+		if ( gpGlobals->maxClients > 1 )
 		{
 			if (!m_fVoteEndTime != 0)
 			{	
@@ -1146,7 +1154,7 @@ void CASW_Campaign_Save::PlayerSpectating(CASW_Player* pPlayer)
 
 	if (pGameResource->AreAllOtherPlayersReady(pPlayer->entindex()))
 	{
-		if (ASWGameRules()->IsMultiplayer())
+		if ( gpGlobals->maxClients > 1 )
 		{
 			if (!m_fVoteEndTime != 0)
 			{	
@@ -1160,4 +1168,30 @@ void CASW_Campaign_Save::PlayerSpectating(CASW_Player* pPlayer)
 			VoteEnded();
 		}
 	}
+}
+
+void CASW_Campaign_Save::SelectDefaultNextCampaignMission()
+{
+	if ( !ASWGameRules() || !ASWGameResource() )
+		return;
+
+	CASW_Campaign_Info *pInfo = ASWGameRules()->GetCampaignInfo();
+	if ( !pInfo )
+		return;
+
+	// find the first valid mission selection in our list
+	for ( int i = 1; i < pInfo->GetNumMissions(); i++ )		// skip first dummy entry
+	{
+		if ( !m_MissionComplete[i] && IsMissionLinkedToACompleteMission( i, pInfo ) )
+		{
+			ASWGameResource()->m_iNextCampaignMission = i;
+			return;
+		}
+	}
+}
+
+void CASW_Campaign_Save::OnMarineKilled()
+{
+	m_iNumDeaths++;
+	SaveGameToFile();
 }

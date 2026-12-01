@@ -101,27 +101,33 @@ BEGIN_DATADESC( CASW_Shieldbug )
 	DEFINE_FIELD(m_bDefending, FIELD_BOOLEAN),
 	DEFINE_FIELD(m_fNextFlinchTime, FIELD_FLOAT),
 	DEFINE_FIELD(m_fLastHurtTime, FIELD_TIME),
-	DEFINE_FIELD(m_fNextHeadhitAttack, FIELD_TIME)
+	DEFINE_FIELD(m_fNextHeadhitAttack, FIELD_TIME),
+	DEFINE_KEYFIELD(m_nExtraHeath, FIELD_INTEGER, "extrahealth"),
 END_DATADESC()
 
 void CASW_Shieldbug::Spawn( void )
 {
+	SetHullType(HULL_WIDE_SHORT);
+
 	BaseClass::Spawn();
+
+	m_bHasBeenHurt = false;
 	
-	SetHullType(HULL_LARGE);
+	SetHullType(HULL_WIDE_SHORT);
 
 	SetViewOffset( Vector(6, 0, 11) ) ;		// Position of the eyes relative to NPC's origin.
 
 	SetHealthByDifficultyLevel();	
 	m_bDefending = false;
 
-	SetCollisionGroup( ASW_COLLISION_GROUP_BIG_ALIEN );
 	CapabilitiesAdd( bits_CAP_MOVE_GROUND | bits_CAP_INNATE_MELEE_ATTACK1 | bits_CAP_INNATE_MELEE_ATTACK2);	// | bits_CAP_MOVE_JUMP
 	CapabilitiesRemove( bits_CAP_MOVE_JUMP );
 
-	BaseClass::Spawn();
+	SetCollisionGroup( ASW_COLLISION_GROUP_BIG_ALIEN );
 
 	m_takedamage = DAMAGE_NO;	// alien is invulnerable until she finds her first enemy
+
+	m_bNeverInstagib = true;
 }
 
 CASW_Shieldbug::~CASW_Shieldbug()
@@ -295,7 +301,7 @@ bool CASW_Shieldbug::ShouldDefend()
 		//return false;
 
 	// if we're on full health, don't defend
-	if ( GetHealth() >= GetMaxHealth() )
+	if ( !m_bHasBeenHurt )
 		return false;
 
 	return true;
@@ -395,7 +401,7 @@ void CASW_Shieldbug::Event_Killed( const CTakeDamageInfo &info )
 	ASWFailAdvice()->OnShiedbugKilled();
 }
 
-// NOTE: This function doesn't currently get used (shieldbug always ragdolls, ragdoll is gibbed with UTIL_ASW_ClientsideGib)
+// NOTE: This function doesn't currently get used
 bool CASW_Shieldbug::CorpseGib( const CTakeDamageInfo &info )
 {
 	CEffectData	data;
@@ -755,7 +761,7 @@ int CASW_Shieldbug::OnTakeDamage_Alive( const CTakeDamageInfo &info )
 			if (pMarine)
 			{
 				CASW_Weapon_Assault_Shotgun *pVindicator = dynamic_cast<CASW_Weapon_Assault_Shotgun*>(pMarine->GetActiveASWWeapon());
-				if (pVindicator)
+				if ( pVindicator )
 					damage *= 0.45f;
 				else
 					damage *= 0.6f;
@@ -763,66 +769,67 @@ int CASW_Shieldbug::OnTakeDamage_Alive( const CTakeDamageInfo &info )
 		}		
 	}
 
-	newInfo.SetDamage(damage);
-	
-	if (m_bDefending)
+	newInfo.SetDamage( damage );
+
+	// Get facing direction
+	Vector vecFacing;
+	QAngle angFacing = GetAbsAngles();
+	AngleVectors( angFacing, &vecFacing );
+	vecFacing.z = 0;
+	VectorNormalize( vecFacing );
+
+	// Get the dot of the attack
+	float fForwardDot = -1.0f;
+
+	Vector damageNormal;
+	Vector vecDamagePos = newInfo.GetDamagePosition();
+	if ( newInfo.GetAttacker() && vecDamagePos != vec3_origin )
 	{
-		if (asw_debug_shieldbug.GetBool())
-			Msg("Defending, check damage for block\n");
-		// is the attack in front
-		Vector sparkNormal;
-		Vector damagePos = newInfo.GetDamagePosition();
-		if (newInfo.GetAttacker() && damagePos != vec3_origin)
-			damagePos = newInfo.GetAttacker()->GetAbsOrigin();	// use the attacker's position when determining block, to stop marines shooting through gaps and hurting the sbug from any angle
-// 		if (newInfo.GetDamageType() != DMG_BLAST &&	// doesn't block blast damage
-// 				newInfo.GetDamageType() != DMG_SHOCK &&		// stun grenades get through always
-// 				!((newInfo.GetDamageType() & DMG_BURN) && (newInfo.GetDamageType() & DMG_DIRECT)) &&		// burning DoT doesn't get blocked
-// 				BlockedDamage(damagePos, sparkNormal))
-// 		{
-// 			m_fLastHurtTime = gpGlobals->curtime;
-// 			CheckForShieldbugHint(newInfo);
-// 			Vector vecSparkPos = newInfo.GetDamagePosition() - GetAbsOrigin();
-// 			vecSparkPos.NormalizeInPlace();
-// 			vecSparkPos = WorldSpaceCenter() + vecSparkPos * 4.0f;
-// 			g_pEffects->Sparks( vecSparkPos, 1, 1, &sparkNormal );
-// 			return 0;
-// 		}
+		vecDamagePos = newInfo.GetAttacker()->GetAbsOrigin();	// use the attacker's position when determining block, to stop marines shooting through gaps and hurting the bug from any angle
 	}
+
+	bool bDirectional = ( vecDamagePos != vec3_origin );
+
+	if ( bDirectional )
+	{
+		damageNormal = vecDamagePos - GetAbsOrigin();	// should be head pos
+		damageNormal.z = 0;	
+
+		fForwardDot = vecFacing.Dot( damageNormal );
+	}
+	
+	if ( m_bDefending && bDirectional && fForwardDot > 0.66f )
+	{
+		if ( asw_debug_shieldbug.GetBool() )
+		{
+			Msg("Defending, check damage for block\n");
+		}
+
+		// is the attack in front
+ 		if ( ( newInfo.GetDamageType() & DMG_BURN ) != 0 &&		// extra dot block check is only for flames
+			 ( newInfo.GetDamageType() & DMG_DIRECT ) == 0 )	// burning DoT doesn't get blocked
+ 		{
+ 			m_fLastHurtTime = gpGlobals->curtime;
+ 			CheckForShieldbugHint(newInfo);
+
+ 			return 0;
+ 		}
+	}
+
 	result = BaseClass::OnTakeDamage_Alive(newInfo);
 	
-	if (result > 0)
+	if ( result > 0 )
 	{
+		m_bHasBeenHurt = true;
 
-// 		if (!m_bDefending && 
-// 			(GetHealth() < 0.7f * GetMaxHealth() || (GetMotor() && GetMotor()->GetCurSpeed() < 100)) )
-// 		{
-// 			if (asw_debug_shieldbug.GetBool())
-// 				Msg("Shieldbug turning to defensive mode\n");
-// 			m_bDefending = true;
-// 		}
-// 		else
-		if (gpGlobals->curtime > m_fNextFlinchTime)
+		if ( gpGlobals->curtime > m_fNextFlinchTime )
 		{
 			// was the attacker on the left or the right?
-			Vector damageNormal;
-			Vector vecDamagePos = newInfo.GetDamagePosition();
-			if (newInfo.GetAttacker() && vecDamagePos != vec3_origin)
-				vecDamagePos = newInfo.GetAttacker()->GetAbsOrigin();	// use the attacker's position when determining block, to stop marines shooting through gaps and hurting the sbug from any angle
 			bool bLeft = true;			
-			if (vecDamagePos != vec3_origin && m_hCine == NULL)		// non-locational damage doesn't cause flinch + don't flinch if scripting
+			if ( bDirectional && m_hCine == NULL )		// non-locational damage doesn't cause flinch + don't flinch if scripting
 			{
-				damageNormal = vecDamagePos - GetAbsOrigin();	// should be head pos
-				damageNormal.z = 0;				
-				VectorNormalize(damageNormal);
-				Vector vecFacing;
-				QAngle angFacing = GetAbsAngles();
-				
 				// never flinch if we're being shot from the front
-				AngleVectors(angFacing, &vecFacing);
-				vecFacing.z = 0;
-				VectorNormalize(vecFacing);
-				float fForwardDot = vecFacing.Dot(damageNormal);
-				if (fForwardDot < 0.66f)
+				if ( fForwardDot < 0.66f )
 				{
 					angFacing = GetAbsAngles();
 					angFacing[YAW] += 90;
@@ -904,12 +911,12 @@ bool CASW_Shieldbug::CanFlinch( void )
 
 void CASW_Shieldbug::SetHealthByDifficultyLevel()
 {		
-	SetHealth(ASWGameRules()->ModifyAlienHealthBySkillLevel( 1000 )); // was 500 - 2/19/10		
+	SetHealth( ASWGameRules()->ModifyAlienHealthBySkillLevel( 1000 ) + m_nExtraHeath ); // was 500 - 2/19/10		
 }
 
-void CASW_Shieldbug::ASW_Ignite( float flFlameLifetime, float flSize, CBaseEntity *pAttacker )
+void CASW_Shieldbug::ASW_Ignite( float flFlameLifetime, float flSize, CBaseEntity *pAttacker, CBaseEntity *pDamagingWeapon /*= NULL */ )
 {
-	BaseClass::ASW_Ignite(MIN(flFlameLifetime, 3.0f), flSize, pAttacker);
+	BaseClass::ASW_Ignite(MIN(flFlameLifetime, 3.0f), flSize, pAttacker, pDamagingWeapon );
 }
 
 void CASW_Shieldbug::NPCThink()

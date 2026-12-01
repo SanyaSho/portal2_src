@@ -34,6 +34,10 @@
 #include "puzzlemaker/puzzlemaker.h"
 #endif
 
+#ifdef SWARM_DLL
+#include "clientsteamcontext.h"
+#endif
+
 #if defined( _X360 )
 #include "xbox/xbox_win32stubs.h"
 #endif
@@ -247,7 +251,11 @@ void CInput::SteamControllerMove( int nSlot, float flFrametime, CUserCmd *cmd )
 	if( bWasUIVisible )
 	{
 		bWasUIVisible = false;
+#if defined ( PORTAL2 )
 		g_pInputSystem->ActivateSteamControllerActionSetForSlot( STEAM_CONTROLLER_HANDLE_ALL_CONTROLLERS,( g_pPuzzleMaker->GetActive() && g_pPuzzleMaker->IsVisible() )?GAME_ACTION_SET_PUZZLEMAKER:GAME_ACTION_SET_FPSCONTROLS );
+#else
+		g_pInputSystem->ActivateSteamControllerActionSetForSlot( STEAM_CONTROLLER_HANDLE_ALL_CONTROLLERS, GAME_ACTION_SET_FPSCONTROLS );
+#endif
 	}
 
 	uint64 nControllerHandles[STEAM_CONTROLLER_MAX_COUNT];

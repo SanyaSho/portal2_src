@@ -32,7 +32,7 @@ BEGIN_PREDICTION_DATA( CASW_Weapon_Stim )
 	
 END_PREDICTION_DATA()
 
-LINK_ENTITY_TO_CLASS( asw_weapon_stim, CASW_Weapon_Stim );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_weapon_stim, ASW_Weapon_Stim );
 PRECACHE_WEAPON_REGISTER(asw_weapon_stim);
 
 #ifndef CLIENT_DLL
@@ -113,13 +113,15 @@ void CASW_Weapon_Stim::InjectStim()
 #ifndef CLIENT_DLL
 
 		// make it cause the slow time
-		float fDuration = MarineSkills()->GetBestSkillValue(false, false, true, false, ASW_MARINE_SKILL_DRUGS);
+		float fDuration = MarineSkills()->GetBestSkillValue( ASW_MARINE_SKILL_DRUGS );
 		if (fDuration < 0)
 			fDuration = asw_stim_duration.GetFloat();
 
 		//CALL_ATTRIB_HOOK_FLOAT( fDuration, mod_duration );
 
 		ASWGameRules()->StartStim( fDuration, pMarine->GetCommander() );
+
+		pMarine->OnWeaponFired( this, 1 );
 #endif
 		// decrement ammo
 		m_iClip1 -= 1;

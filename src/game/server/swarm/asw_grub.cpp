@@ -4,7 +4,7 @@
 #include "asw_grub.h"
 #include "asw_marine.h"
 #include "te_effect_dispatch.h"
-#include "npc_antlion.h"
+//#include "npc_antlion.h"
 #include "npc_bullseye.h"
 #include "npcevent.h"
 #include "asw_marine.h"

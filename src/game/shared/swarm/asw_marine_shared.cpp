@@ -119,6 +119,10 @@ bool CASW_Marine::Weapon_CanSwitchTo( CBaseCombatWeapon *pWeapon )
 	if (pASWWeapon && !pASWWeapon->ASWCanBeSelected())
 		return false;
 
+	// disallow selection of offhand item
+	if ( pASWWeapon->GetWeaponInfo() && pASWWeapon->GetWeaponInfo()->m_bExtra )
+		return false;
+
 	if ( !pWeapon->CanDeploy() )
 		return false;
 	
@@ -220,8 +224,8 @@ Vector CASW_Marine::EyePosition( void )
 		//return GetRemoteTurret()->GetTurretCamPosition();
 	//}
 #ifdef CLIENT_DLL
-	if (m_bUseLastRenderedEyePosition)
-		return m_vecLastRenderedPos + GetViewOffset();
+	//if (m_bUseLastRenderedEyePosition)
+		//return m_vecLastRenderedPos + GetViewOffset();
 	return GetRenderOrigin() + GetViewOffset();
 #else
 	return GetAbsOrigin() + GetViewOffset();
@@ -230,6 +234,7 @@ Vector CASW_Marine::EyePosition( void )
 
 void CASW_Marine::AvoidPhysicsProps( CUserCmd *pCmd )
 {
+#ifndef _XBOX
 	// Don't avoid if noclipping or in movetype none
 	switch ( GetMoveType() )
 	{
@@ -242,6 +247,7 @@ void CASW_Marine::AvoidPhysicsProps( CUserCmd *pCmd )
 	}
 
 	AvoidPushawayProps( this, pCmd );
+#endif
 }
 
 Vector CASW_Marine::Weapon_ShootPosition( )
@@ -262,10 +268,10 @@ Vector CASW_Marine::Weapon_ShootPosition( )
 	QAngle ang = ASWEyeAngles();
 	ang.x = 0;	// clear out pitch, so we're matching the fixes point of our autoaim calcs
 	AngleVectors( ang, &forward, &right, &up );
-	v = v + up * 55;
+	v = v + up * ASW_MARINE_GUN_OFFSET_Z;
 	Vector vecSrc = v
-					+ forward * 25
-					+ right * 4;
+					+ forward * ASW_MARINE_GUN_OFFSET_X
+					+ right * ASW_MARINE_GUN_OFFSET_Y;
 
 	trace_t tr;
 	UTIL_TraceLine(v, vecSrc, MASK_SHOT, this, COLLISION_GROUP_NONE, &tr);
@@ -290,6 +296,7 @@ float CASW_Marine::MaxSpeed()
 	// adjust the speed by difficulty level
 	switch (ASWGameRules()->GetSkillLevel())
 	{
+		case 5: speedscale *= asw_marine_speed_scale_insane.GetFloat(); break;
 		case 4: speedscale *= asw_marine_speed_scale_insane.GetFloat(); break;
 		case 3: speedscale *= asw_marine_speed_scale_hard.GetFloat(); break;
 		case 2: speedscale *= asw_marine_speed_scale_normal.GetFloat(); break;
@@ -512,7 +519,7 @@ void CASW_Marine::DoDamagePowerupEffects( CBaseEntity *pTarget, CTakeDamageInfo 
 			// TODO: merge over the new ASW_Ignite to account for DPS?
 			pSpawnableNPC->ASW_Ignite( flFireDuration, flDamagePerSecond, info.GetAttacker() );
 			*/
-			pSpawnableNPC->ASW_Ignite( 2.0f, 0, info.GetAttacker() );
+			pSpawnableNPC->ASW_Ignite( 2.0f, 0, info.GetAttacker(), info.GetWeapon() );
 		}
 	}
 
@@ -671,7 +678,7 @@ void CASW_Marine::FireBullets( const FireBulletsInfo_t &info )
 
 	if (fPiercingChance > 0)
 	{
-		FirePenetratingBullets(info, 5, fPiercingChance, 0 );
+		FirePenetratingBullets(info, 1, fPiercingChance, 0 );
 	}
 	else
 	{
@@ -693,6 +700,32 @@ void CASW_Marine::FireRegularBullets( const FireBulletsInfo_t &info )
 #endif
 
 	bool bDoServerEffects = true;
+
+#if defined ( _XBOX ) && defined( GAME_DLL )
+	if( IsInhabited() )
+	{
+		CBasePlayer *pPlayer = GetCommander();
+		if (pPlayer)
+		{
+
+			int rumbleEffect = pPlayer->GetActiveWeapon()->GetRumbleEffect();
+
+			if( rumbleEffect != RUMBLE_INVALID )
+			{
+				if( rumbleEffect == RUMBLE_SHOTGUN_SINGLE )
+				{
+					if( info.m_iShots == 12 )
+					{
+						// Upgrade to double barrel rumble effect
+						rumbleEffect = RUMBLE_SHOTGUN_DOUBLE;
+					}
+				}
+
+				pPlayer->RumbleEffect( rumbleEffect, 0, RUMBLE_FLAG_RESTART );
+			}
+		}
+	}
+#endif//_XBOX
 
 	float flPlayerDamage = info.m_flPlayerDamage;
 	if ( flPlayerDamage == 0 )
@@ -943,7 +976,7 @@ void CASW_Marine::FireRegularBullets( const FireBulletsInfo_t &info )
 }
 
 // fire bullets that will pass through NPCs, potentially hurting a whole bunch in a row
-void CASW_Marine::FirePenetratingBullets( const FireBulletsInfo_t &info, int iMaxPenetrate, float fPenetrateChance, int iSeedPlus, bool bAllowChange/*=true*/, Vector *pPiercingTracerEnd/*=NULL*/ )
+void CASW_Marine::FirePenetratingBullets( const FireBulletsInfo_t &info, int iMaxPenetrate, float fPenetrateChance, int iSeedPlus, bool bAllowChange/*=true*/, Vector *pPiercingTracerEnd/*=NULL*/, bool bSegmentTracer/*=true*/  )
 {
 	if (iMaxPenetrate < 0)
 		return;
@@ -966,6 +999,29 @@ void CASW_Marine::FirePenetratingBullets( const FireBulletsInfo_t &info, int iMa
 #if defined( HL2MP ) && defined( GAME_DLL )
 	bDoServerEffects = false;
 #endif
+
+#if defined ( _XBOX ) && defined( GAME_DLL )
+	if( IsPlayer() )
+	{
+		CBasePlayer *pPlayer = dynamic_cast<CBasePlayer*>(this);
+
+		int rumbleEffect = pPlayer->GetActiveWeapon()->GetRumbleEffect();
+
+		if( rumbleEffect != RUMBLE_INVALID )
+		{
+			if( rumbleEffect == RUMBLE_SHOTGUN_SINGLE )
+			{
+				if( info.m_iShots == 12 )
+				{
+					// Upgrade to double barrel rumble effect
+					rumbleEffect = RUMBLE_SHOTGUN_DOUBLE;
+				}
+			}
+
+			pPlayer->RumbleEffect( rumbleEffect, 0, RUMBLE_FLAG_RESTART );
+		}
+	}
+#endif//_XBOX
 
 	float flPlayerDamage = info.m_flPlayerDamage;
 	if ( flPlayerDamage == 0 )
@@ -1220,7 +1276,8 @@ void CASW_Marine::FirePenetratingBullets( const FireBulletsInfo_t &info, int iMa
 		{
 			fDiceRoll = RandomFloat( 0.0f, 1.0f );
 		}
-		bool bPierce = ( fDiceRoll < fPenetrateChance) && !bHitGlass && !tr.DidHitWorld();
+
+		bool bPierce = ( tr.m_pEnt != NULL ) && ( fDiceRoll < fPenetrateChance) && !bHitGlass && !tr.DidHitWorld();
 		if (bPierce)
 		{
 			CAI_BaseNPC *pNPC = dynamic_cast<CAI_BaseNPC*>(tr.m_pEnt);
@@ -1251,6 +1308,20 @@ void CASW_Marine::FirePenetratingBullets( const FireBulletsInfo_t &info, int iMa
 			}
 		}
 
+		if ( ( tr.m_pEnt != NULL ) && fPenetrateChance > 1.0f )
+		{
+			// We can only penetrate a few walls
+			fPenetrateChance -= 1.0f;
+
+			// If we didn't hit a wall, slow down the penetrating madness
+			if( fPenetrateChance > 1.0f && !tr.DidHitWorld() )
+			{
+				fPenetrateChance -= static_cast<int>( fPenetrateChance );
+			}
+
+			bPierce = true;
+		}
+
 		// See if we should pass through glass
 #ifdef GAME_DLL
 		if ( bHitGlass )
@@ -1275,16 +1346,31 @@ void CASW_Marine::FirePenetratingBullets( const FireBulletsInfo_t &info, int iMa
 					behindNPCInfo.m_vecDirShooting = vecDir;
 					behindNPCInfo.m_vecSpread = vec3_origin;
 					behindNPCInfo.m_flDistance = info.m_flDistance*( 1.0f - tr.fraction );
-					behindNPCInfo.m_pAdditionalIgnoreEnt = tr.m_pEnt;	
 
 					// alter the angle so we're more likely to hit another enemy
-					float zdiff = tr.m_pEnt->GetAbsOrigin().z - GetAbsOrigin().z;
-					if (fabs(zdiff) < 70 && bAllowChange)	// alien and marine are roughly on the same floor, let's flatten our penetrated shot, so it's more likely to hit another
+					if ( tr.m_pEnt )
 					{
-						behindNPCInfo.m_vecDirShooting.z = 0;
-						behindNPCInfo.m_vecDirShooting.NormalizeInPlace();
+						float zdiff = tr.m_pEnt->GetAbsOrigin().z - GetAbsOrigin().z;
+						if (fabs(zdiff) < 70 && bAllowChange)	// alien and marine are roughly on the same floor, let's flatten our penetrated shot, so it's more likely to hit another
+						{
+							behindNPCInfo.m_vecDirShooting.z = 0;
+							behindNPCInfo.m_vecDirShooting.NormalizeInPlace();
+						}
 					}
-					FirePenetratingBullets( behindNPCInfo, --iMaxPenetrate, fPenetrateChance, iSeedPlus, bAllowChange, &vecPiercingTracerEnd);
+
+					if ( !tr.DidHitWorld() )
+					{
+						behindNPCInfo.m_pAdditionalIgnoreEnt = tr.m_pEnt;
+					}
+					else
+					{
+						// Penetrate past the solid
+						behindNPCInfo.m_vecSrc = behindNPCInfo.m_vecSrc + behindNPCInfo.m_vecDirShooting * 28.0f;
+						iMaxPenetrate++;
+						behindNPCInfo.m_pAdditionalIgnoreEnt = NULL;
+					}
+
+					FirePenetratingBullets( behindNPCInfo, --iMaxPenetrate, fPenetrateChance, iSeedPlus, bAllowChange, &vecPiercingTracerEnd, bSegmentTracer );
 						// this function returns with vecPiercingTracerEnd set to the end of the tracer
 				}
 			}
@@ -1292,21 +1378,84 @@ void CASW_Marine::FirePenetratingBullets( const FireBulletsInfo_t &info, int iMa
 
 		if ( ( info.m_iTracerFreq != 0 ) && ( tracerCount++ % info.m_iTracerFreq ) == 0 && ( bHitGlass == false ) )
 		{
-			if ( bDoServerEffects == true && pPiercingTracerEnd == NULL)	// only the very first call in a firepene chain actually makes a tracer
+			if ( bDoServerEffects == true )
 			{
-				Vector vecTracerSrc = vec3_origin;
-				ComputeTracerStartPosition( info.m_vecSrc, &vecTracerSrc );
-
-				trace_t Tracer;
-				Tracer = tr;
-				Tracer.endpos = vecPiercingTracerEnd;
-
-				// if we were a hull, move our endpoint nearer the wall so impact effects work 
-				if( (info.m_nFlags & FIRE_BULLETS_HULL) != 0 && asw_allow_hull_shots.GetBool())
+				if ( pPiercingTracerEnd == NULL && !bSegmentTracer )	// only the very first call in a firepene chain actually makes a tracer
 				{
-					Tracer.endpos += vecFinalDir * 2.9f;
+					Vector vecTracerSrc = vec3_origin;
+					ComputeTracerStartPosition( info.m_vecSrc, &vecTracerSrc );
+
+					trace_t Tracer;
+					Tracer = tr;
+					Tracer.endpos = vecPiercingTracerEnd;
+
+					// if we were a hull, move our endpoint nearer the wall so impact effects work 
+					if( (info.m_nFlags & FIRE_BULLETS_HULL) != 0 && asw_allow_hull_shots.GetBool())
+					{
+						Tracer.endpos += vecFinalDir * 2.9f;
+					}
+					MakeTracer( vecTracerSrc, Tracer, pAmmoDef->TracerType(info.m_iAmmoType) );
 				}
-				MakeTracer( vecTracerSrc, Tracer, pAmmoDef->TracerType(info.m_iAmmoType) );
+				else
+				{
+					Vector vecTracerSrc = vec3_origin;
+					if ( pPiercingTracerEnd != NULL )  // this is not the first tracer, move the start out a bit so there's a gap
+					{
+						float gap = 32.0f;
+						// come back to this later
+						/*
+						if ( info.m_pAdditionalIgnoreEnt )
+						{
+						Vector mins, maxs;
+						info.m_pAdditionalIgnoreEnt->ExtractBbox( info.m_pAdditionalIgnoreEnt->GetSequence(), mins, maxs );
+
+						float flRadius = MAX( MAX( FloatMakePositive( mins.x ), FloatMakePositive( maxs.x ) ),
+						MAX( FloatMakePositive( mins.y ), FloatMakePositive( maxs.y ) ) );
+
+						gap = flRadius;
+						}
+						*/
+						vecTracerSrc = info.m_vecSrc + (vecFinalDir * gap);
+					}
+					else
+						ComputeTracerStartPosition( info.m_vecSrc, &vecTracerSrc );
+
+					trace_t Tracer;
+					Tracer = tr;
+					Tracer.endpos = tr.endpos;
+
+					// if we were a hull, move our endpoint nearer the wall so impact effects work 
+					if( (info.m_nFlags & FIRE_BULLETS_HULL) != 0 && asw_allow_hull_shots.GetBool())
+					{
+						Tracer.endpos += vecFinalDir * 2.9f;
+					}
+
+					if ( pPiercingTracerEnd == NULL )
+					{
+						if ( bSegmentTracer )
+							MakeTracer( vecTracerSrc, Tracer, pAmmoDef->TracerType(info.m_iAmmoType) );
+						else
+						{
+							trace_t Tracer2;
+							Tracer = tr;
+							Tracer.endpos = vecPiercingTracerEnd;
+							MakeTracer( vecTracerSrc, Tracer2, pAmmoDef->TracerType(info.m_iAmmoType) );
+						}
+					}
+					else
+					{
+						if ( bSegmentTracer )
+							MakeUnattachedTracer( vecTracerSrc, Tracer, pAmmoDef->TracerType(info.m_iAmmoType) );
+						QAngle	vecAngles;
+						VectorAngles( vecFinalDir, vecAngles );
+						DispatchParticleEffect( "drone_shot_exit", vecTracerSrc, vecAngles );
+#ifdef CLIENT_DLL
+						//CLocalPlayerFilter filter;
+						//CBaseEntity::EmitSound( filter, entindex(), "ASW_Alien.Penetrate_Flesh" );
+#endif //CLIENT_DLL
+					}
+				}
+
 			}
 		}
 		// if we're a child call, then let our parent know where our tracer ended
@@ -1338,6 +1487,32 @@ void CASW_Marine::FireBouncingBullets( const FireBulletsInfo_t &info, int iMaxBo
 	int			nAmmoFlags	= pAmmoDef->Flags(info.m_iAmmoType);
 	
 	bool bDoServerEffects = true;
+
+#if defined ( _XBOX ) && defined( GAME_DLL )
+	if( IsInhabited() )
+	{
+		CBasePlayer *pPlayer = GetCommander();
+		if (pPlayer)
+		{
+
+			int rumbleEffect = pPlayer->GetActiveWeapon()->GetRumbleEffect();
+
+			if( rumbleEffect != RUMBLE_INVALID )
+			{
+				if( rumbleEffect == RUMBLE_SHOTGUN_SINGLE )
+				{
+					if( info.m_iShots == 12 )
+					{
+						// Upgrade to double barrel rumble effect
+						rumbleEffect = RUMBLE_SHOTGUN_DOUBLE;
+					}
+				}
+
+				pPlayer->RumbleEffect( rumbleEffect, 0, RUMBLE_FLAG_RESTART );
+			}
+		}
+	}
+#endif//_XBOX
 
 	float flPlayerDamage = info.m_flPlayerDamage;
 	if ( flPlayerDamage == 0 )
@@ -1699,12 +1874,14 @@ void CASW_Marine::MakeUnattachedTracer( const Vector &vecTracerSrc, const trace_
 	}
 
 	UserMessageBegin( filter, tracer );
+		WRITE_SHORT( entindex() );
 		WRITE_FLOAT( tr.endpos.x );
 		WRITE_FLOAT( tr.endpos.y );
 		WRITE_FLOAT( tr.endpos.z );
 		WRITE_FLOAT( vecTracerSrc.x );
 		WRITE_FLOAT( vecTracerSrc.y );
 		WRITE_FLOAT( vecTracerSrc.z );
+		WRITE_SHORT( m_iDamageAttributeEffects );
 	MessageEnd();
 #endif
 }
@@ -1833,7 +2010,62 @@ void CASW_Marine::ApplyMeleeDamage( CBaseEntity *pHitEntity, CTakeDamageInfo &dm
 	}
 #endif
 
+	ApplyPassiveMeleeDamageEffects( dmgInfo );
+
+	// Set the weapon to the marine so the stats system knows this was melee damage done
+	dmgInfo.SetWeapon( this );
 	pHitEntity->DispatchTraceAttack( dmgInfo, vecAttackDir, tr );
+	if ( pHitEntity->IsNPC() && !m_bPlayedMeleeHitSound )
+	{
+#ifdef CLIENT_DLL
+		if ( IsInhabited() )
+		{
+			if ( HasPowerFist() )
+			{
+				EmitSound( "ASW.MarinePowerFistAttackFP" );
+			}
+			else
+			{
+				EmitSound( "ASW.MarineMeleeAttackFP" );
+			}
+		}
+		else
+		{
+			if ( HasPowerFist() )
+			{
+				EmitSound( "ASW.MarinePowerFistAttack" );
+			}
+			else
+			{
+				EmitSound( "ASW.MarineMeleeAttack" );
+			}
+		}
+#else
+		if ( gpGlobals->maxClients <= 1 && IsInhabited() )
+		{
+			if ( HasPowerFist() )
+			{
+				EmitSound( "ASW.MarinePowerFistAttackFP" );
+			}
+			else
+			{
+				EmitSound( "ASW.MarineMeleeAttackFP" );
+			}
+		}
+		else
+		{
+			if ( HasPowerFist() )
+			{
+				EmitSound( "ASW.MarinePowerFistAttack" );
+			}
+			else
+			{
+				EmitSound( "ASW.MarineMeleeAttack" );
+			}
+		}
+#endif
+		m_bPlayedMeleeHitSound = true;
+	}
 	m_RecentMeleeHits.AddToTail( pHitEntity );
 
 	ASW_WPN_MSG_CONVAR( asw_melee_debug, "%s(): [%.3f] Doing %f melee damage damage to %d:%s\n", __FUNCTION__, gpGlobals->curtime, dmgInfo.GetDamage(), pHitEntity->entindex(), pHitEntity->GetClassname() );
@@ -2034,6 +2266,8 @@ void CASW_Marine::DoMeleeDamageTrace( float flYawStart, float flYawEnd )
 	}
 
 	Vector maxs, mins;
+	maxs.Init();
+	mins.Init();
 
 	Vector vecTraceForward, vecTraceRight;
 	AngleVectors( GetAbsAngles(), &vecTraceForward, &vecTraceRight, NULL );
@@ -2129,7 +2363,7 @@ void CASW_Marine::DoMeleeDamageTrace( float flYawStart, float flYawEnd )
 	}
 #endif
 	const CBaseEntity * ent = NULL;
-	if ( g_pGameRules->IsMultiplayer() )
+	if ( gpGlobals->maxClients > 1 )
 	{
 		// temp remove suppress host
 		ent = te->GetSuppressHost();
@@ -2138,7 +2372,7 @@ void CASW_Marine::DoMeleeDamageTrace( float flYawStart, float flYawEnd )
 
 	MeleeTraceHullAttack( vecTraceStart, vecTraceEnd, mins, maxs, bHitBehindMarine, flAttackConeAngle );
 
-	if ( g_pGameRules->IsMultiplayer() )
+	if ( gpGlobals->maxClients > 1 )
 	{
 		te->SetSuppressHost( (CBaseEntity *) ent );
 	}
@@ -2156,7 +2390,6 @@ CBaseEntity *CASW_Marine::MeleeTraceHullAttack( const Vector &vecStart, const Ve
 
 	CTakeDamageInfo	dmgInfo( this, this, 0.0f, DMG_CLUB );
 	dmgInfo.SetDamage( MarineSkills()->GetSkillBasedValueByMarine( this, ASW_MARINE_SKILL_MELEE, ASW_MARINE_SUBSKILL_MELEE_DMG ) );
-	//ASWCalculateMarineMeleeDamage( &dmgInfo, this );
 
 	Vector vecAttackDir = vecEnd - vecStart;
 	VectorNormalize( vecAttackDir );
@@ -2166,26 +2399,57 @@ CBaseEntity *CASW_Marine::MeleeTraceHullAttack( const Vector &vecStart, const Ve
 	Ray_t ray;
 	ray.Init( vecStart, vecEnd, vecMins, vecMaxs );
 
+	int nTrace = 0;
 	trace_t tr;
 	enginetrace->TraceRay( ray, MASK_SHOT_HULL, &traceFilter, &tr );
 
-	Vector vecAttackerCenter = WorldSpaceCenter();
+#ifdef GAME_DLL
+	bool bHitBlockingProp = false;
+	bool bHitEnemy = false;
+#endif
 
-	//CASW_Weapon_Melee *pMeleeWeapon = dynamic_cast<CASW_Weapon_Melee*>(GetActiveASWWeapon());
-
-	// Perform damage on hit entities
-	for ( int i = 0; i < traceFilter.m_nNumHits; i++ )
+	while ( nTrace < ASW_MAX_HITS_PER_TRACE && dmgInfo.GetDamage() > 0.0f )
 	{
-		trace_t* tr = &traceFilter.m_HitTraces[i];
+		Vector vecAttackerCenter = WorldSpaceCenter();
+
+		// Perform damage on hit entities
+		trace_t* tr = &traceFilter.m_HitTraces[ nTrace ];
 		CBaseEntity *pHitEntity = tr->m_pEnt;
+
+		if ( !pHitEntity )
+		{
+			break;
+		}
+
+		if ( asw_melee_debug.GetBool() )
+		{
+			Msg( "Melee trace %d hit %d:%s\n", nTrace, pHitEntity->entindex(), pHitEntity->GetDebugName() );
+		}
+
+#ifdef GAME_DLL
+		// temp test
+		if ( !IsInhabited() && GetPhysicsPropTarget() && GetPhysicsPropTarget() == pHitEntity )
+			break;
+#endif
+
+#ifdef DISTRIBUTE_MELEE_DAMAGE_OVER_TARGETS
+		int nHealth = pHitEntity->GetHealth();
+#endif
 
 		// TODO: TraceAttack should come from the impact fist?  Would need to somehow mark which bone is being used for which melee attack?
 		// allow melee attacks to specify a source offset for effect playback
-		Vector vecTraceAttackOffset;
+		Vector vecTraceAttackOffset = Vector( 0.0f, 0.0f, 0.0f );
 		ASWMeleeSystem()->ComputeTraceOffset( this, vecTraceAttackOffset );
 
 		Vector vecHitDir = tr->endpos - (vecAttackerCenter + vecTraceAttackOffset);
-		VectorNormalize( vecHitDir );
+		if ( vecHitDir.IsZero() )
+		{
+			vecHitDir = vecAttackDir;
+		}
+		else
+		{
+			VectorNormalize( vecHitDir );
+		}
 
 		// notify melee weapons
 		//if ( pMeleeWeapon )
@@ -2202,6 +2466,20 @@ CBaseEntity *CASW_Marine::MeleeTraceHullAttack( const Vector &vecStart, const Ve
 		ApplyMeleeDamage( pHitEntity, dmgInfo, vecHitDir, tr );
 
 #ifdef GAME_DLL
+
+		if ( !IsInhabited() )
+		{
+			if ( GetPhysicsPropTarget() && GetPhysicsPropTarget() == pHitEntity )
+			{
+				bHitBlockingProp = true;
+				CheckForDisablingAICollision( GetPhysicsPropTarget() );
+			}
+			else if ( GetEnemy() && GetEnemy() == pHitEntity )
+			{
+				bHitEnemy = true;
+			}
+		}
+
 		// Handy debuging tool to visualize HullAttack trace
 		if ( ai_show_hull_attacks.GetBool() )
 		{
@@ -2209,6 +2487,22 @@ CBaseEntity *CASW_Marine::MeleeTraceHullAttack( const Vector &vecStart, const Ve
 			NDebugOverlay::EntityBounds( pHitEntity, 128, 0, 0, 60, 3.0f );
 		}
 #endif
+
+#ifdef DISTRIBUTE_MELEE_DAMAGE_OVER_TARGETS		// enabling this will cause melee damage to get used up with each entity it hits.  It will prevent hitting multiple entities with one melee attack.
+		if ( nHealth <= 0 || pHitEntity->GetHealth() >= 0 )
+		{
+			dmgInfo.SetDamage( 0.0f );
+		}
+		else
+		{
+			float fHealthChange = nHealth - pHitEntity->GetHealth();
+			float fDamageScale = fHealthChange / dmgInfo.GetDamage();
+
+			dmgInfo.SetDamage( -pHitEntity->GetHealth() / fDamageScale );
+		}
+#endif
+
+		nTrace++;
 	}
 
 	// do an impact effect for kicking some things
@@ -2220,6 +2514,33 @@ CBaseEntity *CASW_Marine::MeleeTraceHullAttack( const Vector &vecStart, const Ve
 	{
 		// Draw this using SweptBox since the engine is doing AABB traces
 		NDebugOverlay::SweptBox( vecStart, vecEnd, vecMins, vecMaxs, vec3_angle, 255, 0, 0, 255, 1.0f );
+	}
+
+	if ( !IsInhabited() )
+	{
+		if ( GetPhysicsPropTarget() && !bHitBlockingProp )
+		{
+			// AI marine is trying to punch a prop out of the way, but he's not hitting it, force it to take damage
+			Vector vecTraceAttackOffset = Vector( 0.0f, 0.0f, 0.0f );
+			ASWMeleeSystem()->ComputeTraceOffset( this, vecTraceAttackOffset );
+			Vector vecHitDir = GetPhysicsPropTarget()->WorldSpaceCenter() - ( WorldSpaceCenter() + vecTraceAttackOffset );
+			VectorNormalize( vecHitDir );
+			CalculateMeleeDamageForce( &dmgInfo, vecHitDir, vecStart );
+			AddMultiDamage( dmgInfo, GetPhysicsPropTarget() );
+			ApplyMultiDamage();
+			CheckForDisablingAICollision( GetPhysicsPropTarget() );
+		}
+		else if ( GetEnemy() && !bHitEnemy )
+		{
+			// make sure AI marine connects with his enemy
+			Vector vecTraceAttackOffset = Vector( 0.0f, 0.0f, 0.0f );
+			ASWMeleeSystem()->ComputeTraceOffset( this, vecTraceAttackOffset );
+			Vector vecHitDir = GetEnemy()->WorldSpaceCenter() - ( WorldSpaceCenter() + vecTraceAttackOffset );
+			VectorNormalize( vecHitDir );
+			CalculateMeleeDamageForce( &dmgInfo, vecHitDir, vecStart );
+			AddMultiDamage( dmgInfo, GetEnemy() );
+			ApplyMultiDamage();
+		}
 	}
 #endif
 
@@ -2348,4 +2669,32 @@ Vector CASW_Marine::GetOffhandThrowSource( const Vector *vecStandingPos )
 		vecSrc.y = WorldSpaceCenter().y - GetAbsOrigin().y + vecOrigin.y;
 	}
 	return vecSrc;
+}
+
+bool CASW_Marine::IsFiring()
+{
+	return GetActiveASWWeapon() && GetActiveASWWeapon()->IsFiring();
+}
+
+// you can assume there is an attacker when this function is called.
+void CASW_Marine::ApplyPassiveMeleeDamageEffects( CTakeDamageInfo &dmgInfo )
+{
+	for (int i=0; i<ASW_MAX_MARINE_WEAPONS; ++i) 
+	{
+		CASW_Weapon *pWeapon = GetASWWeapon( i );
+		if ( pWeapon )
+		{
+			float flDamageScale = pWeapon->GetPassiveMeleeDamageScale();
+			if ( flDamageScale != 1.0f )
+			{
+				dmgInfo.ScaleDamage( flDamageScale );
+			}
+		}
+	}
+}
+
+bool CASW_Marine::HasPowerFist()
+{
+	CBaseEntity *pWeapon = GetWeapon( ASW_INVENTORY_SLOT_EXTRA );
+	return( pWeapon && pWeapon->Classify() == CLASS_ASW_FIST );
 }

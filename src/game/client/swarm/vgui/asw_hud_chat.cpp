@@ -14,6 +14,9 @@
 #include "asw_shareddefs.h"
 #include "c_playerresource.h"
 #include "asw_gamerules.h"
+#include "nb_main_panel.h"
+#include "IClientMode.h"
+#include "vgui_controls/ScrollBar.h"
 
 DECLARE_HUDELEMENT_FLAGS( CHudChat, HUDELEMENT_SS_FULLSCREEN_ONLY );
 
@@ -26,8 +29,6 @@ Color g_ASWColorGrey( 255, 255, 0, 255 );
 Color g_ASWColorWhite( 255, 255, 255, 255 );
 extern ConVar asw_hud_alpha;
 
-ConVar asw_hijack_chat( "asw_hijack_chat", "0" );
-
 //=====================
 //CHudChat
 //=====================
@@ -35,6 +36,10 @@ ConVar asw_hijack_chat( "asw_hijack_chat", "0" );
 CHudChat::CHudChat( const char *pElementName ) : BaseClass( pElementName )
 {
 	SetProportional( false );
+	m_bBriefingPosition = false;
+
+	m_pSwarmBackground = new vgui::Panel( this, "SwarmBackground" );
+	m_pSwarmBackgroundInner = new vgui::Panel( this, "SwarmBackgroundInner" );
 }
 
 void CHudChat::Init( void )
@@ -46,74 +51,28 @@ void CHudChat::Init( void )
 	HOOK_HUD_MESSAGE( CHudChat, TextMsg );
 }
 
-#ifdef INFESTED_DLL
-void CHudChat::UpdateBackground()
-{
-	if ( ASWGameRules() && ASWGameRules()->GetGameState() == ASW_GS_INGAME )
-	{
-		SetPaintBackgroundEnabled( true );
-		if ( GetChatHistory() )
-		{
-			GetChatHistory()->SetPaintBackgroundEnabled( true );
-		}
-	}
-	else
-	{
-		SetPaintBackgroundEnabled( false );
-		if ( GetChatHistory() )
-		{
-			GetChatHistory()->SetPaintBackgroundEnabled( false );
-		}
-	}
-}
-
 void CHudChat::ApplySchemeSettings( vgui::IScheme *pScheme )
 {
-	// if someone is borrowing our history panel, we need to grab it back for the scheme apply else it'll end up the wrong size on a res change
-	vgui::Panel *pHijacker=NULL;
-	if (m_hHijacker.Get())
-	{
-		pHijacker = m_hHijacker.Get();
-		ReturnChat(pHijacker);
-	}
 	BaseClass::ApplySchemeSettings( pScheme );
-	if (pHijacker)
-	{
-		if (GetChatHistory())
-			GetChatHistory()->InvalidateLayout(true, true);
-		HijackChat(pHijacker);
-	}
 
 	SetBgColor( Color( 0, 0, 0, 0 ) );
 	SetFgColor( Color( 0, 0, 0, 0 ) );
-
-	UpdateBackground();
 
 	if (m_pFiltersButton)
 	{
 		m_pFiltersButton->SetFont( pScheme->GetFont( "DefaultSmall", IsProportional() ) );
 		m_pFiltersButton->SetVisible( false );
 	}
-}
-
-void CHudChat::CreateChatInputLine( void )
-{
-	m_pChatInput = new CASWChatInputLine( this, "ChatInputLine" );
-	m_pChatInput->SetVisible( false );
-
-	if ( GetChatHistory() )
+	if ( GetChatHistory() && GetChatHistory()->GetScrollBar() )
 	{
-		GetChatHistory()->SetMaximumCharCount( 127 * 100 );
-		GetChatHistory()->SetVisible( true );
+		GetChatHistory()->GetScrollBar()->UseImages( "scroll_up", "scroll_down", "scroll_line", "scroll_box" );
+		GetChatHistory()->GetScrollBar()->SetVisible( false );
 	}
+	m_pSwarmBackground->SetBgColor( Color( 12, 23, 37, 64 ) );
+	m_pSwarmBackground->SetPaintBackgroundType( 2 );
+	m_pSwarmBackgroundInner->SetBgColor( Color( 16, 39, 63, 200 ) );
+	m_pSwarmBackgroundInner->SetPaintBackgroundType( 2 );
 }
-
-void CHudChat::CreateChatLines( void )
-{
-	m_ChatLine = new CASWChatLine( this, "ChatLine1" );
-	m_ChatLine->SetVisible( false );		
-}
-#endif
 
 //-----------------------------------------------------------------------------
 // Purpose: Reads in a player's Chat text from the server
@@ -203,22 +162,31 @@ void CHudChat::MsgFunc_TextMsg( bf_read &msg )
 	for ( int i=0; i<5; ++i )
 	{
 		msg.ReadString( szString, sizeof(szString) );
-		char *tmpStr = hudtextmessage->LookupString( szString, &msg_dest );
-		const wchar_t *pBuf = g_pVGuiLocalize->Find( tmpStr );
-		if ( pBuf )
+		if ( szString[0] == '^' )
 		{
-			// Copy pBuf into szBuf[i].
-			int nMaxChars = sizeof( szBuf[i] ) / sizeof( wchar_t );
-			wcsncpy( szBuf[i], pBuf, nMaxChars );
-			szBuf[i][nMaxChars-1] = 0;
+			wchar_t wbuffer[ 64 ];
+			g_pVGuiLocalize->ConvertANSIToUnicode( szString, wbuffer, sizeof( wbuffer ) );
+			UTIL_ReplaceKeyBindings( wbuffer + 1, sizeof( wbuffer ) - sizeof(*wbuffer), szBuf[i], sizeof( szBuf[i] ) );
 		}
 		else
 		{
-			if ( i )
+			char *tmpStr = hudtextmessage->LookupString( szString, &msg_dest );
+			const wchar_t *pBuf = g_pVGuiLocalize->Find( tmpStr );
+			if ( pBuf )
 			{
-				StripEndNewlineFromString( tmpStr );  // these strings are meant for subsitution into the main strings, so cull the automatic end newlines
+				// Copy pBuf into szBuf[i].
+				int nMaxChars = sizeof( szBuf[i] ) / sizeof( wchar_t );
+				wcsncpy( szBuf[i], pBuf, nMaxChars );
+				szBuf[i][nMaxChars-1] = 0;
 			}
-			g_pVGuiLocalize->ConvertANSIToUnicode( tmpStr, szBuf[i], sizeof(szBuf[i]) );
+			else
+			{
+				if ( i )
+				{
+					StripEndNewlineFromString( tmpStr );  // these strings are meant for subsitution into the main strings, so cull the automatic end newlines
+				}
+				g_pVGuiLocalize->ConvertANSIToUnicode( tmpStr, szBuf[i], sizeof(szBuf[i]) );
+			}
 		}
 	}
 
@@ -373,54 +341,6 @@ void CHudChat::InsertBlankPage()
 	}
 }
 
-#ifdef INFESTED_DLL // customising the chat and input lines
-
-//=====================
-//CHudChatLine
-//=====================
-
-CASWChatLine::CASWChatLine( vgui::Panel *parent, const char *panelName ) : CBaseHudChatLine( parent, panelName )
-{
-	vgui::HScheme SwarmScheme = vgui::scheme()->LoadSchemeFromFile("resource/SwarmSchemeNew.res", "SwarmSchemeNew");
-	SetScheme(SwarmScheme);
-}	
-
-void CASWChatLine::ApplySchemeSettings(vgui::IScheme *pScheme)
-{
-	BaseClass::ApplySchemeSettings( pScheme );
-
-	SetBorder( NULL );
-	SetBgColor( Color( 0, 0, 0, 0 ) );
-	SetFgColor( Color( 0, 0, 0, 0 ) );
-
-	m_hFont = pScheme->GetFont( "Default", IsProportional() );
-	SetFont( m_hFont );
-}
-
-void CASWChatLine::PerformFadeout( void )
-{
-	BaseClass::PerformLayout();
-}
-
-
-
-//=====================
-//CHudChatInputLine
-//=====================
-
-void CASWChatInputLine::ApplySchemeSettings(vgui::IScheme *pScheme)
-{
-	BaseClass::ApplySchemeSettings(pScheme);
-
-	vgui::HFont hFont = pScheme->GetFont( "Default", IsProportional() );
-
-	m_pPrompt->SetFont( hFont );
-	m_pInput->SetFont( hFont );
-
-	m_pInput->SetFgColor( pScheme->GetColor( "Chat.TypingText", pScheme->GetColor( "Panel.FgColor", Color( 255, 255, 255, 255 ) ) ) );
-}
-#endif
-
 Color CHudChat::GetTextColorForClient( TextColor colorNum, int clientIndex )
 {
 	Color c;
@@ -457,91 +377,124 @@ Color CHudChat::GetClientColor( int clientIndex )
 	return g_ASWColorWhite;
 }
 
-// these give the chat elements to another panel temporarily
-//  used so our briefing/debrief frames etc can have chat
-void CHudChat::HijackChat( vgui::Panel *pNewParent )
-{
-	if ( !asw_hijack_chat.GetBool() )
-		return;
-
-	if (!pNewParent)
-		return;
-
-	m_hHijacker = pNewParent;
-	if (GetChatHistory())
-	{
-		GetChatHistory()->SetParent(pNewParent);
-		// ASWTODO - put back in or remove if we have a better way of showing chat during frames
-		//GetChatHistory()->m_hHijacker = pNewParent;
-
-		GetChatHistory()->SetMouseInputEnabled( true );
-		GetChatHistory()->SetKeyBoardInputEnabled( false );
-		GetChatHistory()->SetVerticalScrollbar( true );
-		GetChatHistory()->ResetAllFades( true );
-		GetChatHistory()->SetPaintBorderEnabled( true );
-		GetChatHistory()->SetVisible( true );
-		GetChatHistory()->GotoTextEnd();
-	}
-}
-
-void CHudChat::ReturnChat( vgui::Panel *pOldParent )
-{
-	// if no-one else has claimed the chat, then let's grab it back
-	if (m_hHijacker.Get() == pOldParent)
-	{
-		if (GetChatHistory())
-		{
-			GetChatHistory()->SetParent(this);
-			// ASWTODO - put back in or remove if we have a better way of showing chat during frames
-			//GetChatHistory()->m_hHijacker = NULL;
-
-			if ( !IsKeyBoardInputEnabled() )
-			{
-				GetChatHistory()->SetPaintBorderEnabled( false );
-				GetChatHistory()->GotoTextEnd();
-				GetChatHistory()->SetMouseInputEnabled( false );
-				GetChatHistory()->SetVerticalScrollbar( false );
-				//GetChatHistory()->ResetAllFades( false, true, CHAT_HISTORY_FADE_TIME );
-				GetChatHistory()->SelectNoText();
-				GetChatHistory()->SetBgColor( Color(0, 0, 0, 0 ) );
-			}
-			FadeChatHistory();
-		}
-		m_hHijacker = NULL;
-	}
-}
-
 void CHudChat::OnTick()
 {
 	BaseClass::OnTick();
 
-	// show 4 lines when hijacked
-	if (m_hHijacker.Get())
+	if ( !GetChatHistory() )
+		return;
+
+	if ( ASWGameRules() && 
+		( ASWGameRules()->GetGameState() == ASW_GS_BRIEFING || ASWGameRules()->GetGameState() == ASW_GS_DEBRIEF || ASWGameRules()->GetGameState() == ASW_GS_CAMPAIGNMAP ) )
 	{
-		int iLines = 4;
-		if (ScreenHeight() <= 480)
-			iLines = 3;
-		GetChatHistory()->SetBounds(0,0, ScreenWidth() * 0.625f, m_iFontHeight * iLines);
-		GetChatHistory()->SetBgColor( Color( 0, 0, 0, asw_hud_alpha.GetInt() ) );
-	}
-	else
-	{
-		float fScale = ScreenHeight() / 480.0f;
-		GetChatHistory()->SetBounds(10*fScale, 17*fScale, 300*fScale, GetChatHistory()->GetTall());
-	}
+		//m_flHistoryFadeTime = gpGlobals->curtime;
+		GetChatHistory()->SetVerticalScrollbar( false );
+	}	
+
+ 	int iLines = 7;
+	GetChatHistory()->SetBounds( YRES( 10 ), YRES( 10 ), YRES( 300 ), m_iFontHeight * iLines );
 
 	// hack to fix visibility of the scrollbar
-	GetChatHistory()->SetVerticalScrollbar( IsKeyBoardInputEnabled() || m_hHijacker.Get() );   	// scroll bar always visible if we're hijacked into the debrief
+	//GetChatHistory()->SetVerticalScrollbar( IsKeyBoardInputEnabled() );   	// scroll bar always visible if we're hijacked into the debrief
 }
 
 void CHudChat::StartMessageMode( int iMessageModeType )
 {
 	BaseClass::StartMessageMode( iMessageModeType );
-	UpdateBackground();
 }
 
 void CHudChat::StopMessageMode( bool bFade )
 {
 	BaseClass::StopMessageMode( bFade );
-	UpdateBackground();
+}
+
+void CHudChat::ShowChatPanel()
+{
+	m_pChatInput->SetVisible( true );
+	if ( GetChatHistory() )
+	{
+		GetChatHistory()->SetVisible( true );
+	}
+	m_pChatInput->SetPaintBorderEnabled( true );
+}
+
+extern int g_asw_iPlayerListOpen;
+
+void CHudChat::FadeChatHistory()
+{
+	// don't fade out chat during the briefing/debrief
+	if ( ASWGameRules() && 
+		( ASWGameRules()->GetGameState() == ASW_GS_BRIEFING || ASWGameRules()->GetGameState() == ASW_GS_LAUNCHING ) && GetChatHistory() )
+	{
+		SetBriefingPosition( true );
+		/*
+		CNB_Main_Panel *pMainPanel = dynamic_cast<CNB_Main_Panel*>( GetClientMode()->GetViewport()->FindChildByName( "MainPanel", true ) );
+		if ( pMainPanel && !pMainPanel->m_hSubScreen.Get() && g_asw_iPlayerListOpen == 0 )
+		{
+			// fade in
+			SetAlpha( 255 );
+			GetChatHistory()->SetBgColor( Color( 0, 0, 0, 255 ) );
+			//SetBgColor( Color( GetBgColor().r(), GetBgColor().g(), GetBgColor().b(), 255 ) );
+			m_pChatInput->GetPrompt()->SetAlpha( 255 );
+			m_pChatInput->GetInputPanel()->SetAlpha( 255 );
+			m_pFiltersButton->SetAlpha( 255 );
+			SetBriefingPosition( true );
+			//SetKeyBoardInputEnabled( true );
+			SetMouseInputEnabled( true );
+			return;
+		}
+		*/
+	}
+	else
+	{
+		SetBriefingPosition( false );
+	}	
+
+	BaseClass::FadeChatHistory();
+
+	SetPaintBorderEnabled( false );
+	m_pSwarmBackground->SetAlpha( m_pChatInput->GetPrompt()->GetAlpha() );
+	m_pSwarmBackgroundInner->SetAlpha( m_pChatInput->GetPrompt()->GetAlpha() );
+}
+
+void CHudChat::SetBriefingPosition( bool bUseBriefingPosition )
+{
+	if ( m_bBriefingPosition != bUseBriefingPosition )
+	{
+		m_bBriefingPosition = bUseBriefingPosition;
+		InvalidateLayout();
+	}
+}
+
+void CHudChat::PerformLayout( void )
+{
+	BaseClass::PerformLayout();
+
+	if ( m_bBriefingPosition )
+	{
+		int x = ( ScreenWidth() * 0.5f ) - YRES( 264 );		
+		SetPos( x, YRES( 349 ) );
+
+		int iLines = 7;
+		int iHistoryHeight = m_iFontHeight * iLines;
+		SetSize( YRES( 319 ), YRES( 20 ) + iHistoryHeight + m_iFontHeight );
+	}
+	else
+	{
+		SetPos( YRES( 110 ), YRES( 345 ) );
+	}
+
+	m_pSwarmBackground->SetBounds( 0, 0, GetWide(), GetTall() );
+	m_pSwarmBackground->SetZPos( 0 );
+	int border = YRES( 2 );
+	m_pSwarmBackgroundInner->SetBounds( border, border, GetWide() - border * 2, GetTall() - border * 2 );
+	m_pSwarmBackgroundInner->SetZPos( 1 );
+	if ( GetChatHistory() )
+	{
+		GetChatHistory()->SetZPos( 2 );
+	}
+	if ( GetChatInput() )
+	{
+		GetChatInput()->SetZPos( 3 );
+	}
 }

@@ -22,9 +22,7 @@
 //-----------------------------------------------------------------------------
 #define	ASW_BUZZER_GIB_HEALTH				30
 #define	ASW_BUZZER_INACTIVE_HEALTH			25
-#define	ASW_BUZZER_MAX_SPEED				400
-#define ASW_BUZZER_BURST_SPEED				550
-#define ASW_BUZZER_NPC_BURST_SPEED			700
+#define	ASW_BUZZER_MAX_SPEED				300
 
 //-----------------------------------------------------------------------------
 // Movement parameters.
@@ -56,6 +54,8 @@ public:
 	void			ASWTraceBleed( float flDamage, const Vector &vecDir, trace_t *ptr, int bitsDamageType );
 	void			TranslateNavGoal( CBaseEntity *pEnemy, Vector &chasePosition );
 	float			GetDefaultNavGoalTolerance();
+	virtual void	Freeze( float flFreezeAmount, CBaseEntity *pFreezer, Ray_t *pFreezeRay );
+	virtual bool	ShouldBecomeStatue( void );
 
 	void			OnStateChange( NPC_STATE OldState, NPC_STATE NewState );
 
@@ -71,6 +71,7 @@ public:
 
 	bool			OverrideMove(float flInterval);
 	void			MoveToTarget(float flInterval, const Vector &MoveTarget);
+	virtual void	TurnHeadToTarget( float flInterval, const Vector &moveTarget );
 	void			MoveExecute_Alive(float flInterval);
 	void			MoveExecute_Dead(float flInterval);
 	int				MoveCollisionMask(void);
@@ -121,8 +122,6 @@ public:
 	
 	void			InputDisableSwarm( inputdata_t &inputdata );	
 
-	CBasePlayer *HasPhysicsAttacker( float dt );
-
 	virtual	bool		AllowedToIgnite( void ) { return true; }	
 
 	float GetMaxEnginePower();
@@ -167,7 +166,7 @@ public:
 	virtual void SetUnburrowActivity( string_t iszActivityName ) { }
 	virtual void SetUnburrowIdleActivity( string_t iszActivityName ) { }
 	virtual void MoveAside() { }
-	virtual void ASW_Ignite( float flFlameLifetime, float flSize, CBaseEntity *pAttacker );
+	virtual void ASW_Ignite( float flFlameLifetime, float flSize, CBaseEntity *pAttacker, CBaseEntity *pDamagingWeapon = NULL );
 	virtual void ElectroStun( float flStunTime );
 	virtual void Extinguish();
 	CNetworkVar(bool, m_bOnFire);
@@ -202,17 +201,11 @@ private:
 	// Computes the slice bounce velocity
 	void ComputeSliceBounceVelocity( CBaseEntity *pHitEntity, trace_t &tr );
 
-	// Take damage from being thrown by a physcannon 
-	void TakeDamageFromPhyscannon( CBasePlayer *pPlayer );
-
 	// Take damage from a vehicle: 
 	void TakeDamageFromVehicle( int index, gamevcollisionevent_t *pEvent );
 
 	// Take damage from physics impacts
 	void TakeDamageFromPhysicsImpact( int index, gamevcollisionevent_t *pEvent );
-
-	// Are we being held by the physcannon?
-	bool IsHeldByPhyscannon( );
 
 	void StartLoitering( const Vector &vecLoiterPosition );
 	void StopLoitering() { m_vecLoiterPosition = vec3_invalid; m_fTimeNextLoiterPulse = gpGlobals->curtime; }
@@ -243,6 +236,8 @@ private:
 	float			m_flWaterSuspendTime;
 	int				m_nLastSpinSound;
 
+	float			m_flLastDamageTime;
+
 	// physics influence
 	CHandle<CBasePlayer>	m_hPhysicsAttacker;
 	float					m_flLastPhysicsInfluenceTime;	
@@ -265,6 +260,7 @@ private:
 	bool			m_bHeld;
 	Vector			m_vecLoiterPosition;
 	float			m_fTimeNextLoiterPulse;
+	float			m_fSuicideTime;
 
 	float	m_fNextPainSound;
 	CSoundPatch	*m_pMoanSound;
@@ -277,6 +273,7 @@ private:
 
 	// moving slow from stun grenades
 	float m_fHurtSlowMoveTime;
+	float m_flElectroStunSlowMoveTime;
 	CNetworkVar(bool, m_bElectroStunned);
 };
 

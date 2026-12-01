@@ -5,7 +5,7 @@
 // $NoKeywords: $
 //===========================================================================//
 
-#if !defined( _GAMECONSOLE )
+#if !defined( _X360 )
 #include <windows.h>
 #endif
 #include <sys/types.h>
@@ -39,7 +39,7 @@
 #include "materialsystem/imaterialsystem.h"
 #include "matchmaking/imatchframework.h"
 #include "ixboxsystem.h"
-#include "iachievementmgr.h"
+//#include "iachievementmgr.h"
 #include "IGameUIFuncs.h"
 #include "IEngineVGUI.h"
 
@@ -69,15 +69,7 @@ inline UI_BASEMOD_PANEL_CLASS & GetUiBaseModPanelClass() { return UI_BASEMOD_PAN
 inline UI_BASEMOD_PANEL_CLASS & ConstructUiBaseModPanelClass() { return * new UI_BASEMOD_PANEL_CLASS(); }
 class IMatchExtSwarm *g_pMatchExtSwarm = NULL;
 
-#elif defined( PORTAL2_UITEST_DLL )
 
-#include "portal2uitest/basemodpanel.h"
-#include "portal2uitest/basemodui.h"
-typedef BaseModUI::CBaseModPanel UI_BASEMOD_PANEL_CLASS;
-inline UI_BASEMOD_PANEL_CLASS & GetUiBaseModPanelClass() { return UI_BASEMOD_PANEL_CLASS::GetSingleton(); }
-inline UI_BASEMOD_PANEL_CLASS & ConstructUiBaseModPanelClass() { return * new UI_BASEMOD_PANEL_CLASS(); }
-IMatchExtPortal2 g_MatchExtPortal2;
-class IMatchExtPortal2 *g_pMatchExtPortal2 = &g_MatchExtPortal2;
 
 #else
 
@@ -88,9 +80,9 @@ inline UI_BASEMOD_PANEL_CLASS & ConstructUiBaseModPanelClass() { return *BasePan
 
 #endif
 
-#ifdef _GAMECONSOLE
+#ifdef _X360
 #include "xbox/xbox_win32stubs.h"
-#endif // _GAMECONSOLE
+#endif // _X360
 
 #include "tier0/dbg.h"
 #include "engine/IEngineSound.h"
@@ -100,7 +92,7 @@ inline UI_BASEMOD_PANEL_CLASS & ConstructUiBaseModPanelClass() { return *BasePan
 #include "tier0/memdbgon.h"
 
 IEngineVGui *enginevguifuncs = NULL;
-#ifdef _GAMECONSOLE
+#ifdef _X360
 IXOnline  *xonline = NULL;			// 360 only
 #endif
 vgui::ISurface *enginesurfacefuncs = NULL;
@@ -114,6 +106,9 @@ vgui::DHANDLE<CLoadingDialog> g_hLoadingDialog;
 vgui::VPANEL g_hLoadingBackgroundDialog = NULL;
 
 static CGameUI g_GameUI;
+
+extern bool VGui_IsPlayingFullScreenVideo();
+
 static WHANDLE g_hMutex = NULL;
 static WHANDLE g_hWaitMutex = NULL;
 
@@ -185,7 +180,7 @@ void CGameUI::Initialize( CreateInterfaceFn factory )
 	engine = (IVEngineClient *)factory( VENGINE_CLIENT_INTERFACE_VERSION, NULL );
 	bik = (IBik*)factory( BIK_INTERFACE_VERSION, NULL );
 
-#ifndef _GAMECONSOLE
+#ifndef _X360
 	SteamAPI_InitSafe();
 	steamapicontext->Init();
 #endif
@@ -210,7 +205,7 @@ void CGameUI::Initialize( CreateInterfaceFn factory )
 	enginesurfacefuncs = (vgui::ISurface *)factory(VGUI_SURFACE_INTERFACE_VERSION, NULL);
 	gameuifuncs = (IGameUIFuncs *)factory( VENGINE_GAMEUIFUNCS_VERSION, NULL );
 	xboxsystem = (IXboxSystem *)factory( XBOXSYSTEM_INTERFACE_VERSION, NULL );
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	xonline = (IXOnline *)factory( XONLINE_INTERFACE_VERSION, NULL );
 #endif
 #ifdef SWARM_DLL
@@ -218,7 +213,7 @@ void CGameUI::Initialize( CreateInterfaceFn factory )
 #endif
 	bFailed = !enginesurfacefuncs || !gameuifuncs || !enginevguifuncs ||
 		!xboxsystem ||
-#ifdef _GAMECONSOLE
+#ifdef _X360
 		!xonline ||
 #endif
 #ifdef SWARM_DLL
@@ -249,7 +244,7 @@ void CGameUI::Initialize( CreateInterfaceFn factory )
 
 void CGameUI::PostInit()
 {
-	if ( IsGameConsole() )
+	if ( IsX360() )
 	{
 		enginesound->PrecacheSound( "UI/buttonrollover.wav", true, true );
 		enginesound->PrecacheSound( "UI/buttonclick.wav", true, true );
@@ -286,7 +281,7 @@ void CGameUI::Connect( CreateInterfaceFn gameFactory )
 {
 	g_pGameClientExports = (IGameClientExports *)gameFactory(GAMECLIENTEXPORTS_INTERFACE_VERSION, NULL);
 
-	achievementmgr = engine->GetAchievementMgr();
+	//achievementmgr = engine->GetAchievementMgr();
 
 	if (!g_pGameClientExports)
 	{
@@ -315,7 +310,7 @@ void CGameUI::PlayGameStartupSound()
 	return;
 #endif
 
-	if ( IsGameConsole() )
+	if ( IsX360() )
 		return;
 
 	if ( CommandLine()->FindParm( "-nostartupsound" ) )
@@ -528,7 +523,7 @@ void CGameUI::Shutdown()
 	}
 
 	steamapicontext->Clear();
-#ifndef _GAMECONSOLE
+#ifndef _X360
 	// SteamAPI_Shutdown(); << Steam shutdown is controlled by engine
 #endif
 	
@@ -630,7 +625,7 @@ void CGameUI::OnGameUIHidden()
 //-----------------------------------------------------------------------------
 void CGameUI::RunFrame()
 {
-	if ( IsGameConsole() && m_bOpenProgressOnStart )
+	if ( IsX360() && m_bOpenProgressOnStart )
 	{
 		StartProgressBar();
 		m_bOpenProgressOnStart = false;
@@ -818,10 +813,7 @@ void CGameUI::OnLevelLoadingFinished(bool bError, const char *failureReason, con
 
 	HideLoadingBackgroundDialog();
 
-#if defined( PORTAL )
-	Warning( "HACK: Forcing all of gameui to hide on level load for portal. For some reason it stays open for us and it's annoying. Especially on xbox where it steals our controller focus.\n" );
-	HideGameUI();
-#endif
+
 }
 
 //-----------------------------------------------------------------------------
@@ -881,7 +873,7 @@ void CGameUI::StopProgressBar(bool bError, const char *failureReason, const char
 	if (!g_hLoadingDialog.Get())
 		return;
 
-	if ( !IsGameConsole() && bError )
+	if ( !IsX360() && bError )
 	{
 		// turn the dialog to error display mode
 		g_hLoadingDialog->DisplayGenericError(failureReason, extendedReason);
@@ -1069,10 +1061,24 @@ void CGameUI::SetProgressOnStart()
 	m_bOpenProgressOnStart = true;
 }
 
-#if defined( _GAMECONSOLE ) && defined( _DEMO )
+#if defined( _X360 ) && defined( _DEMO )
 void CGameUI::OnDemoTimeout()
 {
 	GetUiBaseModPanelClass().OnDemoTimeout();
 }
 #endif
 
+bool CGameUI::LoadingProgressWantsIsolatedRender( bool bContextValid )
+{
+	return false;
+}
+
+bool CGameUI::IsPlayingFullScreenVideo()
+{
+	return VGui_IsPlayingFullScreenVideo();
+}
+
+bool CGameUI::IsTransitionEffectEnabled()
+{
+	return false;
+}

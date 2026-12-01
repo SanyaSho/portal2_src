@@ -152,7 +152,7 @@ void CBaseModFooterPanel::UpdateHelp()
 		int helpX, helpY;
 		pLblHelpText->GetPos( helpX, helpY );
 		
-		if ( IsGameConsole() )
+		if ( IsX360() )
 		{
 			helpY = vgui::scheme()->GetProportionalScaledValue( 25 );
 		}
@@ -253,7 +253,7 @@ bool CBaseModFooterPanel::HasContent( void )
 	if ( bHasVisibleHelp )
 		return true;
 
-	if ( IsGameConsole() )
+	if ( IsX360() )
 	{
 		if ( m_Buttons )
 			return true;
@@ -281,7 +281,7 @@ void CBaseModFooterPanel::PaintBackground()
 
 	y = 0;
 
-	if ( IsGameConsole() )
+	if ( IsX360() )
 	{
 		vgui::Label *pLblHelpText = dynamic_cast< vgui::Label* >( FindChildByName( "LblHelpText" ) );
 		bool bHasVisibleHelp = pLblHelpText && pLblHelpText->IsVisible();
@@ -296,11 +296,11 @@ void CBaseModFooterPanel::PaintBackground()
 
 	DrawSmearBackground( 0, y, wide, tall, true );
 
-	if ( IsGameConsole() )
+	if ( IsX360() )
 	{
 		buttonLayout_t *pLayout = &g_ButtonLayouts[m_Format];
 
-		int yOffset = IsGameConsole() ? 8 : 0;
+		int yOffset = IsX360() ? 8 : 0;
 
 		if ( m_Buttons & FB_ABUTTON )
 		{

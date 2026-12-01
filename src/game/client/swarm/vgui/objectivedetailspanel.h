@@ -7,7 +7,6 @@
 
 #include <vgui/VGUI.h>
 #include <vgui_controls/Panel.h>
-#include "RosterPanel.h"
 #include <vgui/IImage.h>
 
 class C_ASW_Player;
@@ -15,9 +14,6 @@ class Label;
 class ImagePanel;
 class C_ASW_Objective;
 class ObjectiveTitlePanel;
-
-#define MIN_DETAILS_HEIGHT 0.1f
-#define FIXED_DETAILS_HEIGHT 0.2f
 
 // this panel shows the text description for the currently selected objective
 // used during briefing on the mission tab

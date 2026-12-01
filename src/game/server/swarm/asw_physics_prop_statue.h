@@ -36,6 +36,7 @@ public:
 
 	void EnableAutoShatter( const CTakeDamageInfo &dmgInfo );
 	void AutoShatterThink();
+	void BreakThink();
 
 	Class_T		Classify( void ) { return (Class_T) CLASS_ASW_STATUE; }
 

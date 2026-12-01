@@ -36,12 +36,13 @@ CASW_Firewall_Piece::CASW_Firewall_Piece()
 	m_iLeftFire = 0;
 	m_iRightFire = 0;
 	m_fFireDuration = 30.0f;
+	m_hCreatorWeapon = NULL;
 }
 
 
 CASW_Firewall_Piece::~CASW_Firewall_Piece()
 {
-
+	m_hCreatorWeapon = NULL;
 }
 
 #define ASW_FIREWALL_SPREAD_TIME 0.2f
@@ -84,7 +85,8 @@ void CASW_Firewall_Piece::Spawn( void )
 	//pFire->SetAbsVelocity( vec3_origin );
 
 	trace_t tr;
-	UTIL_TraceHull(GetAbsOrigin(), GetAbsOrigin() - Vector(0,0, 100), Vector(-30, -30, 0), Vector(30, 30, 30), MASK_SOLID_BRUSHONLY, this, COLLISION_GROUP_NONE, &tr);
+	UTIL_TraceHull( GetAbsOrigin() + Vector( 0.0f,0.0f, 5.0f), GetAbsOrigin() + Vector( 0.0f, 0.0f, -100.0f ), 
+					Vector( -30.0f, -30.0f, 0.0f ), Vector( 30.0f, 30.0f, 30.0f ), MASK_SOLID_BRUSHONLY, this, COLLISION_GROUP_NONE, &tr );
 
 	int nFlags = ( SF_FIRE_START_ON | SF_FIRE_SMOKELESS );
 
@@ -93,7 +95,7 @@ void CASW_Firewall_Piece::Spawn( void )
 		nFlags |= SF_FIRE_NO_SOUND;
 	}
 
-	FireSystem_StartFire(tr.endpos, 64, 4, m_fFireDuration, nFlags, GetOwnerEntity(), FIRE_WALL_MINE, GetAbsAngles().y );
+	FireSystem_StartFire(tr.endpos, 64, 4, m_fFireDuration, nFlags, GetOwnerEntity(), FIRE_WALL_MINE, GetAbsAngles().y, m_hCreatorWeapon );
 }
 
 void CASW_Firewall_Piece::Precache()
@@ -188,6 +190,7 @@ CASW_Firewall_Piece* CASW_Firewall_Piece::CreateAnotherPiece(bool bRight)
 		//UTIL_SetOrigin( pFirewall, GetAbsOrigin() + offset );
 		pFirewall->SetAbsOrigin( dest - Vector(0,0,20) );
 		pFirewall->SetDuration(m_fFireDuration);
+		pFirewall->m_hCreatorWeapon = m_hCreatorWeapon;
 		pFirewall->Spawn();		
 		pFirewall->SetAbsVelocity( vec3_origin );
 	}

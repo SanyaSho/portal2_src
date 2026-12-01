@@ -9,6 +9,8 @@
 #include "asw_fx_shared.h"
 #include "particle_parse.h"
 #include "te_effect_dispatch.h"
+#include "asw_achievements.h"
+#include "asw_player.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -88,6 +90,7 @@ void CASW_Grenade_Cluster::Spawn( void )
 		SetThink( &CASW_Grenade_Cluster::CheckNearbyDrones );
 		SetNextThink( gpGlobals->curtime + asw_cluster_grenade_radius_check_interval.GetFloat() );
 	}
+	m_CreatorWeaponClass = (Class_T)CLASS_ASW_UNKNOWN;
 }
 
 void CASW_Grenade_Cluster::Precache()
@@ -157,6 +160,8 @@ CASW_Grenade_Cluster* CASW_Grenade_Cluster::Cluster_Grenade_Create( float flDama
 	pGrenade->SetAbsVelocity( velocity );
 	pGrenade->SetClusters(iClusters, true);
 	pGrenade->m_hCreatorWeapon = pCreatorWeapon;
+	if( pCreatorWeapon )
+		pGrenade->m_CreatorWeaponClass = pCreatorWeapon->Classify();
 
 	// hack attack!  for some reason, grenades refuse to be affect by damage forces until they're actually dead
 	//  so we kill it immediately.
@@ -200,6 +205,8 @@ void CASW_Grenade_Cluster::DoExplosion()
 	ASWGameRules()->RadiusDamage( info, GetAbsOrigin(), m_DmgRadius, CLASS_NONE, NULL );
 }
 
+extern ConVar asw_medal_explosive_kills;
+
 void CASW_Grenade_Cluster::Detonate()
 {
 	m_takedamage	= DAMAGE_NO;	
@@ -215,7 +222,13 @@ void CASW_Grenade_Cluster::Detonate()
 	{
 		int iKilledByExplosion = pMarine->GetMarineResource()->m_iAliensKilled - iPreExplosionKills;
 		if (iKilledByExplosion > pMarine->GetMarineResource()->m_iSingleGrenadeKills)
+		{
 			pMarine->GetMarineResource()->m_iSingleGrenadeKills = iKilledByExplosion;
+			//if ( iKilledByExplosion > asw_medal_explosive_kills.GetInt() && pMarine->GetCommander() && pMarine->IsInhabited() )
+			//{
+			//	pMarine->GetCommander()->AwardAchievement( ACHIEVEMENT_ASW_GRENADE_MULTI_KILL );
+			//}
+		}
 		if (m_bKicked)
 			pMarine->GetMarineResource()->m_iKickedGrenadeKills += iKilledByExplosion;
 
@@ -223,7 +236,6 @@ void CASW_Grenade_Cluster::Detonate()
 		if (m_iClusters > 0)
 		{
 			pMarine->GetMarineResource()->UsedWeapon(NULL, 1);
-			pMarine->OnWeaponFired( m_hCreatorWeapon.Get() );
 		}
 	}
 

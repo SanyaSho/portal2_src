@@ -27,4 +27,6 @@ public:
 	EHANDLE m_hTrigger;
 };
 
+extern CUtlVector<CASW_Objective_Escape*> g_aEscapeObjectives;
+
 #endif /* _INCLUDED_ASW_OBJECTIVE_ESCAPE_H */

@@ -10,6 +10,8 @@
 
 class ImageButton;
 class BriefingTooltip;
+class CNB_Gradient_Bar;
+class CNB_Button;
 
 // this panel asks the leader player if he wants to force other players to be ready
 
@@ -22,12 +24,14 @@ public:
 
 	virtual void ApplySchemeSettings(vgui::IScheme *pScheme);
 	virtual void PerformLayout();
+	virtual void OnThink();
 	virtual void OnCommand(const char *command);
 	
+	CNB_Gradient_Bar* m_pGradientBar;
 	vgui::Panel *m_pMessageBox;
 	vgui::Label *m_pMessage;
-	ImageButton* m_pForceButton;
-	ImageButton* m_pCancelButton;
+	CNB_Button* m_pForceButton;
+	CNB_Button* m_pCancelButton;
 	int m_iForceReadyType;
 };
 

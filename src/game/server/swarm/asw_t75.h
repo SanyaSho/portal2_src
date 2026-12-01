@@ -32,7 +32,7 @@ public:
 	virtual CBaseEntity* GetEntity() { return this; }
 	virtual bool IsUsable(CBaseEntity *pUser);
 	virtual bool RequirementsMet( CBaseEntity *pUser ) { return true; }
-	virtual void ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton );
+	virtual void ActivateUseIcon( CASW_Marine* pMarine, int nHoldType );
 	virtual void MarineUsing(CASW_Marine* pMarine, float deltatime);
 	virtual void MarineStartedUsing(CASW_Marine* pMarine);
 	virtual void MarineStoppedUsing(CASW_Marine* pMarine);

@@ -88,6 +88,9 @@ public:
 
 	int m_NumObjectives;
 
+	bool IsOfflineGame() const { return m_bOfflineGame || ( gpGlobals->maxClients == 1 ); }
+	CNetworkVar( bool, m_bOfflineGame );
+
 	int IsCampaignGame() { return m_iCampaignGame; }
 	CNetworkVar(int, m_iCampaignGame);	// is this a campaign game?  -1 = unknown, 0 = single mission, 1 = campaign
 	CASW_Campaign_Save* GetCampaignSave();
@@ -99,11 +102,11 @@ public:
 	CASW_Marine* FindMarineByVoiceType( ASW_Voice_Type voice );
 
 	// skills
-	int GetMarineSkill(int iProfileIndex, int iSkill);
-	int GetMarineSkill(CASW_Marine_Resource *m, int iSkill);
-	void UpdateMarineSkills(CASW_Campaign_Save *pCampaign);
-	bool SetMarineSkill(int iProfileIndex, int iSkillIndex, int iValue);
-	int GetMaxSkillPoints(CASW_Marine_Profile* pProfile, int iSkillIndex);
+	int GetSlotForSkill( int nProfileIndex, ASW_Skill nSkillIndex );
+	int GetMarineSkill( int nProfileIndex, int nSkillSlot );
+	int GetMarineSkill( CASW_Marine_Resource *m, int nSkillSlot );
+	void UpdateMarineSkills( CASW_Campaign_Save *pCampaign );
+	bool SetMarineSkill( int nProfileIndex, int nSkillSlot, int nValue );
 
 	// player medals
 	CNetworkArray( string_t, m_iszPlayerMedals, ASW_MAX_READY_PLAYERS );
@@ -121,6 +124,8 @@ public:
 	CASW_Marine* m_pEnumeratedMarines[ASW_MAX_MARINE_RESOURCES];
 	int m_iNumEnumeratedMarines;
 
+	int GetAliensKilledInThisMission();
+
 	CASW_Campaign_Info* m_pCampaignInfo;
 
 	// money
@@ -134,20 +139,32 @@ public:
 	CNetworkString( m_szMapGenerationStatus, 128 );
 	CNetworkVar( int, m_iRandomMapSeed );					// if set clients, will begin generating a random map based on this seed
 
+	CNetworkVar( int, m_iNextCampaignMission );
+
+	CNetworkVar( int, m_nDifficultySuggestion );	// 0 = none, 1 = harder, 2 = easier
+
+	int m_iStartingEggsInMap;
+	int m_iEggsKilled;
+	int m_iEggsHatched;		// how many eggs have hatched so far
+	int m_iAliensKilledWithDamageAmp;
+	bool m_bAwardedDamageAmpAchievement;
+	int m_iElectroStunnedAliens;
+
+	void OnMissionFailed( void );
+	void OnMissionCompleted( bool bWellDone );
+	static int s_nNumConsecutiveFailures;
+	static bool s_bLeaderGivenDifficultySuggestion;
+
 private:
 	CNetworkArray( int, m_iRosterSelected, ASW_NUM_MARINE_PROFILES );	
 
-	// skills
-	CNetworkArray(int, m_iSkillClass1, ASW_NUM_MARINE_PROFILES);
-	CNetworkArray(int, m_iSkillClass2, ASW_NUM_MARINE_PROFILES);
-	CNetworkArray(int, m_iSkillClass3, ASW_NUM_MARINE_PROFILES);
-	CNetworkArray(int, m_iSkillAccuracy, ASW_NUM_MARINE_PROFILES);
-	CNetworkArray(int, m_iSkillGrenades, ASW_NUM_MARINE_PROFILES);
-	CNetworkArray(int, m_iSkillHealth, ASW_NUM_MARINE_PROFILES);
-	CNetworkArray(int, m_iSkillMelee, ASW_NUM_MARINE_PROFILES);
-	CNetworkArray(int, m_iSkillReloading, ASW_NUM_MARINE_PROFILES);
-	CNetworkArray(int, m_iSkillAgility, ASW_NUM_MARINE_PROFILES);
-	CNetworkArray(int, m_iSkillSpare, ASW_NUM_MARINE_PROFILES);	
+	// skillslots
+	CNetworkArray(int, m_iSkillSlot0, ASW_NUM_MARINE_PROFILES);
+	CNetworkArray(int, m_iSkillSlot1, ASW_NUM_MARINE_PROFILES);
+	CNetworkArray(int, m_iSkillSlot2, ASW_NUM_MARINE_PROFILES);
+	CNetworkArray(int, m_iSkillSlot3, ASW_NUM_MARINE_PROFILES);
+	CNetworkArray(int, m_iSkillSlot4, ASW_NUM_MARINE_PROFILES);
+	CNetworkArray(int, m_iSkillSlotSpare, ASW_NUM_MARINE_PROFILES);
 };
 
 extern CASW_Game_Resource *g_pASWGameResource;

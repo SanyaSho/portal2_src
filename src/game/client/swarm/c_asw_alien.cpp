@@ -40,10 +40,19 @@ ConVar asw_alien_shadows("asw_alien_shadows", "0", 0, "If set to one, aliens wil
 ConVar asw_alien_footstep_interval( "asw_alien_footstep_interval", "0.25", 0, "Minimum interval between alien footstep sounds. Used to keep them from piling up and preventing others from playing." );
 ConVar asw_breakable_aliens( "asw_breakable_aliens", "1", 0, "If set, aliens can break into ragdoll gibs" );
 extern ConVar asw_override_footstep_volume;
+extern ConVar asw_alien_debug_death_style;
 
 IMPLEMENT_NETWORKCLASS_ALIASED( ASW_Alien, DT_ASW_Alien )
 
 BEGIN_NETWORK_TABLE( CASW_Alien, DT_ASW_Alien )
+	RecvPropVectorXY( RECVINFO_NAME( m_vecNetworkOrigin, m_vecOrigin ), 0, C_BaseEntity::RecvProxy_CellOriginXY ),
+	RecvPropFloat( RECVINFO_NAME( m_vecNetworkOrigin[2], m_vecOrigin[2] ), 0, C_BaseEntity::RecvProxy_CellOriginZ ),
+
+	//RecvPropFloat( RECVINFO_NAME( m_angNetworkAngles[0], m_angRotation[0] ) ),
+	//RecvPropFloat( RECVINFO_NAME( m_angNetworkAngles[1], m_angRotation[1] ) ),
+	//RecvPropFloat( RECVINFO_NAME( m_angNetworkAngles[2], m_angRotation[2] ) ),
+	RecvPropQAngles( RECVINFO_NAME( m_angNetworkAngles, m_angRotation ) ),
+
 	RecvPropBool( RECVINFO( m_bElectroStunned ) ),// not using ElectroStunned
 	//RecvPropBool( RECVINFO( m_bElectroShockSmall ) ),
 	//RecvPropBool( RECVINFO( m_bElectroShockBig ) ),
@@ -53,9 +62,9 @@ BEGIN_NETWORK_TABLE( CASW_Alien, DT_ASW_Alien )
 END_RECV_TABLE()
 
 PRECACHE_REGISTER_BEGIN( GLOBAL, ASW_Alien )
-PRECACHE( MATERIAL, "effects/TiledFire/fire_tiled" )
-PRECACHE( MATERIAL, "effects/model_layer_shock_1" )
-PRECACHE( MATERIAL, "effects/model_layer_ice_1" )
+PRECACHE( MATERIAL, "effects/TiledFire/fire_tiled_precache" )
+PRECACHE( MATERIAL, "effects/model_layer_shock_1_precache" )
+PRECACHE( MATERIAL, "effects/model_layer_ice_1_precache" )
 PRECACHE( PARTICLE_SYSTEM, "damage_numbers" )
 PRECACHE_REGISTER_END()
 
@@ -64,7 +73,7 @@ IMPLEMENT_AUTO_LIST( IClientAimTargetsAutoList );
 float C_ASW_Alien::sm_flLastFootstepTime = 0.0f;
 
 C_ASW_Alien::C_ASW_Alien() : 
-m_GlowObject( this ),
+//m_GlowObject( this ),
 m_MotionBlurObject( this, 0.0f )
 {
 	m_bStepSideLeft = false;
@@ -77,9 +86,10 @@ m_MotionBlurObject( this, 0.0f )
 	m_vecLastRenderedPos = vec3_origin;
 	m_pBurningEffect = NULL;
 
-	m_GlowObject.SetRenderFlags( false, false );
-	// Stencil test value of 4 is used to limit bloom to areas where the sniper scope is rendered
-	m_GlowObject.SetFullBloomRender( true, 4 );
+	//m_GlowObject.SetColor( Vector( 0.3f, 0.6f, 0.1f ) );
+	//m_GlowObject.SetAlpha( 0.55f );
+	//m_GlowObject.SetRenderFlags( false, false );
+	//m_GlowObject.SetFullBloomRender( true );
 }
 
 
@@ -341,11 +351,22 @@ void C_ASW_Alien::DoAlienFootstep(Vector &vecOrigin, float fvol)
 
 C_BaseAnimating * C_ASW_Alien::BecomeRagdollOnClient( void )
 {
+	// if we have a custom death force get it here, before the ragdoll is created
+	// the shield bug uses this
+	if ( HasCustomDeathForce() )
+	{
+		m_vecForce = GetCustomDeathForce();
+	}
 	//Msg("[C] C_ASW_Alien::BecomeRagdollOnClient on fire? %d / %d", ( GetFlags() & FL_ONFIRE ), m_bOnFire.Get());
 	C_BaseAnimating* pEnt = BaseClass::BecomeRagdollOnClient();
 	C_ASW_ClientRagdoll* pRagdoll = dynamic_cast<C_ASW_ClientRagdoll*>(pEnt);
 	if (pRagdoll)
 	{
+		if ( asw_alien_debug_death_style.GetBool() )
+		{
+			Msg( "'%s' C_ASW_Alien::BecomeRagdollOnClient: m_nDeathStyle = %d\n", GetClassname(), m_nDeathStyle );
+		}
+
 		C_ASW_Player *pPlayer = C_ASW_Player::GetLocalASWPlayer();
 
 		pRagdoll->m_nDeathStyle = m_nDeathStyle;
@@ -371,6 +392,11 @@ C_BaseAnimating * C_ASW_Alien::BecomeRagdollOnClient( void )
 			pRagdoll->m_fASWGibTime = gpGlobals->curtime + random->RandomFloat( 0.3f, 0.7f );
 		}
 		else if ( IsHurler() )
+		{
+			pRagdoll->m_fASWGibTime = gpGlobals->curtime + random->RandomFloat( 4, 9 );
+			pRagdoll->pszGibParticleEffect = GetRagdollGibParticleEffectName();
+		}
+		else if ( IsMeleeThrown() )
 		{
 			pRagdoll->m_fASWGibTime = gpGlobals->curtime + random->RandomFloat( 4, 9 );
 			pRagdoll->pszGibParticleEffect = GetRagdollGibParticleEffectName();
@@ -416,24 +442,48 @@ C_BaseAnimating * C_ASW_Alien::BecomeRagdollOnClient( void )
 				Vector vecForward, vecRight, vecUp;
 				AngleVectors( vecAngles, &vecForward, &vecRight, &vecUp );
 
-				CUtlReference<CNewParticleEffect> pEffect;
-				if ( m_nDeathStyle == kDIE_INSTAGIB )
-					pEffect = pPlayer->ParticleProp()->Create( GetBigDeathParticleEffectName(), PATTACH_ABSORIGIN_FOLLOW );
-				else if ( m_nDeathStyle == kDIE_TUMBLEGIB || m_nDeathStyle == kDIE_RAGDOLLFADE )
-					pEffect = pPlayer->ParticleProp()->Create( GetSmallDeathParticleEffectName(), PATTACH_ABSORIGIN_FOLLOW );
-				else if ( m_nDeathStyle == kDIE_BREAKABLE && !asw_breakable_aliens.GetBool() )
-					pEffect = pPlayer->ParticleProp()->Create( GetBigDeathParticleEffectName(), PATTACH_ABSORIGIN_FOLLOW );
+				const char *pchEffectName = NULL;
+
+				switch ( m_nDeathStyle )
+				{
+				case kDIE_TUMBLEGIB:
+				case kDIE_RAGDOLLFADE:
+					pchEffectName = GetSmallDeathParticleEffectName();
+					break;
+
+				case kDIE_INSTAGIB:
+				case kDIE_BREAKABLE:
+					pchEffectName = GetBigDeathParticleEffectName();
+					break;
+
+				default:
+					pchEffectName = GetDeathParticleEffectName();
+					break;
+				}
+
+				CUtlReference< CNewParticleEffect > pEffect;
+				pEffect = pPlayer->ParticleProp()->Create( pchEffectName, PATTACH_ABSORIGIN_FOLLOW );
+
+				if ( pEffect )
+				{
+					pPlayer->ParticleProp()->AddControlPoint( pEffect, 1, pRagdoll, PATTACH_CUSTOMORIGIN );
+					pEffect->SetControlPoint( 1, WorldSpaceCenter() );//origin - pMarine->GetAbsOrigin()
+					pEffect->SetControlPointOrientation( 1, vecForward, vecRight, vecUp );
+					pEffect->SetControlPointEntity( 0, pRagdoll );
+				}
 				else
-					pEffect = pPlayer->ParticleProp()->Create( GetDeathParticleEffectName(), PATTACH_ABSORIGIN_FOLLOW );
-				pPlayer->ParticleProp()->AddControlPoint( pEffect, 1, pRagdoll, PATTACH_CUSTOMORIGIN );
-				pEffect->SetControlPoint( 1, WorldSpaceCenter() );//origin - pMarine->GetAbsOrigin()
-				pEffect->SetControlPointOrientation( 1, vecForward, vecRight, vecUp );
-				pEffect->SetControlPointEntity( 0, pRagdoll );
+				{
+					Warning( "Could not create effect for alien death: %s", pchEffectName );
+				}
 			}
 
 			if ( IsHurler() )
 			{
 				ASWHurlRagdollAtCamera( pRagdoll );
+			}
+			else if ( IsMeleeThrown() )
+			{
+				ASWMeleeThrowRagdoll( pRagdoll );
 			}
 		}
 	}
@@ -556,15 +606,15 @@ void C_ASW_Alien::ClientThink()
 
 	UpdateFireEmitters();
 
-	C_ASW_Player* pPlayer = C_ASW_Player::GetLocalASWPlayer();
-	if ( pPlayer && pPlayer->IsSniperScopeActive() )
-	{
-		m_GlowObject.SetRenderFlags( true, true );
-	}
-	else
-	{
-		m_GlowObject.SetRenderFlags( false, false );
-	}
+	//C_ASW_Player* pPlayer = C_ASW_Player::GetLocalASWPlayer();
+	//if ( pPlayer && pPlayer->IsSniperScopeActive() )
+	//{
+	//	m_GlowObject.SetRenderFlags( true, true );
+	//}
+	//else
+	//{
+	//	m_GlowObject.SetRenderFlags( false, false );
+	//}
 }
 
 // asw - test always advancing the frames
@@ -636,3 +686,10 @@ void C_ASW_Alien::UpdateOnRemove( void )
 	UpdateFireEmitters();
 }
 
+// aliens require extra interpolation time due to think rate
+ConVar cl_alien_extra_interp( "cl_alien_extra_interp", "0.1", FCVAR_NONE, "Extra interpolation for aliens." );
+
+float C_ASW_Alien::GetInterpolationAmount( int flags )
+{
+	return BaseClass::GetInterpolationAmount( flags ) + cl_alien_extra_interp.GetFloat();
+}

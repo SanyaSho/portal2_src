@@ -44,6 +44,7 @@ public:
 	virtual bool IsObjectiveDummy() { return m_bDummy; }
 	virtual bool IsObjectiveHidden() { return !m_bVisible; }
 	virtual bool NeedsTitleUpdate() { return false; }	// most objectives don't have constantly changing titles, they can just be set once
+	virtual float GetObjectiveProgress() { return IsObjectiveComplete() ? 1.0f : 0.0f; }
 
 	char		m_ObjectiveTitle[255];
 	char		m_ObjectiveDescription1[255];

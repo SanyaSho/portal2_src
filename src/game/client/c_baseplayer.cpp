@@ -52,6 +52,10 @@
 #include "demo_polish/demo_polish.h"
 #endif
 
+#ifdef SWARM_DLL
+#include "clientsteamcontext.h"
+#endif
+
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 

@@ -73,7 +73,7 @@ protected:
 #endif
 
 	// Classification
-	virtual Class_T		Classify( void ) { return (Class_T) CLASS_ASW_SENTRY_GUN_BASE; }
+	virtual Class_T		Classify( void ) { return (Class_T) CLASS_ASW_SENTRY_GUN_CASE; }
 };
 
 
@@ -91,7 +91,7 @@ public:
 #endif
 
 	// Classification
-	virtual Class_T		Classify( void ) { return (Class_T) CLASS_ASW_SENTRY_FLAMER_BASE; }
+	virtual Class_T		Classify( void ) { return (Class_T) CLASS_ASW_SENTRY_FLAMER_CASE; }
 };
 
 class CASW_Weapon_Sentry_Cannon : public CASW_Weapon_Sentry
@@ -108,7 +108,7 @@ public:
 #endif
 
 	// Classification
-	virtual Class_T		Classify( void ) { return (Class_T) CLASS_ASW_SENTRY_CANNON_BASE; }
+	virtual Class_T		Classify( void ) { return (Class_T) CLASS_ASW_SENTRY_CANNON_CASE; }
 };
 
 class CASW_Weapon_Sentry_Freeze : public CASW_Weapon_Sentry
@@ -125,7 +125,7 @@ public:
 #endif
 
 	// Classification
-	virtual Class_T		Classify( void ) { return (Class_T) CLASS_ASW_SENTRY_FREEZE_BASE; }
+	virtual Class_T		Classify( void ) { return (Class_T) CLASS_ASW_SENTRY_FREEZE_CASE; }
 };
 
 #endif /* _INCLUDED_ASW_WEAPON_SENTRY_H */

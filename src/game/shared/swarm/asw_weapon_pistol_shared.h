@@ -15,6 +15,12 @@
 #include "basegrenade_shared.h"
 #include "asw_shareddefs.h"
 
+enum ASW_Weapon_PistolHand_t
+{
+	ASW_WEAPON_PISTOL_RIGHT,
+	ASW_WEAPON_PISTOL_LEFT
+};
+
 class CASW_Weapon_Pistol : public CASW_Weapon
 {
 public:
@@ -37,6 +43,9 @@ public:
 	virtual float GetWeaponDamage();
 	virtual int AmmoClickPoint() { return 2; }
 
+	virtual const float GetAutoAimAmount() { return 0.26f; }
+	virtual bool ShouldFlareAutoaim() { return true; }
+
 	virtual const Vector& GetBulletSpread( void )
 	{
 		static Vector cone;
@@ -58,9 +67,9 @@ public:
 		//virtual const char* GetTracerEffectName() { return "tracer_pistol"; }	// particle effect name
 		//virtual const char* GetMuzzleEffectName() { return "muzzle_pistol"; }	// particle effect name
 
-		virtual bool DisplayClipsDoubled() { return true; }    // dual weilded guns should show ammo doubled up to complete the illusion of holding two guns
-		virtual const char* GetTracerEffectName() { return "tracer_pdw"; }	// particle effect name
-		virtual const char* GetMuzzleEffectName() { return "muzzle_pdw"; }	// particle effect name
+		virtual bool DisplayClipsDoubled() { return false; }
+		virtual const char* GetTracerEffectName() { return "tracer_pistol"; }	// particle effect name
+		virtual const char* GetMuzzleEffectName() { return "muzzle_pistol"; }	// particle effect name
 	#endif
 
 	virtual const char* GetUTracerType();
@@ -70,6 +79,7 @@ public:
 protected:
 	CNetworkVar( float, m_fSlowTime );	// marine moves slow until this moment
 	float	m_flSoonestPrimaryAttack;
+	ASW_Weapon_PistolHand_t m_currentPistol;
 };
 
 

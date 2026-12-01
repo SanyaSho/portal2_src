@@ -236,6 +236,9 @@ public:
 	
 	virtual void	StartMessageMode( int iMessageModeType );
 	virtual void	StopMessageMode( bool bFade = true );
+#ifdef SWARM_DLL
+	int				GetMessageMode() { return m_nMessageMode; }
+#endif
 	void			Send( void );
 
 	virtual void	ApplySchemeSettings(vgui::IScheme *pScheme);
@@ -254,6 +257,9 @@ public:
 
 	CHudChatHistory			*GetChatHistory();
 
+#ifdef SWARM_DLL
+	virtual 
+#endif
 	void					FadeChatHistory();
 	float					m_flHistoryFadeTime;
 	float					m_flHistoryIdleTime;

@@ -31,6 +31,7 @@ public:
 		static Vector cone = VECTOR_CONE_3DEGREES; //VECTOR_CONE_20DEGREES;
 		return cone;
 	}
+	virtual bool ShouldFlareAutoaim() { return true; }
 
 	virtual void PrimaryAttack();
 
@@ -43,7 +44,8 @@ public:
 
 		virtual float GetMadFiringBias() { return 2.5f; }	// scales the rate at which the mad firing counter goes up when we shoot aliens with this weapon
 
-	#else				
+	#else
+		virtual bool HasSecondaryExplosive( void ) const { return false; }
 		virtual void OnMuzzleFlashed();
 		virtual float GetMuzzleFlashScale();
 		virtual bool GetMuzzleFlashRed();

@@ -10,7 +10,6 @@
 #include "controller_focus.h"
 #include "inputsystem/ButtonCode.h"
 #include "kbutton.h"
-#include "c_asw_client_speech_menu.h"
 #include "c_asw_order_arrow.h"
 #include "vgui/asw_vgui_info_message.h"
 #include "hltvcamera.h"
@@ -25,7 +24,7 @@
 
 extern ConVar asw_controls; // asw, whether to use swarm controls or not
 ConVar joy_pan_camera("joy_pan_camera", "0", FCVAR_ARCHIVE);
-ConVar asw_ground_grenades("asw_ground_grenades", "0", FCVAR_ARCHIVE, "Set to 1 to make marines aim grenades at the floor instead of firing them straight");
+ConVar asw_ground_secondary("asw_ground_secondary", "1", FCVAR_NONE, "Set to 1 to make marines aim grenades at the floor instead of firing them straight");
 
 
 static  kbutton_t	in_holdorder;
@@ -346,28 +345,6 @@ void asw_OrderMarinesHoldf()
 ConCommand OrderMarinesHold( "asw_OrderMarinesHold", asw_OrderMarinesHoldf, "Orders nearby marines to hold position", 0);
 
 
-void asw_place_alien_f( const CCommand &args )
-{
-	int mx, my;
-	GetVGUICursorPos(mx, my);
-	int x, y;
-	engine->GetScreenSize( x, y );
-	x = x >> 1;
-	y = y >> 1;
-
-	mx = mx - x;
-	my = my - y;
-	float mx_ratio =((float) mx) / ((float) x);
-	float my_ratio =((float) my) / ((float) y);
-	Vector vecSpawnPoint;
-	HUDTraceToWorld(-mx_ratio * 0.5f, -my_ratio * 0.5f, vecSpawnPoint);	// the spot we'll spawn a drone at
-	char buffer[128];
-	Q_snprintf(buffer, sizeof(buffer), "cl_place_alien %s %d %d %d", args[1], (int) vecSpawnPoint.x, (int) vecSpawnPoint.y, (int) vecSpawnPoint.z);
-	Msg("Sending cmd: %s\n", buffer);
-	engine->ClientCmd(buffer);
-}
-ConCommand asw_place_alien( "asw_place_alien", asw_place_alien_f, "Places an alien of the specified class at the cursor position", FCVAR_CHEAT);
-
 
 /*
 ============
@@ -395,24 +372,6 @@ int CASWInput::KeyEvent( int down, ButtonCode_t code, const char *pszCurrentBind
 			{
 				return 0;
 			}
-		}
-	}
-
-	// asw - also check for number keys if the speech menu is up
-	if ( ClientSpeechMenu() && ClientSpeechMenu()->IsActive() )
-	{
-		bool bNumberPad = ( code >= KEY_PAD_0 && code <= KEY_PAD_9 );
-		bool bNumberKeys = ( code >= KEY_0 && code <= KEY_9 );
-
-		if ( bNumberPad || bNumberKeys )
-		{
-			if ( down == 1 )
-			{	
-				// select speech option based on the number we pressed
-				int speech_num = bNumberPad ? ( code - KEY_PAD_0 ) : ( code - KEY_0 );
-				ClientSpeechMenu()->PlaySpeechOption( speech_num );
-			}
-			return false;
 		}
 	}
 
@@ -604,7 +563,7 @@ void CASWInput::CreateMove( int sequence_number, float input_sample_frametime, b
 	}
 
 	// asw - alter view angles for this move if it's one where we're firing off a ground grenade
-	if (asw_ground_grenades.GetBool() && cmd->buttons & IN_ATTACK2)
+	if ( asw_ground_secondary.GetBool() && cmd->buttons & IN_ATTACK2 )
 	{
 		ASW_AdjustViewAngleForGroundShooting(viewangles);
 	}
@@ -738,7 +697,7 @@ void CASWInput::Init_All( void )
 	CInput::Init_All();
 	m_iOrderingMarine = 0;
 
-	if ( IsGameConsole() )
+	if ( IsX360() )
 	{
 		EngageControllerMode();
 	}

@@ -49,6 +49,8 @@ public:
 	virtual const Vector&	GetPlayerMaxs( bool ducked ) const;
 	virtual const Vector&	GetPlayerViewOffset( bool ducked ) const;
 
+	void			DoJumpJet();
+
 	CMoveData*		GetMoveData() { return mv; }
 
 protected:
@@ -101,6 +103,7 @@ protected:
 	virtual void	WalkMove( void );
 	virtual void	FullMeleeMove( void );
 	virtual void	MeleeMove( void );
+	virtual void	FullJumpJetMove();
 		
 	// Handle MOVETYPE_WALK.
 	virtual void	FullWalkMove();
@@ -110,6 +113,7 @@ protected:
 
 	const Vector&	GetPlayerMins( void ) const; // uses local player
 	const Vector&	GetPlayerMaxs( void ) const; // uses local player
+	void SetupMovementBounds( CMoveData *move );
 
 	typedef enum
 	{
@@ -205,7 +209,7 @@ protected:
 
 	float			SplineFraction( float value, float scale );
 
-	void			CategorizeGroundSurface( void );
+	void			CategorizeGroundSurface( trace_t &pm );
 
 	bool			InWater( void );
 
@@ -226,7 +230,7 @@ protected:
 	// Figures out how the constraint should slow us down
 	float			ComputeConstraintSpeedFactor( void );
 
-	void			SetGroundEntity( CBaseEntity *newGround );
+	void			SetGroundEntity( trace_t *pm );
 
 private:
 	// Performs the collision resolution for fliers.
@@ -236,6 +240,9 @@ private:
 
 protected:
 	
+	virtual ITraceFilter *LockTraceFilter( int collisionGroup );
+	virtual void UnlockTraceFilter( ITraceFilter *&pFilter );
+
 	// Cache used to remove redundant calls to GetPointContents().
 	int m_CachedGetPointContents;
 	Vector m_CachedGetPointContentsPoint;	
@@ -249,6 +256,11 @@ protected:
 	bool			m_bSpeedCropped;
 
 	float			m_flStuckCheckTime[MAX_PLAYERS+1][2]; // Last time we did a full test
+
+	ITraceListData	*m_pTraceListData;
+
+	int				m_nTraceCount;
+
 public:
 	// footsteps
 	//void			PlantFootprint( surfacedata_t *psurface );

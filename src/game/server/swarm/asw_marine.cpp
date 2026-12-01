@@ -77,6 +77,10 @@
 #include "ai_network.h"
 #include "asw_weapon_normal_armor.h"
 #include "asw_fire.h"
+#include "asw_achievements.h"
+#include "asw_objective_escape.h"
+#include "sendprop_priorities.h"
+#include "asw_marine_gamemovement.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -120,8 +124,11 @@ void SendProxy_CropMarineFlagsToPlayerFlagBitsLength( const SendProp *pProp, con
 	//}
 }
 
+extern void SendProxy_Angles( const SendProp *pProp, const void *pStruct, const void *pData, DVariant *pOut, int iElement, int objectID );
+
 IMPLEMENT_SERVERCLASS_ST(CASW_Marine, DT_ASW_Marine)
 
+	SendPropExclude( "DT_BaseEntity", "m_angRotation" ),
 	SendPropExclude( "DT_BaseAnimating", "m_flPoseParameter" ),
 	SendPropExclude( "DT_BaseAnimating", "m_flPlaybackRate" ),	
 	SendPropExclude( "DT_BaseAnimating", "m_nSequence" ),	
@@ -136,22 +143,43 @@ IMPLEMENT_SERVERCLASS_ST(CASW_Marine, DT_ASW_Marine)
 
 	// We need to send a hi-res origin to avoid prediction errors sliding along walls
 	SendPropExclude( "DT_BaseEntity", "m_vecOrigin" ),
-	SendPropVector	(SENDINFO(m_vecOrigin), -1,  SPROP_NOSCALE|SPROP_CHANGES_OFTEN, 0.0f, HIGH_DEFAULT, SendProxy_Origin ),
+	// send a hi-res origin to the local player for use in prediction
+	//SendPropVector	(SENDINFO(m_vecOrigin), -1,  SPROP_NOSCALE|SPROP_CHANGES_OFTEN, 0.0f, HIGH_DEFAULT, SendProxy_Origin ),
+	SendPropVectorXY(SENDINFO(m_vecOrigin),               -1, SPROP_NOSCALE | SPROP_CHANGES_OFTEN, 0.0f, HIGH_DEFAULT, SendProxy_OriginXY ),
+	SendPropFloat   (SENDINFO_VECTORELEM(m_vecOrigin, 2), -1, SPROP_NOSCALE | SPROP_CHANGES_OFTEN, 0.0f, HIGH_DEFAULT, SendProxy_OriginZ ),	// , SENDPROP_LOCALPLAYER_ORIGINZ_PRIORITY
 	
 	SendPropFloat		( SENDINFO_VECTORELEM(m_vecVelocity, 0), 32, SPROP_NOSCALE|SPROP_CHANGES_OFTEN ),
 	SendPropFloat		( SENDINFO_VECTORELEM(m_vecVelocity, 1), 32, SPROP_NOSCALE|SPROP_CHANGES_OFTEN ),
 	SendPropFloat		( SENDINFO_VECTORELEM(m_vecVelocity, 2), 32, SPROP_NOSCALE|SPROP_CHANGES_OFTEN ),
 
+//#if PREDICTION_ERROR_CHECK_LEVEL > 1 
+//	SendPropAngle( SENDINFO_VECTORELEM(m_angRotation, 0), 13, SPROP_NOSCALE|SPROP_CHANGES_OFTEN, CBaseEntity::SendProxy_AnglesX ),
+//	SendPropAngle( SENDINFO_VECTORELEM(m_angRotation, 1), 13, SPROP_NOSCALE|SPROP_CHANGES_OFTEN, CBaseEntity::SendProxy_AnglesY ),
+//	SendPropAngle( SENDINFO_VECTORELEM(m_angRotation, 2), 13, SPROP_NOSCALE|SPROP_CHANGES_OFTEN, CBaseEntity::SendProxy_AnglesZ ),
+//#else
+//	SendPropAngle( SENDINFO_VECTORELEM(m_angRotation, 0), 13, SPROP_CHANGES_OFTEN, CBaseEntity::SendProxy_AnglesX ),
+//	SendPropAngle( SENDINFO_VECTORELEM(m_angRotation, 1), 13, SPROP_CHANGES_OFTEN, CBaseEntity::SendProxy_AnglesY ),
+//	SendPropAngle( SENDINFO_VECTORELEM(m_angRotation, 2), 13, SPROP_CHANGES_OFTEN, CBaseEntity::SendProxy_AnglesZ ),
+//#endif
+#if PREDICTION_ERROR_CHECK_LEVEL > 1 
+	SendPropVector	(SENDINFO(m_angRotation), -1, SPROP_NOSCALE|SPROP_CHANGES_OFTEN, 0, HIGH_DEFAULT, SendProxy_Angles ),
+#else
+	SendPropQAngles	(SENDINFO(m_angRotation), 13, SPROP_CHANGES_OFTEN, SendProxy_Angles ),
+#endif
+
 	SendPropFloat		( SENDINFO(m_fAIPitch), 0, SPROP_NOSCALE),
 	SendPropInt		(SENDINFO(m_fFlags), PLAYER_FLAG_BITS, SPROP_UNSIGNED|SPROP_CHANGES_OFTEN, SendProxy_CropMarineFlagsToPlayerFlagBitsLength ),
 	SendPropInt		(SENDINFO(m_iHealth), 10 ),
 	SendPropInt( SENDINFO(m_iMaxHealth), 10 ),	
-	SendPropFloat	(SENDINFO(m_fInfestedTime), 6,	SPROP_UNSIGNED,	0.0f,	64.0f ),
+	SendPropFloat	(SENDINFO(m_fInfestedTime),		6,	SPROP_UNSIGNED,	0.0f,	64.0f ),
+	SendPropFloat	(SENDINFO(m_fInfestedStartTime), 0, SPROP_NOSCALE ),
 	SendPropInt		(SENDINFO(m_ASWOrders), 4),
 	SendPropEHandle( SENDINFO ( m_Commander ) ),
 	SendPropArray3		( SENDINFO_ARRAY3(m_iAmmo), SendPropInt( SENDINFO_ARRAY(m_iAmmo), 10, SPROP_UNSIGNED ) ),
 	SendPropBool	(SENDINFO(m_bSlowHeal)),
+	SendPropInt	(SENDINFO(m_iSlowHealAmount), 10 ),
 	SendPropBool	(SENDINFO(m_bPreventMovement)),
+	SendPropBool	(SENDINFO(m_bWalking) ),
 	SendPropFloat	(SENDINFO(m_fFFGuardTime), 0, SPROP_NOSCALE ),
 	
 	SendPropEHandle( SENDINFO ( m_hUsingEntity ) ),
@@ -166,7 +194,7 @@ IMPLEMENT_SERVERCLASS_ST(CASW_Marine, DT_ASW_Marine)
 	SendPropTime( SENDINFO(m_fNextMeleeTime) ),	
 	SendPropTime( SENDINFO( m_flNextAttack ) ),
 	SendPropInt		( SENDINFO( m_iMeleeAttackID ), 7, SPROP_UNSIGNED ),
-
+	
 	SendPropBool	(SENDINFO(m_bOnFire)),
 
 	// emotes
@@ -196,7 +224,9 @@ IMPLEMENT_SERVERCLASS_ST(CASW_Marine, DT_ASW_Marine)
 	SendPropFloat	( SENDINFO_VECTORELEM(m_vecViewOffset, 0), 0, SPROP_NOSCALE ),
 	SendPropFloat	( SENDINFO_VECTORELEM(m_vecViewOffset, 1), 0, SPROP_NOSCALE ),
 	SendPropFloat	( SENDINFO_VECTORELEM(m_vecViewOffset, 2), 0, SPROP_NOSCALE ),
+#ifdef MELEE_CHARGE_ATTACKS
 	SendPropFloat	( SENDINFO(m_flMeleeHeavyKeyHoldStart), 0, SPROP_NOSCALE ),
+#endif
 	SendPropInt		( SENDINFO( m_iForcedActionRequest ) ),
 	SendPropBool	( SENDINFO( m_bReflectingProjectiles ) ),
 	SendPropTime	( SENDINFO( m_flDamageBuffEndTime ) ),
@@ -207,6 +237,10 @@ IMPLEMENT_SERVERCLASS_ST(CASW_Marine, DT_ASW_Marine)
 	SendPropFloat	( SENDINFO(m_flKnockdownYaw) ),
 	SendPropFloat	( SENDINFO( m_flMeleeYaw ) ),
 	SendPropBool	( SENDINFO( m_bFaceMeleeYaw ) ),
+	SendPropFloat	( SENDINFO( m_flPreventLaserSightTime ) ),
+	SendPropBool	( SENDINFO( m_bAICrouch ) ),
+	SendPropInt		( SENDINFO( m_iJumpJetting )),
+	
 END_SEND_TABLE()
 
 //---------------------------------------------------------
@@ -214,6 +248,7 @@ END_SEND_TABLE()
 //---------------------------------------------------------
 BEGIN_DATADESC( CASW_Marine )
 	DEFINE_FIELD( m_bSlowHeal, FIELD_BOOLEAN ),
+	DEFINE_FIELD( m_iSlowHealAmount, FIELD_INTEGER ),
 	DEFINE_FIELD( m_vecFacingPointFromServer, FIELD_VECTOR ),
 	DEFINE_FIELD( m_hRemoteTurret, FIELD_EHANDLE ),
 	DEFINE_FIELD( m_hASWVehicle, FIELD_EHANDLE ),
@@ -236,6 +271,7 @@ BEGIN_DATADESC( CASW_Marine )
 	DEFINE_FIELD( m_fStartedFiringTime, FIELD_TIME ),
 	DEFINE_FIELD( m_fNextSlowHealTick, FIELD_FLOAT ),
 	DEFINE_FIELD( m_fInfestedTime, FIELD_TIME ),
+	DEFINE_FIELD( m_fInfestedStartTime, FIELD_TIME ),
 	DEFINE_FIELD( m_fStopFacingPointTime, FIELD_FLOAT ),
 	DEFINE_FIELD( m_fLastASWThink, FIELD_TIME ),
 	DEFINE_FIELD( m_iSlowHealAmount, FIELD_INTEGER ),
@@ -294,8 +330,11 @@ BEGIN_DATADESC( CASW_Marine )
 	DEFINE_FIELD( m_iUsableItemsOnMeleePress, FIELD_INTEGER ),
 	DEFINE_FIELD( m_iMeleeAllowMovement, FIELD_INTEGER ),
 	DEFINE_FIELD( m_bMeleeKeyReleased, FIELD_BOOLEAN ),
+	DEFINE_FIELD( m_bPlayedMeleeHitSound, FIELD_BOOLEAN ),
+#ifdef MELEE_CHARGE_ATTACKS
 	DEFINE_FIELD( m_flMeleeHeavyKeyHoldStart, FIELD_FLOAT ),
 	DEFINE_FIELD( m_bMeleeHeavyKeyHeld, FIELD_BOOLEAN ),
+#endif
 	DEFINE_FIELD( m_bMeleeChargeActivate, FIELD_BOOLEAN ),
 	DEFINE_AUTO_ARRAY( m_iPredictedEvent, FIELD_INTEGER ),
 	DEFINE_AUTO_ARRAY( m_flPredictedEventTime, FIELD_FLOAT ),
@@ -319,6 +358,7 @@ extern ConVar asw_buzzer_poison_duration;
 extern ConVar asw_debug_marine_chatter;
 extern ConVar asw_debug_medals;
 extern ConVar ai_show_hull_attacks;
+extern ConVar asw_medal_melee_hits;
 extern int AE_MARINE_KICK;
 extern int AE_MARINE_UNFREEZE;
 ConVar asw_marine_stumble_on_damage( "asw_marine_stumble_on_damage", "1", FCVAR_CHEAT, "Marine stumbles when he takes damage" );
@@ -327,7 +367,7 @@ ConVar asw_knockdown_interval( "asw_knockdown_interval", "3.0", FCVAR_CHEAT, "Mi
 ConVar asw_marine_fall_damage( "asw_marine_fall_damage", "0", FCVAR_CHEAT, "Marines take falling damage" );
 ConVar asw_screenflash("asw_screenflash", "0", FCVAR_CHEAT, "Alpha of damage screen flash");
 ConVar asw_damage_indicator("asw_damage_indicator", "1", FCVAR_CHEAT, "If set, directional damage indicator is shown");
-ConVar asw_marine_server_ragdoll("asw_marine_server_ragdoll", "0", 0, "If set, marines will have server ragdolls instead of clientside ones.");
+ConVar asw_marine_server_ragdoll("asw_marine_server_ragdoll", "0", FCVAR_CHEAT, "If set, marines will have server ragdolls instead of clientside ones.");
 ConVar asw_marine_death_protection("asw_marine_death_protection", "1", FCVAR_CHEAT, "Prevents marines from dying in one hit, unless on 1 health");
 ConVar asw_marine_melee_distance("asw_marine_melee_distance", "50", FCVAR_CHEAT, "How far the marine can kick");
 ConVar asw_marine_melee_damage("asw_marine_melee_damage", "20", FCVAR_CHEAT, "How much damage the marine's kick does");
@@ -337,24 +377,25 @@ ConVar asw_marine_melee_kick_lift("asw_marine_melee_kick_lift", "0.2", FCVAR_CHE
 ConVar asw_marine_ai_acceleration("asw_marine_ai_acceleration", "4.0f", FCVAR_CHEAT, "Acceleration boost for marine AI");
 ConVar asw_marine_scan_beams("asw_marine_scan_beams", "0", 0, "Draw scan beams for marines holding position");
 ConVar asw_debug_marine_damage("asw_debug_marine_damage", "0", 0, "Show damage marines are taking");
-ConVar asw_marine_ff("asw_marine_ff", "1", 0, "Marine friendly fire setting (0 = FFGuard, 1 = Normal (based on mission difficulty), 2 = Always max)", true, 0, true, 2);
-ConVar asw_marine_ff_guard_time("asw_marine_ff_guard_time", "5.0", 0, "Amount of time firing is disabled for when activating friendly fire guard");
-ConVar asw_marine_ff_dmg_base("asw_marine_ff_dmg_base", "0.8", 0, "Amount of friendly fire damage on mission difficulty 5");
-ConVar asw_marine_ff_dmg_step("asw_marine_ff_dmg_step", "0.5", 0, "Amount friendly fire damage is modified per mission difficuly level away from 5");
-ConVar asw_marine_ff_absorption("asw_marine_ff_absorption", "1", FCVAR_NONE, "Friendly fire absorption style (0=none 1=ramp up 2=ramp down)");
-ConVar asw_marine_ff_absorption_decay_rate("asw_marine_ff_absorption_decay_rate", "0.33f", 0, "Rate of FF absorption decay");
-ConVar asw_marine_ff_absorption_build_rate("asw_marine_ff_absorption_build_rate", "0.25f", 0, "Rate of FF absorption decay build up when being shot by friendlies");
-ConVar asw_marine_burn_time_easy("asw_marine_burn_time_easy", "6", 0, "Amount of time marine burns for when ignited on easy difficulty");
-ConVar asw_marine_burn_time_normal("asw_marine_burn_time_normal", "8", 0, "Amount of time marine burns for when ignited on normal difficulty");
-ConVar asw_marine_burn_time_hard("asw_marine_burn_time_hard", "12", 0, "Amount of time marine burns for when ignited on hard difficulty");
-ConVar asw_marine_burn_time_insane("asw_marine_burn_time_insane", "15", 0, "Amount of time marine burns for when ignited on insane difficulty");
-ConVar asw_marine_time_until_ignite("asw_marine_time_until_ignite", "0.95f", 0, "Amount of time before a marine ignites from taking repeated burn damage");
+ConVar asw_marine_ff("asw_marine_ff", "1", FCVAR_CHEAT, "Marine friendly fire setting (0 = FFGuard, 1 = Normal (based on mission difficulty), 2 = Always max)", true, 0, true, 2);
+ConVar asw_marine_ff_guard_time("asw_marine_ff_guard_time", "5.0", FCVAR_CHEAT, "Amount of time firing is disabled for when activating friendly fire guard");
+ConVar asw_marine_ff_dmg_base("asw_marine_ff_dmg_base", "1.0", FCVAR_CHEAT, "Amount of friendly fire damage on mission difficulty 5");
+ConVar asw_marine_ff_dmg_step("asw_marine_ff_dmg_step", "0.2", FCVAR_CHEAT, "Amount friendly fire damage is modified per mission difficuly level away from 5");
+ConVar asw_marine_ff_absorption_decay_rate("asw_marine_ff_absorption_decay_rate", "0.33f", FCVAR_CHEAT, "Rate of FF absorption decay");
+ConVar asw_marine_ff_absorption_build_rate("asw_marine_ff_absorption_build_rate", "0.25f", FCVAR_CHEAT, "Rate of FF absorption decay build up when being shot by friendlies");
+ConVar asw_marine_burn_time_easy("asw_marine_burn_time_easy", "6", FCVAR_CHEAT, "Amount of time marine burns for when ignited on easy difficulty");
+ConVar asw_marine_burn_time_normal("asw_marine_burn_time_normal", "8", FCVAR_CHEAT, "Amount of time marine burns for when ignited on normal difficulty");
+ConVar asw_marine_burn_time_hard("asw_marine_burn_time_hard", "12", FCVAR_CHEAT, "Amount of time marine burns for when ignited on hard difficulty");
+ConVar asw_marine_burn_time_insane("asw_marine_burn_time_insane", "15", FCVAR_CHEAT, "Amount of time marine burns for when ignited on insane difficulty");
+ConVar asw_marine_time_until_ignite("asw_marine_time_until_ignite", "0.7f", FCVAR_CHEAT, "Amount of time before a marine ignites from taking repeated burn damage");
 ConVar asw_mad_firing_break("asw_mad_firing_break", "4", 0, "Point at which the mad firing counter triggers the mad firing speech");
 ConVar asw_mad_firing_decay("asw_mad_firing_decay", "0.15", 0, "Tick down rate of the mad firing counter");
 ConVar asw_marine_special_idle_chatter_chance("asw_marine_special_idle_chatter_chance", "0.25", 0, "Chance of marine doing a special idle chatter");
 ConVar asw_force_ai_fire("asw_force_ai_fire", "0", FCVAR_CHEAT, "Forces all AI marines to fire constantly");
 ConVar asw_realistic_death_chatter("asw_realistic_death_chatter", "0", FCVAR_NONE, "If true, only 1 nearby marine will shout about marine deaths");
 ConVar asw_god( "asw_god", "0", FCVAR_CHEAT, "Set to 1 to make marines invulnerable" );
+extern ConVar asw_sentry_friendly_fire_scale;
+extern ConVar asw_marine_ff_absorption;
 ConVar asw_movement_direction_tolerance( "asw_movement_direction_tolerance", "30.0", FCVAR_CHEAT );
 ConVar asw_movement_direction_interval( "asw_movement_direction_interval", "0.5", FCVAR_CHEAT );
 
@@ -390,6 +431,38 @@ void CASW_Marine::HandleAnimEvent( animevent_t *pEvent )
 {
 	int nEvent = pEvent->Event();
 
+	if( !IsInhabited() && nEvent == AE_MELEE_DAMAGE )
+	{
+		float flYawStart, flYawEnd;
+
+		flYawStart = flYawEnd = 0.0f;
+
+		const char* options = pEvent->options;
+		const char *p = options;
+		char token[256];		
+		if ( options[0] )
+		{
+			// Read in yaw start
+			p = nexttoken( token, p, ' ' );
+
+			if( token )
+			{
+				flYawStart = atof( token );
+			}
+
+			// Read in yaw end
+			p = nexttoken( token, p, ' ' );
+
+			if( token )
+			{
+				flYawEnd = atof( token );
+			}
+		}
+
+		DoMeleeDamageTrace( flYawStart, flYawEnd );
+		return;
+	}
+
 	if ( GetCurrentMeleeAttack() )
 	{
 		if ( !GetCurrentMeleeAttack()->AllowNormalAnimEvent( this, nEvent ) )
@@ -412,19 +485,23 @@ void CASW_Marine::HandleAnimEvent( animevent_t *pEvent )
 
 CASW_Marine::CASW_Marine() : m_RecentMeleeHits( 16, 16 )
 {
+	m_flLastEnemyYaw = 0;
+	m_flLastEnemyYawTime = 0;;
+	m_flAIYawOffset = 0;
+	m_flNextYawOffsetTime = 0;
+	m_bAICrouch = false;
 	m_MarineResource = NULL;
 	m_fUnfreezeTime = 0;
 	m_PlayerAnimState = CreatePlayerAnimState(this, this, LEGANIM_9WAY, false);
 	UseClientSideAnimation();
-	m_HackedGunPos = Vector ( 0, 0, 55 );
+	m_HackedGunPos = Vector ( 0, 0, ASW_MARINE_GUN_OFFSET_Z );
 	m_nOldButtons = 0;
 	m_MarineSpeech = new CASW_MarineSpeech(this);
-	m_bSlowHeal = false;
 	m_flHealRateScale = 1.0f;
-	m_iSlowHealAmount = 0;
 	m_fNextSlowHealTick = 0;
 	m_fLastASWThink = gpGlobals->curtime;
 	m_fInfestedTime = 0;
+	m_fInfestedStartTime = 0;
 	m_iInfestCycle = 0;
 	m_flFirstBurnTime = 0;
 	m_flLastBurnTime = 0;
@@ -435,12 +512,15 @@ CASW_Marine::CASW_Marine() : m_RecentMeleeHits( 16, 16 )
 	m_hKnockedOutRagdoll = NULL;
 	m_fKickTime = 0;
 	m_fNextMeleeTime = 0;
+#ifdef MELEE_CHARGE_ATTACKS
 	m_flMeleeHeavyKeyHoldStart = 0;
+#endif
 	m_fMadFiringCounter = 0;
 	m_fUsingEngineeringAura = 0;
 	m_bDoneOrderChatter = false;
 	m_szInitialCommanderNetworkID[0] = '\0';
 	m_bWaitingForWeld = false;
+	m_flBeginWeldTime = 0.0f;
 
 	// ai control of firing
 	m_bWantsToFire = false;
@@ -448,6 +528,7 @@ CASW_Marine::CASW_Marine() : m_RecentMeleeHits( 16, 16 )
 	m_fMarineAimError = 0;
 	m_fStopMarineTime = 0;
 	m_flTimeNextScanPing = 0;
+	m_flPreventLaserSightTime = 0;
 	m_fLastStuckTime = 0;
 	m_flFirstStuckTime = 0;
 	m_fIdleChatterDelay = random->RandomInt(20, 30);
@@ -469,6 +550,8 @@ CASW_Marine::CASW_Marine() : m_RecentMeleeHits( 16, 16 )
 
 	m_flLastGooScanTime = 0.0f;
 	m_fLastAmmoCheckTime = 0.0f;
+
+	m_nFastReloadsInARow = 0;
 
 	for ( int i = 0; i < ASW_MARINE_HISTORY_POSITIONS; i++ )
 	{
@@ -574,7 +657,8 @@ void CASW_Marine::Spawn( void )
 	SetInhabited(false);
 	m_Commander = NULL;
 	
-	m_ASWOrders = ASW_ORDER_HOLD_POSITION;
+	m_ASWOrders = ASW_ORDER_FOLLOW;
+	m_bWasFollowing = true;
 	m_flFieldOfView = ASW_HOLD_POSITION_FOV_DOT;
 
 	SetDistLook( ASW_HOLD_POSITION_SIGHT_RANGE );
@@ -592,6 +676,13 @@ void CASW_Marine::Spawn( void )
 	SetPoseParameter( "move_y", 0.0f );
 }
 
+void CASW_Marine::NPCInit()
+{
+	BaseClass::NPCInit();
+
+	m_LagCompensation.Init(this);
+}
+
 unsigned int CASW_Marine::PhysicsSolidMaskForEntity( void ) const 
 { 
 	return MASK_PLAYERSOLID;
@@ -607,6 +698,10 @@ void CASW_Marine::Precache()
 	PrecacheModel("models/swarm/shouldercone/shouldercone.mdl");
 	PrecacheModel("models/swarm/shouldercone/lasersight.mdl");	
 	PrecacheModel( "cable/cable.vmt" );
+	PrecacheScriptSound( "ASW.MarineMeleeAttack" );
+	PrecacheScriptSound( "ASW.MarineMeleeAttackFP" );
+	PrecacheScriptSound( "ASW.MarinePowerFistAttack" );
+	PrecacheScriptSound( "ASW.MarinePowerFistAttackFP" );
 	PrecacheScriptSound( "ASW_Weapon_Flamer.FlameLoop" );
 	PrecacheScriptSound( "ASW_Weapon_Flamer.FlameStop" );	
 	PrecacheScriptSound( "ASWFlashlight.FlashlightToggle" );
@@ -645,14 +740,32 @@ void CASW_Marine::Precache()
 	PrecacheScriptSound( "ASW_Weapon.LowAmmoClick" );	
 	PrecacheScriptSound( "ASW_ElectrifiedSuit.TurnOn" );
 	PrecacheScriptSound( "ASW_ElectrifiedSuit.Loop" );
+	PrecacheScriptSound( "ASW_ElectrifiedSuit.LoopFP" );
+	PrecacheScriptSound( "ASW_ElectrifiedSuit.OffFP" );
 	PrecacheScriptSound( "ASW.MarineBurnPain_NoIgnite" );
 	PrecacheScriptSound( "ASW_Extinguisher.OnLoop" );
 	PrecacheScriptSound( "ASW_Extinguisher.Stop" );
-	PrecacheParticleSystem( "smallsplat" );		// shot
-	PrecacheParticleSystem( "smallsplatBRIGHT" );		// death
+	PrecacheScriptSound( "ASW_JumpJet.Activate" );
+	PrecacheScriptSound( "ASW_JumpJet.Loop" );
+	PrecacheScriptSound( "ASW_JumpJet.Impact" );
+	PrecacheScriptSound( "ASW_Blink.Blink" );
+	PrecacheScriptSound( "ASW_Blink.Teleport" );
+	PrecacheScriptSound( "ASW_XP.LevelUp" );
+
+	PrecacheScriptSound( "ASW_Weapon.InvalidDestination" );
+	PrecacheParticleSystem( "smallsplat" );						// shot
+	PrecacheParticleSystem( "marine_bloodsplat_light" );		// small shot
+	PrecacheParticleSystem( "marine_bloodsplat_heavy" );		// heavy shot
 	PrecacheParticleSystem( "marine_hit_blood_ff" );
 	PrecacheParticleSystem( "marine_hit_blood" );
 	PrecacheParticleSystem( "thorns_marine_buff" );
+	PrecacheParticleSystem( "marine_gib" );
+	PrecacheParticleSystem( "marine_death_ragdoll" );
+	PrecacheParticleSystem( "piercing_spark" );
+	PrecacheParticleSystem( "jj_trail_small" );
+	PrecacheParticleSystem( "jj_ground_pound" );
+	PrecacheParticleSystem( "invalid_destination" );
+	PrecacheParticleSystem( "Blink" );
 }
 
 void CASW_Marine::PrecacheSpeech()
@@ -784,7 +897,7 @@ void CASW_Marine::InhabitedBy(CASW_Player *player)
 	m_bWantsToFire = m_bWantsToFire2 = false;
 	m_fMarineAimError = 0;
 
-
+	ClearForcedActionRequest();
 	GetSquadFormation()->Remove( this, true );
 
 	// always interrupt our current task when inhabiting a marine
@@ -818,10 +931,11 @@ void CASW_Marine::UninhabitedBy(CASW_Player *player)
 	// stop the AI firing
 	m_bWantsToFire = m_bWantsToFire2 = false;
 	m_fMarineAimError = 0;
-		
+
 	// tell the marine to hold position here
 	OrdersFromPlayer(player, ASW_ORDER_HOLD_POSITION, this, true, GetLocalAngles().y);
-	
+	//SetCondition( COND_ASW_NEW_ORDERS );
+
 	// make sure his move_x/y pose parameters are at full moving fowards, so the AI follow movement will detect some sequence motion when calculating goal speed
 	MDLCACHE_CRITICAL_SECTION();
 	SetPoseParameter( "move_x", 1.0f );
@@ -839,6 +953,7 @@ void CASW_Marine::UninhabitedBy(CASW_Player *player)
 
 	//Teleport(&GetAbsOrigin(), NULL, &vec3_origin);
 
+	ClearForcedActionRequest();
 	SetMoveType( MOVETYPE_STEP );
 
 	m_iLightLevel = 255;	// reset light level - will get set correctly by first usercmd after this marine is inhabited
@@ -890,7 +1005,6 @@ void CASW_Marine::DoMuzzleFlash()
 	}
 }
 
-
 int CASW_Marine::OnTakeDamage_Alive( const CTakeDamageInfo &info )
 {
 	// make marines immune to crush damage
@@ -903,12 +1017,34 @@ int CASW_Marine::OnTakeDamage_Alive( const CTakeDamageInfo &info )
 
 	if ( asw_debug_marine_damage.GetBool() )
 		Msg( "Marine taking premodified damage of %f\n", newInfo.GetDamage() );
+
+	// scale sentry gun damage
+	if ( newInfo.GetAttacker() && IsSentryClass( newInfo.GetAttacker()->Classify() ) )
+	{
+		if ( asw_sentry_friendly_fire_scale.GetFloat() <= 0 )
+			return 0;
+
+		newInfo.ScaleDamage( asw_sentry_friendly_fire_scale.GetFloat() );
+	}
+
+	// AI marines take much less damage from explosive barrels since they're too dumb to not get near them
+	if ( !IsInhabited() && info.GetAttacker() && info.GetAttacker()->Classify() == CLASS_ASW_EXPLOSIVE_BARREL )
+	{
+		newInfo.ScaleDamage( 0.1f );
+		if ( asw_debug_marine_damage.GetBool() )
+			Msg( "  Scaled AI taking damage from explosive barrel down to %f\n", newInfo.GetDamage() );
+	}
 	
 	// don't allow FF from melee attacks
 	bool bFriendlyFire = newInfo.GetAttacker() && newInfo.GetAttacker()->Classify() == CLASS_ASW_MARINE;
 	if ( bFriendlyFire )
 	{
 		CASW_Marine *pOtherMarine = dynamic_cast<CASW_Marine*>(newInfo.GetAttacker());
+		if ( pOtherMarine && pOtherMarine->GetMarineResource() )
+		{
+			pOtherMarine->GetMarineResource()->m_iAliensKilledSinceLastFriendlyFireIncident = 0;
+		}
+
 		if ( pOtherMarine && !pOtherMarine->IsInhabited() && !(newInfo.GetDamageType() & DMG_DIRECT) )
 		{
 			// don't allow any damage if it's an AI firing:  NOTE: This isn't 100% accurate, since the AI could've fired the shot, then a player switched into the marine while the projectile was in the air
@@ -923,7 +1059,7 @@ int CASW_Marine::OnTakeDamage_Alive( const CTakeDamageInfo &info )
 				if (asw_debug_marine_damage.GetBool())
 					Msg("  but all ignored, since it's FF meleee dmg\n");
 				return 0;
-			}
+			}			
 
 			// drop the damage down by our absorption buffer
 			bool bFlamerDot = !!(newInfo.GetDamageType() & ( DMG_BURN | DMG_DIRECT ) );
@@ -976,7 +1112,7 @@ int CASW_Marine::OnTakeDamage_Alive( const CTakeDamageInfo &info )
 	// reduce damage thanks to leadership
 	// see if we pass the chance
 	float fChance = MarineSkills()->GetHighestSkillValueNearby(GetAbsOrigin(),
-		asw_leadership_radius.GetFloat(), true, false, false, false,
+		asw_leadership_radius.GetFloat(),
 		ASW_MARINE_SKILL_LEADERSHIP, ASW_MARINE_SUBSKILL_LEADERSHIP_DAMAGE_RESIST );
 	static int iLeadershipResCount = 0;
 	if (random->RandomFloat() < fChance)
@@ -1213,7 +1349,7 @@ int CASW_Marine::OnTakeDamage_Alive( const CTakeDamageInfo &info )
 					// affect duration by mission difficulty
 					if (ASWGameRules())
 					{
-						duration = 0.8f + (duration * (ASWGameRules()->GetMissionDifficulty() / 10.0f));
+						duration = duration + (duration * (ASWGameRules()->GetMissionDifficulty() / 10.0f));
 					}
 					if (duration > 0)
 						UTIL_ASW_PoisonBlur( player, duration );
@@ -1289,7 +1425,7 @@ int CASW_Marine::OnTakeDamage_Alive( const CTakeDamageInfo &info )
 				}
 
 				pMR->m_fDamageTaken += iDamageTaken;
-				pMR->m_TimelineHealth.RecordValue( GetHealth() );
+				pMR->m_TimelineHealth.RecordValue( MAX( 0, GetHealth() ) );
 
 				if ( asw_debug_marine_damage.GetBool() )
 				{
@@ -1324,11 +1460,11 @@ int CASW_Marine::OnTakeDamage_Alive( const CTakeDamageInfo &info )
 
 		if ( info.GetDamageType() & DMG_BURN )
 		{
-			ASW_Ignite( 1.0f, 0, newInfo.GetAttacker() );
+			ASW_Ignite( 1.0f, 0, newInfo.GetAttacker(), info.GetWeapon() );
 		}
 
 		// short stumbles on damage
-		if ( !(newInfo.GetDamageType() & (DMG_BURN | DMG_DIRECT) ) && asw_marine_stumble_on_damage.GetBool() )
+		if ( !(newInfo.GetDamageType() & (DMG_BURN | DMG_DIRECT | DMG_RADIATION) ) && asw_marine_stumble_on_damage.GetBool() )
 		{
 			Stumble( newInfo.GetAttacker(), newInfo.GetDamageForce(), true );
 		}
@@ -1437,6 +1573,14 @@ void CASW_Marine::HurtJunkItem(CBaseEntity *pEnt, const CTakeDamageInfo &info)
 
 void CASW_Marine::HurtAlien(CBaseEntity *pAlien, const CTakeDamageInfo &info)
 {
+	bool bMeleeDamage = ( info.GetDamageType() & DMG_CLUB ) != 0;
+	if ( !bMeleeDamage )
+	{
+		if ( GetMarineResource() )
+		{
+			GetMarineResource()->m_bDealtNonMeleeDamage = true;
+		}
+	}
 	m_flLastHurtAlienTime = gpGlobals->curtime;
 	CASW_Weapon *pWeapon = GetActiveASWWeapon();
 	if ( pWeapon && pAlien )
@@ -1530,7 +1674,13 @@ void CASW_Marine::HurtAlien(CBaseEntity *pAlien, const CTakeDamageInfo &info)
 		GetMarineSpeech()->Chatter(CHATTER_FIRING_AT_ALIEN);
 	
 	if (info.GetDamageType() & DMG_CLUB && GetMarineResource())
+	{
 		GetMarineResource()->m_iAliensKicked++;
+		//if ( IsInhabited() && GetCommander() && GetMarineResource()->m_iAliensKicked > asw_medal_melee_hits.GetInt() )
+		//{
+		//	GetCommander()->AwardAchievement( ACHIEVEMENT_ASW_MELEE_KILLS );
+		//}
+	}
 }
 
 /*
@@ -1635,11 +1785,16 @@ void CASW_Marine::ASWThinkEffects()
 		m_flNextPositionHistoryTime = gpGlobals->curtime + asw_movement_direction_interval.GetFloat();
 	}
 
+	if ( gpGlobals->maxClients > 1 )
+	{
+		m_LagCompensation.StorePositionHistory();
+	}
+
 	UpdatePowerupDuration();
 	UpdateCombatStatus();
 
 	// general timer for healing/infestation
-	if ((m_bSlowHeal || IsInfested()) && GetHealth() > 0)
+	if ( (m_bSlowHeal || IsInfested()) && GetHealth() > 0 )
 	{
 		while (gpGlobals->curtime >= m_fNextSlowHealTick)
 		{
@@ -1651,7 +1806,6 @@ void CASW_Marine::ASWThinkEffects()
 			// check slow heal isn't over out cap
 			if (m_bSlowHeal)
 			{
-				//if (m_iSlowHealAmount + GetHealth() > GetMaxHealth())
 					//m_iSlowHealAmount = GetMaxHealth() - GetHealth();
 				if ( GetHealth() >= GetMaxHealth() && !IsInfested() )		// clear all slow healing once we're at max health
 				{
@@ -1666,30 +1820,49 @@ void CASW_Marine::ASWThinkEffects()
 				if (asw_debug_marine_damage.GetBool())
 					Msg("SH %f: marine applied slow heal of %d\n", gpGlobals->curtime, amount);
 				// change the health
-				SetHealth(GetHealth() + amount);			
+				SetHealth(GetHealth() + amount);
+
+				if ( GetMarineResource() )
+				{
+					GetMarineResource()->m_TimelineHealth.RecordValue( GetHealth() );
+				}
+
 				m_iSlowHealAmount -= amount;
 				if (m_iSlowHealAmount <= 0)
 				{
 					m_bSlowHeal = false;
 				}
 			}
-			if (IsInfested())
+
+			if ( IsInfested() )
 			{
 				m_iInfestCycle++;
-				if (m_iInfestCycle >= 3)	// only do the infest damage once per second
+				if ( m_iInfestCycle >= 3 )	// only do the infest damage once per second
 				{
 					float DamagePerTick = ASWGameRules()->TotalInfestDamage() / 20.0f;  // this is also damage per second (based on standard 20 second infest time, slow heal interval of 0.33f and us only applying this every 1 in 3)
-					if (asw_debug_marine_damage.GetBool())
+					if ( asw_debug_marine_damage.GetBool() )
 						Msg("SH %f: Infest DamagePerTick %f (infest time left = %f)\n", gpGlobals->curtime, DamagePerTick, m_fInfestedTime);
-					CTakeDamageInfo info(NULL, NULL, Vector(0,0,0), GetAbsOrigin(), DamagePerTick,
-						DMG_INFEST);
-					TakeDamage(info);
+					CTakeDamageInfo info(NULL, NULL, Vector(0,0,0), GetAbsOrigin(), DamagePerTick, DMG_INFEST);
+					TakeDamage( info );
+
+					if ( IsElectrifiedArmorActive() )
+					{
+						// Do some serious hurt to that bug each time he bites!
+						CureInfestation( NULL, 0.4f );
+					}
+
 					m_iInfestCycle = 0;
 
-					m_fInfestedTime-=1.0f;
+					m_fInfestedTime -= 1.0f;
 					if ( m_fInfestedTime <= 0 )
 					{
 						m_fInfestedTime = 0;
+
+						if ( !IsInhabited() )
+						{
+							DoEmote( 2 );
+						}
+
 						GetMarineResource()->SetInfested(false);
 
 						if (!m_bPlayedCureScream)	// play some effects of the parasite dying
@@ -1714,6 +1887,10 @@ void CASW_Marine::ASWThinkEffects()
 
 						if (m_hInfestationCurer.Get() && m_hInfestationCurer->GetMarineResource())
 						{
+							//if ( m_hInfestationCurer->GetCommander() && m_hInfestationCurer->IsInhabited() )
+							//{
+							//	m_hInfestationCurer->GetCommander()->AwardAchievement( ACHIEVEMENT_ASW_INFESTATION_CURING );
+							//}
 							m_hInfestationCurer->GetMarineResource()->m_iCuredInfestation++;
 							m_hInfestationCurer = NULL;
 						}
@@ -2521,8 +2698,16 @@ bool CASW_Marine::DropWeapon(CASW_Weapon* pWeapon, bool bNoSwap, const Vector *p
 		pWeapon->SetAbsOrigin( Vector( 0, 0, 0 ) );
 		pWeapon->SetAbsAngles( QAngle( 0, 0, 0 ) );
 		pWeapon->InvalidateBoneCache();
+
 		matrix3x4_t rootLocal;
-		pWeapon->GetBoneTransform( iWeaponBoneIndex, rootLocal );
+		if ( iWeaponBoneIndex < hdr->numbones() )
+		{
+			pWeapon->GetBoneTransform( iWeaponBoneIndex, rootLocal );
+		}
+		else
+		{
+			SetIdentityMatrix( rootLocal );
+		}
 
 		// invert it
 		matrix3x4_t rootInvLocal;
@@ -2531,6 +2716,27 @@ bool CASW_Marine::DropWeapon(CASW_Weapon* pWeapon, bool bNoSwap, const Vector *p
 		matrix3x4_t weaponMatrix;
 		ConcatTransforms( transform, rootInvLocal, weaponMatrix );
 		MatrixAngles( weaponMatrix, angles, origin );
+
+		// Ensure this position isn't through a wall.
+		Vector vMarineCenter = WorldSpaceCenter();
+		trace_t tr;
+		Ray_t ray;
+		ray.Init( vMarineCenter, origin, pWeapon->ScriptGetBoundingMins(), pWeapon->ScriptGetBoundingMaxs() );
+		UTIL_TraceRay( ray, MASK_SOLID, this, COLLISION_GROUP_WEAPON, &tr );
+
+		if ( tr.DidHit() )
+		{
+			// We hit something... shove it back toward the marine
+			Vector vTraceDir = origin - vMarineCenter;
+			float fLength = VectorNormalize( vTraceDir );
+			origin = GetAbsOrigin() + vTraceDir * fLength * tr.fraction - vTraceDir * 0.5f * pWeapon->ScriptGetBoundingMaxs().DistTo( pWeapon->ScriptGetBoundingMins() );
+		}
+
+		if ( origin.z < vMarineCenter.z )
+		{
+			// Prevent stuff falling out of the world when the marines hands are very low (they're doing a bending down anim)
+			origin.z = vMarineCenter.z;
+		}
 
 		pWeapon->Teleport( &origin, &angles, NULL );
 
@@ -2613,7 +2819,7 @@ void CASW_Marine::Weapon_Drop( CBaseCombatWeapon *pWeapon, const Vector *pvecTar
 }
 
 // healing
-void CASW_Marine::AddSlowHeal( int iHealAmount, float flHealRateScale, CASW_Marine *pMedic )
+void CASW_Marine::AddSlowHeal( int iHealAmount, float flHealRateScale, CASW_Marine *pMedic, CBaseEntity* pHealingWeapon /*= NULL */ )
 {
 	if ( GetHealth() <= 0 )
 		return;
@@ -2624,7 +2830,7 @@ void CASW_Marine::AddSlowHeal( int iHealAmount, float flHealRateScale, CASW_Mari
 		if (!m_bSlowHeal)
 		{
 			m_bSlowHeal = true;
-			m_fNextSlowHealTick = gpGlobals->curtime +  ( ASW_MARINE_HEALTICK_RATE * ( 1.0f / m_flHealRateScale ) );
+			m_fNextSlowHealTick = gpGlobals->curtime + ( ASW_MARINE_HEALTICK_RATE * ( 1.0f / m_flHealRateScale ) );
 		}
 		m_iSlowHealAmount += iHealAmount;
 
@@ -2680,7 +2886,7 @@ void CASW_Marine::AddSlowHeal( int iHealAmount, float flHealRateScale, CASW_Mari
 			GetMarineResource()->m_iHealCount++;
 
 		// Fire heal event for stat tracking
-		CASW_GameStats.Event_MarineHealed( this , iHealAmount );
+		CASW_GameStats.Event_MarineHealed( this , iHealAmount, pHealingWeapon );
 	}
 }	
 
@@ -2769,11 +2975,28 @@ void CASW_Marine::BecomeInfested(CASW_Alien* pAlien)
 	if ( !GetMarineResource() )
 		return;
 
-	m_fInfestedTime = 20;
+	m_fInfestedTime = 20.0f;
 	GetMarineSpeech()->ForceChatter( CHATTER_INFESTED, ASW_CHATTER_TIMER_TEAM );
 
-	if ( !GetMarineResource()->IsInfested() )
+	if ( !IsInfested() )
 	{
+		// do some damage to us immediately (unless we were already infested)
+		float DamagePerTick = ASWGameRules()->TotalInfestDamage() / 20.0f;
+		if ( asw_debug_marine_damage.GetBool() )
+		{
+			Msg("%f: Infest DamagePerTick %f (infest time left = %f)\n", gpGlobals->curtime, DamagePerTick, m_fInfestedTime);
+		}
+
+		CTakeDamageInfo info( NULL, NULL, Vector(0,0,0), GetAbsOrigin(), DamagePerTick, DMG_INFEST );
+		TakeDamage( info );
+
+		m_fInfestedStartTime = gpGlobals->curtime;
+
+		// Give them 3 free cycles (.9 seconds) to panic before we do the first real bite!
+		m_iInfestCycle = -3;
+
+		GetMarineResource()->SetInfested( true );
+
 		ASWFailAdvice()->OnMarineInfested();
 
 		IGameEvent * event = gameeventmanager->CreateEvent( "marine_infested" );
@@ -2782,43 +3005,42 @@ void CASW_Marine::BecomeInfested(CASW_Alien* pAlien)
 			event->SetInt( "entindex", entindex() );
 			gameeventmanager->FireEvent( event );
 		}
-	}
 
-	GetMarineResource()->SetInfested( true );
+		if ( !IsInhabited() )
+		{
+			DoEmote( 0 );
+		}
+	}
 
 	if ( m_fNextSlowHealTick < gpGlobals->curtime )
 	{
 		m_fNextSlowHealTick = gpGlobals->curtime + 0.33f;
 	}
 
-	// do some damage to us immediately
-	float DamagePerTick = ASWGameRules()->TotalInfestDamage() / 20.0f;
-	if ( asw_debug_marine_damage.GetBool() )
-	{
-		Msg("%f: Infest DamagePerTick %f (infest time left = %f)\n", gpGlobals->curtime, DamagePerTick, m_fInfestedTime);
-	}
-
-	CTakeDamageInfo info( NULL, NULL, Vector(0,0,0), GetAbsOrigin(), DamagePerTick, DMG_INFEST );
-	TakeDamage( info );
 	m_bPlayedCureScream = false;
 }
 
 void CASW_Marine::CureInfestation(CASW_Marine *pHealer, float fCureFraction)
 {
-	if (!GetMarineResource())
+	if ( !GetMarineResource() )
 		return;
 
-	if (m_fInfestedTime != 0)
+	if ( m_fInfestedTime != 0 )
 	{
 		m_fInfestedTime = m_fInfestedTime * fCureFraction;
-		if (pHealer)
+		if ( pHealer )
 			m_hInfestationCurer = pHealer;	
 
-		if (m_fInfestedTime < 0)
-			m_fInfestedTime = 0;
+		if ( m_fInfestedTime < 0.0f )
+		{
+			m_fInfestedTime = 0.0f;
+
+			if ( !IsInhabited() )
+			{
+				DoEmote( 2 );
+			}
+		}
 	}
-	//m_fInfestedTime = 0;
-	//GetMarineResource()->SetInfested(false);
 }
 
 // if we died from infestation, then gib
@@ -2828,6 +3050,20 @@ bool CASW_Marine::ShouldGib( const CTakeDamageInfo &info )
 		return true;
 
 	return BaseClass::ShouldGib(info);
+}
+
+bool CASW_Marine::CorpseGib( const CTakeDamageInfo &info )
+{
+	EmitSound( "BaseCombatCharacter.CorpseGib" );
+
+	QAngle	vecAngles;
+	VectorAngles( -info.GetDamageForce(), vecAngles );
+	CBaseEntity *pHelpHelpImBeingSupressed = (CBaseEntity*) te->GetSuppressHost();
+	te->SetSuppressHost( NULL );
+	DispatchParticleEffect( "marine_gib", PATTACH_ABSORIGIN_FOLLOW, this );
+	te->SetSuppressHost( pHelpHelpImBeingSupressed );
+
+	return true;
 }
 
 // if we gibbed from infestation damage, spawn some parasites
@@ -2847,44 +3083,51 @@ bool  CASW_Marine::Event_Gibbed( const CTakeDamageInfo &info )
 
 		ASWFailAdvice()->OnMarineInfestedGibbed();
 
-		int iNumParasites = 3 + random->RandomInt(0,2);
-		Vector vecSpawnPos[5];
+		int iNumParasites = 3 + RandomInt(0,2);
 		QAngle angParasiteFacing[5];
 		float fJumpDistance[5];
 		// for some reason if we calculate these inside the loop, the random numbers all come out the same.  Worrying.
-		angParasiteFacing[0] = GetAbsAngles(); angParasiteFacing[0].y = random->RandomInt(0,360);
-		angParasiteFacing[1] = GetAbsAngles(); angParasiteFacing[1].y = random->RandomInt(0,360);
-		angParasiteFacing[2] = GetAbsAngles(); angParasiteFacing[2].y = random->RandomInt(0,360);
-		angParasiteFacing[3] = GetAbsAngles(); angParasiteFacing[3].y = random->RandomInt(0,360);
-		angParasiteFacing[4] = GetAbsAngles(); angParasiteFacing[4].y = random->RandomInt(0,360);
-		fJumpDistance[0] = random->RandomInt(30,70);
-		fJumpDistance[1] = random->RandomInt(30,70);
-		fJumpDistance[2] = random->RandomInt(30,70);
-		fJumpDistance[3] = random->RandomInt(30,70);
-		fJumpDistance[4] = random->RandomInt(30,70);
-		for (int i=0;i<iNumParasites;i++)
+		angParasiteFacing[0] = GetAbsAngles(); angParasiteFacing[0].y = RandomFloat( -180.0f, 180.0f );
+		angParasiteFacing[1] = GetAbsAngles(); angParasiteFacing[1].y = RandomFloat( -180.0f, 180.0f );
+		angParasiteFacing[2] = GetAbsAngles(); angParasiteFacing[2].y = RandomFloat( -180.0f, 180.0f );
+		angParasiteFacing[3] = GetAbsAngles(); angParasiteFacing[3].y = RandomFloat( -180.0f, 180.0f );
+		angParasiteFacing[4] = GetAbsAngles(); angParasiteFacing[4].y = RandomFloat( -180.0f, 180.0f );
+		fJumpDistance[0] = RandomFloat( 30.0f, 70.0f );
+		fJumpDistance[1] = RandomFloat( 30.0f, 70.0f );
+		fJumpDistance[2] = RandomFloat( 30.0f, 70.0f );
+		fJumpDistance[3] = RandomFloat( 30.0f, 70.0f );
+		fJumpDistance[4] = RandomFloat( 30.0f, 70.0f );
+
+		for ( int i = 0; i < iNumParasites; i++ )
 		{
 			bool bBlocked = true;			
 			int k = 0;
-			vecSpawnPos[i] = vec3_origin;
-			while (bBlocked && k<10)
+
+			Vector vecSpawnPos = GetAbsOrigin();
+			float fCircleDegree = ( static_cast< float >( i ) / iNumParasites ) * 2.0f * M_PI;
+			vecSpawnPos.x += sinf( fCircleDegree ) * RandomFloat( 3.0f, 20.0f );
+			vecSpawnPos.y += cosf( fCircleDegree ) * RandomFloat( 3.0f, 20.0f );
+			vecSpawnPos.z += RandomFloat( 20.0f, 40.0f );
+			
+			while ( bBlocked && k < 6 )
 			{
-				vecSpawnPos[i] = GetAbsOrigin();
-				vecSpawnPos[i].z += random->RandomInt(25,45);
-				if (k > 0)
+				if ( k > 0 )
 				{
-					vecSpawnPos[i].x += random->RandomInt(-15, 15);
-					vecSpawnPos[i].y += random->RandomInt(-15, 15);
+					// Scooch it up
+					vecSpawnPos.z += NAI_Hull::Maxs( HULL_TINY ).z - NAI_Hull::Mins( HULL_TINY ).z;
 				}
-				
-								
+						
 				// check if there's room at this position
 				trace_t tr;
-				UTIL_TraceHull( vecSpawnPos[i], vecSpawnPos[i]+Vector(0,0,1), 
-					NAI_Hull::Mins(HULL_TINY),NAI_Hull::Maxs(HULL_TINY),
-					MASK_NPCSOLID, this, COLLISION_GROUP_NONE, &tr );	
-				if (asw_debug_marine_damage.GetBool())
-					NDebugOverlay::Box(vecSpawnPos[i], NAI_Hull::Mins(HULL_TINY),NAI_Hull::Maxs(HULL_TINY), 255,255,0,255,15.0f);
+				UTIL_TraceHull( vecSpawnPos, vecSpawnPos + Vector( 0.0f, 0.0f, 1.0f ), 
+					NAI_Hull::Mins(HULL_TINY) + Vector( -4.0f, -4.0f, -4.0f ),NAI_Hull::Maxs(HULL_TINY) + Vector( 4.0f, 4.0f, 4.0f ),
+					MASK_NPCSOLID, this, ASW_COLLISION_GROUP_PARASITE, &tr );	
+
+				if ( asw_debug_marine_damage.GetBool() )
+				{
+					NDebugOverlay::Box(vecSpawnPos, NAI_Hull::Mins(HULL_TINY),NAI_Hull::Maxs(HULL_TINY), 255,255,0,255,15.0f);
+				}
+
 				if ( tr.fraction == 1.0 )
 				{
 					bBlocked = false;
@@ -2896,36 +3139,31 @@ bool  CASW_Marine::Event_Gibbed( const CTakeDamageInfo &info )
 			if (bBlocked)
 				continue;	// couldn't find room for parasites
 
-			if (asw_debug_marine_damage.GetBool())
-				Msg("Found an unblocked pos for this entity, trying to spawn it there %f, %f, %f\n", vecSpawnPos[i].x, 
-					vecSpawnPos[i].y, vecSpawnPos[i].z);
-
-			CASW_Parasite* pParasite = dynamic_cast<CASW_Parasite*>(CreateNoSpawn("asw_parasite",
-				vecSpawnPos[i], angParasiteFacing[i], this));
-
-			if (pParasite)
+			if ( asw_debug_marine_damage.GetBool() )
 			{
-				pParasite->Spawn();
-				pParasite->AddSolidFlags( FSOLID_NOT_SOLID );
+				Msg("Found an unblocked pos for this entity, trying to spawn it there %f, %f, %f\n", vecSpawnPos.x, 
+					vecSpawnPos.y, vecSpawnPos.z);
+			}
+
+			CASW_Parasite *pParasite = dynamic_cast< CASW_Parasite* >( CreateNoSpawn( "asw_parasite",
+				vecSpawnPos, angParasiteFacing[i], this));
+
+			if ( pParasite )
+			{
+				PhysDisableEntityCollisions( pParasite, this );
+				DispatchSpawn( pParasite );
 				pParasite->SetSleepState(AISS_WAITING_FOR_INPUT);
 				pParasite->SetJumpFromEgg(true, fJumpDistance[i]);
 				pParasite->Wake();
 			}
 		}
 	}
-	//DispatchParticleEffect( "sprayblood", PATTACH_ABSORIGIN_FOLLOW, this );
-	QAngle	vecAngles;
-	VectorAngles( -info.GetDamageForce(), vecAngles );
-	DispatchParticleEffect( "smallsplatBRIGHT", GetAbsOrigin()+Vector(0,0,60), vecAngles );
-	/*
-	Vector vecDir = RandomVector(-1, 1);
-	UTIL_ASW_BloodDrips( GetAbsOrigin()+Vector(0,0,60)+vecDir*20, vecDir, BloodColor(), 5 );
-	vecDir = RandomVector(-1, 1);
-	UTIL_ASW_BloodDrips( GetAbsOrigin()+Vector(0,0,40)+vecDir*20, vecDir, BloodColor(), 5 );
-	vecDir = RandomVector(-1, 1);
-	UTIL_ASW_BloodDrips( GetAbsOrigin()+Vector(0,0,20)+vecDir*20, vecDir, BloodColor(), 5 );
-	*/
-	return BaseClass::Event_Gibbed(info);	
+
+	AddEffects( EF_NODRAW ); // make the model invisible.
+	SetSolid( SOLID_NONE );
+	SetNextThink( gpGlobals->curtime + 2.0f );
+	SetThink( &CASW_Marine::SUB_Remove );
+	return CorpseGib( info );
 }
 
 float CASW_Marine::GetIdealSpeed() const
@@ -2965,12 +3203,39 @@ void CASW_Marine::Event_Killed( const CTakeDamageInfo &info )
 		{
 			ASWFailAdvice()->OnHackerDied();
 		}
+
+		CASW_Player *pPlayer = GetCommander();
+		if ( pPlayer && pPlayer->GetMarine() == this )
+		{
+			if ( UTIL_ASW_NumCommandedMarines( pPlayer ) >= 1 )
+			{
+				IGameEvent * event = gameeventmanager->CreateEvent( "player_should_switch" );
+				if ( event )
+				{
+					event->SetInt( "userid", pPlayer->GetUserID() );
+					gameeventmanager->FireEvent( event );
+				}
+			}
+		}
+
+		if ( IsInfested() )
+		{
+			IGameEvent * event = gameeventmanager->CreateEvent( "marine_infested_killed" );
+			if ( event )
+			{
+				event->SetInt( "userid", pPlayer ? pPlayer->GetUserID() : 0 );
+				event->SetInt( "marine", entindex() );
+				gameeventmanager->FireEvent( event );
+			}
+		}
 	}
 
 	if ( ASWGameRules() )
 	{
+		ASWGameRules()->MarineKilled( this, info );
+
 		// Start up the death cam
-		ASWGameRules()->m_fMarineDeathTime = gpGlobals->curtime; // Add a small buffer so the slowdown starts first
+		ASWGameRules()->m_fMarineDeathTime = gpGlobals->curtime;
 		ASWGameRules()->m_vMarineDeathPos = GetAbsOrigin();
 		ASWGameRules()->m_nMarineForDeathCam = ASWGameResource()->GetMarineResourceIndex( GetMarineResource() );	// TODO: Is this ok!?
 
@@ -3142,7 +3407,7 @@ void CASW_Marine::Event_Killed( const CTakeDamageInfo &info )
 	if (ASWGameRules() && ASWGameRules()->m_bMissionRequiresTech)
 	{
 		CASW_Game_Resource *pGameResource = ASWGameResource();
-		if (pGameResource)
+		if ( pGameResource )
 		{
 			// count number of live techs
 			bool bTech = false;
@@ -3157,33 +3422,40 @@ void CASW_Marine::Event_Killed( const CTakeDamageInfo &info )
 			}
 			if ( !bTech && pGameResource->CountAllAliveMarines() > 0 )
 			{
-				// tell all clients that it's time to restart
-				CReliableBroadcastRecipientFilter users;
-				users.MakeReliable();
-				UserMessageBegin( users, "ASWTechFailure" );
-				MessageEnd();
-
-				ASWGameRules()->SetForceReady( ASW_FR_INGAME_RESTART );
+				ASWGameRules()->ScheduleTechFailureRestart( gpGlobals->curtime + 1.5f );
 			}
 		}
 	}
 	// print a message if marine was killed by another marine
 	if (info.GetAttacker() && info.GetAttacker()->Classify() == CLASS_ASW_MARINE )
 	{
-		CASW_Marine *pOtherMarine = dynamic_cast<CASW_Marine*>(info.GetAttacker());
-		if (pOtherMarine && GetMarineProfile() && pOtherMarine->GetMarineProfile())
+		CASW_Marine *pOtherMarine = dynamic_cast< CASW_Marine* >( info.GetAttacker() );
+		if ( pOtherMarine && GetMarineProfile() && pOtherMarine->GetMarineProfile() )
 		{
-			if (pOtherMarine == this)
+			CASW_Marine_Resource *pMR = GetMarineResource();
+			if ( pMR )
 			{
-				if (GetMarineProfile()->m_bFemale)
-					UTIL_ClientPrintAll( ASW_HUD_PRINTTALKANDCONSOLE, "#asw_suicide_female", GetMarineProfile()->m_ShortName);
+				char szName[ 256 ];
+				pMR->GetDisplayName( szName, sizeof( szName ) );
+
+				if ( pOtherMarine == this )
+				{
+					if ( GetMarineProfile()->m_bFemale )
+						UTIL_ClientPrintAll( ASW_HUD_PRINTTALKANDCONSOLE, "#asw_suicide_female", szName );
+					else
+						UTIL_ClientPrintAll( ASW_HUD_PRINTTALKANDCONSOLE, "#asw_suicide_male", GetMarineProfile()->m_ShortName );
+				}
 				else
-					UTIL_ClientPrintAll( ASW_HUD_PRINTTALKANDCONSOLE, "#asw_suicide_male", GetMarineProfile()->m_ShortName);
-			}
-			else
-			{
-				UTIL_ClientPrintAll( ASW_HUD_PRINTTALKANDCONSOLE, "#asw_team_killed", GetMarineProfile()->m_ShortName,
-					pOtherMarine->GetMarineProfile()->m_ShortName);
+				{
+					CASW_Marine_Resource *pMROther = pOtherMarine->GetMarineResource();
+					if ( pMROther )
+					{
+						char szNameOther[ 256 ];
+						pMROther->GetDisplayName( szNameOther, sizeof( szNameOther ) );
+
+						UTIL_ClientPrintAll( ASW_HUD_PRINTTALKANDCONSOLE, "#asw_team_killed", szName, szNameOther );
+					}
+				}
 			}
 		}
 	}
@@ -3707,10 +3979,13 @@ float CASW_Marine::GetIdealAccel( ) const
 
 float CASW_Marine::MaxYawSpeed( void )
 { 
-	if ( IsCurSchedule(SCHED_ASW_FOLLOW_MOVE) )
-		 return BaseClass::MaxYawSpeed() * 2.0f;
+	if ( GetEnemy() )
+		return 45.0f;
 
-	return BaseClass::MaxYawSpeed();
+	if ( m_vecFacingPointFromServer.Get() != vec3_origin || m_hUsingEntity.Get() )
+		return 24.0f;
+
+	return 8.0f;
 }
 
 
@@ -3771,7 +4046,7 @@ void CASW_Marine::ProjectBeam( const Vector &vecStart, const Vector &vecDir, int
 	pBeam->LiveForTime( duration );
 }
 
-void CASW_Marine::ASW_Ignite( float flFlameLifetime, float flSize, CBaseEntity *pAttacker )
+void CASW_Marine::ASW_Ignite( float flFlameLifetime, float flSize, CBaseEntity *pAttacker, CBaseEntity *pDamagingWeapon /*= NULL */ )
 {
 	if (!ASWGameRules())
 		return;
@@ -3783,14 +4058,14 @@ void CASW_Marine::ASW_Ignite( float flFlameLifetime, float flSize, CBaseEntity *
 		flFlameLifetime *= asw_marine_burn_time_normal.GetFloat();
 	else if (iDiff == 3)
 		flFlameLifetime *= asw_marine_burn_time_hard.GetFloat();
-	else if (iDiff == 4)
+	else if (iDiff == 4 || iDiff == 5)
 		flFlameLifetime *= asw_marine_burn_time_insane.GetFloat();	
 
 	if ( m_flFirstBurnTime == 0 )
 		m_flFirstBurnTime = gpGlobals->curtime;
 
 	// if this is an env_fire trying to burn us, ignore the grace period that the AllowedToIgnite function does
-	// we want env_fires to always ignite the mairne immediately so they can be used as dangerous blockers in levels
+	// we want env_fires to always ignite the marine immediately so they can be used as dangerous blockers in levels
 	CFire *pFire = dynamic_cast<CFire*>(pAttacker);
 	if ( AllowedToIgnite() || pFire )
 	{
@@ -3804,7 +4079,7 @@ void CASW_Marine::ASW_Ignite( float flFlameLifetime, float flSize, CBaseEntity *
 		m_bOnFire = true;
 		if ( ASWBurning() )
 		{
-			ASWBurning()->BurnEntity(this, pAttacker, flFlameLifetime, 0.4f, 5.0f * 0.4f);	// 5 dps, applied every 0.4 seconds
+			ASWBurning()->BurnEntity(this, pAttacker, flFlameLifetime, 0.4f, 10.0f * 0.4f, pDamagingWeapon );	// 10 dps, applied every 0.4 seconds
 		}
 
 		IGameEvent * event = gameeventmanager->CreateEvent( "marine_ignited" );
@@ -3849,7 +4124,11 @@ void CASW_Marine::Extinguish()
 
 bool CASW_Marine::AllowedToIgnite( void ) 
 { 
-	if ( m_flFirstBurnTime > 0 && (gpGlobals->curtime - m_flFirstBurnTime) >= asw_marine_time_until_ignite.GetFloat() )
+	if ( m_iJumpJetting.Get() != 0 )
+		return false;
+
+	float flBurnTime = ( asw_marine_ff_absorption.GetInt() > 0 ) ? asw_marine_time_until_ignite.GetFloat() : 0.2f;
+	if ( m_flFirstBurnTime > 0 && (gpGlobals->curtime - m_flFirstBurnTime) >= flBurnTime )
 		return true;
 
 	// don't ignite, but play a flesh burn sound if we aren't on fire already
@@ -4128,7 +4407,14 @@ void CASW_Marine::OnWeaponOutOfAmmo(bool bChatter)
 	{
 		GetMarineSpeech()->Chatter(CHATTER_NO_AMMO);
 		bEmoteAmmo = true;
-		UTIL_ClientPrintAll( ASW_HUD_PRINTTALKANDCONSOLE, "#asw_out_of_ammo", GetMarineProfile()->m_ShortName);
+
+		CASW_Marine_Resource *pMR = GetMarineResource();
+		if ( pMR )
+		{
+			char szName[ 256 ];
+			pMR->GetDisplayName( szName, sizeof( szName ) );
+			UTIL_ClientPrintAll( ASW_HUD_PRINTTALKANDCONSOLE, "#asw_out_of_ammo", szName );
+		}
 	}
 
 	CheckAndRequestAmmo();
@@ -4136,6 +4422,17 @@ void CASW_Marine::OnWeaponOutOfAmmo(bool bChatter)
 	// check to see if completely out of ammo on all weapons
 	if ( !IsOutOfAmmo() )
 		return;
+
+	IGameEvent * event = gameeventmanager->CreateEvent( "marine_no_ammo" );
+	if ( event )
+	{
+		CASW_Player *pPlayer = GetCommander();
+		event->SetInt( "userid", ( pPlayer ? pPlayer->GetUserID() : 0 ) );
+		event->SetInt( "entindex", entindex() );
+		event->SetInt( "count", ( pPlayer ? UTIL_ASW_NumCommandedMarines( pPlayer ) : 0 ) );
+
+		gameeventmanager->FireEvent( event );
+	}
 
 	ASWFailAdvice()->OnMarineOutOfAmmo();
 
@@ -4236,6 +4533,9 @@ void CASW_Marine::Stumble( CBaseEntity *pSource, const Vector &vecStumbleDir, bo
 	if ( pSource->Classify() == CLASS_ASW_SHIELDBUG )		// don't stumble from shieldbugs, they do knockdowns instead
 		return;
 
+	if ( pSource->Classify() == CLASS_ASW_MARINE )			// don't stumble from friendly fire
+		return;
+
 	if ( gpGlobals->curtime < m_flNextStumbleTime )
 		return;
 
@@ -4258,7 +4558,7 @@ void CASW_Marine::Stumble( CBaseEntity *pSource, const Vector &vecStumbleDir, bo
 	SetNextStumbleTime( gpGlobals->curtime + asw_stumble_interval.GetFloat() );
 }
 
-void CASW_Marine::Knockdown( CBaseEntity *pSource, const Vector &vecImpulse )
+void CASW_Marine::Knockdown( CBaseEntity *pSource, const Vector &vecImpulse, bool bForce )
 {
 	if ( !pSource )
 		return;
@@ -4267,7 +4567,7 @@ void CASW_Marine::Knockdown( CBaseEntity *pSource, const Vector &vecImpulse )
 	if ( GetForcedActionRequest() >= FORCED_ACTION_KNOCKDOWN_FORWARD && GetForcedActionRequest() <= FORCED_ACTION_KNOCKDOWN_BACKWARD )
 		return;
 
-	if ( gpGlobals->curtime < m_flNextStumbleTime )
+	if ( gpGlobals->curtime < m_flNextStumbleTime && !bForce )
 		return;
 
 	Vector vecKnockdownDir = vecImpulse.Normalized();
@@ -4308,13 +4608,13 @@ CASW_Marine * CASW_Marine::GetSquadLeader()
 	return ( psquad ? psquad->Leader() : NULL );
 }
 
-void CASW_Marine::OnWeaponFired( const CBaseEntity *pWeapon )
+void CASW_Marine::OnWeaponFired( const CBaseEntity *pWeapon, int nShotsFired, bool bIsSecondary /*= false */ )
 {
 	if( !pWeapon )
 		return;
 
 	// Fire weapon fired event for gamestats
-	CASW_GameStats.Event_MarineWeaponFired( pWeapon );
+	CASW_GameStats.Event_MarineWeaponFired( pWeapon, this, nShotsFired, bIsSecondary );
 }
 
 ConVar asw_marine_debug_movement( "asw_marine_debug_movement", "0", FCVAR_CHEAT, "Debug overall marine movement direction" );
@@ -4391,6 +4691,36 @@ float CASW_Marine::GetOverallMovementDirection()
 
 bool CASW_Marine::TeleportStuckMarine()
 {
+	// Aim in the direction of the last saved position
+	Vector vToPrev = m_PositionHistory[ m_nPositionHistoryTail ].vecPosition - GetAbsOrigin();
+	VectorNormalize( vToPrev );
+
+	// Add some upward push
+	vToPrev.z = 1.0f;
+	VectorNormalize( vToPrev );
+
+	Vector vOldPos = GetAbsOrigin();
+	bool bSuccess = UTIL_FindClosestPassableSpace( this, vToPrev, MASK_PLAYERSOLID, NULL, FL_AXIS_DIRECTION_NZ );
+	if ( bSuccess )
+	{
+		DevMsg( "Unstuck marine from (%.2f %.2f %.2f) to (%.2f %.2f %.2f).\n", vOldPos.x, vOldPos.y, vOldPos.z, GetAbsOrigin().x, GetAbsOrigin().y, GetAbsOrigin().z );
+	}
+
+	trace_t tr;
+	Ray_t ray;
+	ray.Init( GetAbsOrigin(), GetAbsOrigin(), CollisionProp()->OBBMins(), CollisionProp()->OBBMaxs() );
+	UTIL_TraceRay( ray, MASK_PLAYERSOLID, this, COLLISION_GROUP_PLAYER_MOVEMENT, &tr );
+	if ( ( tr.contents & MASK_PLAYERSOLID ) && tr.m_pEnt )
+	{
+		// still stuck
+		return TeleportToFreeNode();
+	}
+
+	return bSuccess;
+}
+
+bool CASW_Marine::TeleportToFreeNode()
+{
 	// now find the nearest clear info node
 	CAI_Node *pNode = NULL;
 	CAI_Node *pNearest = NULL;
@@ -4426,8 +4756,21 @@ bool CASW_Marine::TeleportStuckMarine()
 	if (pNearest)
 	{
 		Vector vecPos = pNearest->GetOrigin();
-		Teleport( &vecPos, NULL, NULL );
+		Teleport( &vecPos, NULL, &vec3_origin );
 		return true;
 	}
 	return false;
+}
+
+CBaseTrigger* CASW_Marine::IsInEscapeVolume()
+{
+	for ( int i = 0; i < g_aEscapeObjectives.Count(); i++ )
+	{
+		CBaseTrigger *pTrigger = g_aEscapeObjectives[ i ]->GetTrigger();
+		if ( pTrigger && pTrigger->IsTouching( this ) )
+		{
+			return pTrigger;
+		}
+	}
+	return NULL;
 }

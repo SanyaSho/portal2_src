@@ -47,7 +47,7 @@ BEGIN_PREDICTION_DATA( CASW_Weapon_Ammo_Bag )
 	
 END_PREDICTION_DATA()
 
-LINK_ENTITY_TO_CLASS( asw_weapon_ammo_bag, CASW_Weapon_Ammo_Bag );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_weapon_ammo_bag, ASW_Weapon_Ammo_Bag );
 PRECACHE_WEAPON_REGISTER(asw_weapon_ammo_bag);
 
 #define THROW_INTERVAL 0.5
@@ -172,6 +172,7 @@ void CASW_Weapon_Ammo_Bag::ThrowAmmo()
 			{
 				// give the ammo
 				GiveClipTo( pTargetMarine, iType );
+				pMarine->OnWeaponFired( this, 1 );
 			}
 		}			
 	}
@@ -300,8 +301,14 @@ void CASW_Weapon_Ammo_Bag::OnMarineDamage(const CTakeDamageInfo &info)
 				// switch marine's weapon away from this, if he's holding it
 				if (pMarine->GetActiveASWWeapon() == this)
 					pMarine->SwitchToNextBestWeapon(NULL);
-				
-				UTIL_ClientPrintAll( HUD_PRINTTALK, "#asw_ammo_bag_exploded", pMarine->GetMarineProfile()->m_ShortName );
+
+				CASW_Marine_Resource *pMR = pMarine->GetMarineResource();
+				if ( pMR )
+				{
+					char szName[ 256 ];
+					pMR->GetDisplayName( szName, sizeof( szName ) );
+					UTIL_ClientPrintAll( HUD_PRINTTALK, "#asw_ammo_bag_exploded", szName );
+				}
 					
 				// explosion effect
 				CPASFilter filter( pMarine->GetAbsOrigin() );

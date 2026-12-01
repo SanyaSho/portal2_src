@@ -9,7 +9,10 @@
 #include "c_asw_door.h"
 #include "c_playerresource.h"
 #include <vgui/ILocalize.h>
-//#include "asw_gamerules.h"
+#include "clientmode_shared.h"
+#include "nb_main_panel.h"
+#include "c_asw_campaign_save.h"
+#include "c_asw_game_resource.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -17,7 +20,17 @@
 #undef CASW_Marine_Resource
 #define CASW_Marine_Resource CASW_Marine_Resource
 
+BEGIN_RECV_TABLE_NOBASE( C_ASW_Marine_Resource, DT_MR_Timelines )
+	RecvPropDataTable( RECVINFO_DT( m_TimelineFriendlyFire ), 0, &REFERENCE_RECV_TABLE(DT_Timeline) ),
+	RecvPropDataTable( RECVINFO_DT( m_TimelineKillsTotal ), 0, &REFERENCE_RECV_TABLE(DT_Timeline) ),
+	RecvPropDataTable( RECVINFO_DT( m_TimelineHealth ), 0, &REFERENCE_RECV_TABLE(DT_Timeline) ),
+	RecvPropDataTable( RECVINFO_DT( m_TimelineAmmo ), 0, &REFERENCE_RECV_TABLE(DT_Timeline) ),
+	RecvPropDataTable( RECVINFO_DT( m_TimelinePosX ), 0, &REFERENCE_RECV_TABLE(DT_Timeline) ),
+	RecvPropDataTable( RECVINFO_DT( m_TimelinePosY ), 0, &REFERENCE_RECV_TABLE(DT_Timeline) ),
+END_RECV_TABLE();
+
 IMPLEMENT_CLIENTCLASS_DT(C_ASW_Marine_Resource, DT_ASW_Marine_Resource, CASW_Marine_Resource)
+	RecvPropDataTable( "mr_timelines", 0, 0, &REFERENCE_RECV_TABLE(DT_MR_Timelines) ),
 	RecvPropInt		(RECVINFO(m_MarineProfileIndex)),
 	RecvPropEHandle (RECVINFO(m_MarineEntity)),
 	RecvPropEHandle (RECVINFO(m_Commander)),
@@ -26,15 +39,8 @@ IMPLEMENT_CLIENTCLASS_DT(C_ASW_Marine_Resource, DT_ASW_Marine_Resource, CASW_Mar
 	RecvPropBool	(RECVINFO(m_bInfested) ),
 	RecvPropBool	(RECVINFO(m_bInhabited) ),
 	RecvPropInt		(RECVINFO(m_iServerFiring) ),
-	RecvPropInt		(RECVINFO(m_iShotsFired), 16 ),
 	//RecvPropFloat		(RECVINFO(m_fDamageTaken) ),
 	RecvPropInt		(RECVINFO(m_iAliensKilled), 16 ),
-	RecvPropDataTable( RECVINFO_DT( m_TimelineFriendlyFire ), 0, &REFERENCE_RECV_TABLE(DT_Timeline) ),
-	RecvPropDataTable( RECVINFO_DT( m_TimelineKillsTotal ), 0, &REFERENCE_RECV_TABLE(DT_Timeline) ),
-	RecvPropDataTable( RECVINFO_DT( m_TimelineHealth ), 0, &REFERENCE_RECV_TABLE(DT_Timeline) ),
-	RecvPropDataTable( RECVINFO_DT( m_TimelineAmmo ), 0, &REFERENCE_RECV_TABLE(DT_Timeline) ),
-	RecvPropDataTable( RECVINFO_DT( m_TimelinePosX ), 0, &REFERENCE_RECV_TABLE(DT_Timeline) ),
-	RecvPropDataTable( RECVINFO_DT( m_TimelinePosY ), 0, &REFERENCE_RECV_TABLE(DT_Timeline) ),
 	RecvPropBool	(RECVINFO(m_bTakenWoundDamage) ),
 	RecvPropBool	(RECVINFO(m_bHealthHalved) ),
 	RecvPropString	(RECVINFO(m_MedalsAwarded) ),
@@ -94,6 +100,14 @@ C_ASW_Marine* C_ASW_Marine_Resource::GetMarineEntity()
 C_ASW_Player* C_ASW_Marine_Resource::GetCommander()
 {
 	return dynamic_cast<C_ASW_Player*>(m_Commander.Get());
+}
+
+void C_ASW_Marine_Resource::GetDisplayName( char *pchDisplayName, int nMaxBytes )
+{
+	wchar_t wszDisplayName[ 256 ];
+	GetDisplayName( wszDisplayName, sizeof( wszDisplayName ) );
+
+	g_pVGuiLocalize->ConvertUnicodeToANSI( wszDisplayName, pchDisplayName, nMaxBytes );
 }
 
 void C_ASW_Marine_Resource::GetDisplayName( wchar_t *pwchDisplayName, int nMaxBytes )
@@ -172,7 +186,10 @@ float C_ASW_Marine_Resource::GetInfestedPercent()
 	float max_health = marine->GetMaxHealth();
 	float fInfestedDamage = (ASWGameRules()->TotalInfestDamage() / 20.0f) * marine->m_fInfestedTime;
 
-	return fInfestedDamage / max_health;
+	fInfestedDamage *= MIN( gpGlobals->curtime - marine->m_fInfestedStartTime, 15.0f ) / 15.0f;
+	float fPercent = fInfestedDamage / max_health;
+
+	return fPercent * fPercent;
 }
 
 float C_ASW_Marine_Resource::GetAmmoPercent()
@@ -275,6 +292,13 @@ void C_ASW_Marine_Resource::OnDataChanged(DataUpdateType_t updateType)
 				// we're in briefing and a marine has just been selected by us (possibly autoselection)
 				// send our last saved loadout
 				pPlayer->LoadoutSendStored(this);
+
+				// see if we need to spend skill points
+				if ( ASWGameRules()->IsCampaignGame() && ASWGameRules()->GetCampaignSave() && !ASWGameRules()->GetCampaignSave()->UsingFixedSkillPoints() 
+					&& ASWGameResource() && ASWGameResource()->GetMarineSkill( this, ASW_SKILL_SLOT_SPARE ) > 0 )
+				{
+					CNB_Main_Panel::QueueSpendSkillPoints( GetProfileIndex() );
+				}
 			}
 		}
 		SetNextClientThink(gpGlobals->curtime);
@@ -357,7 +381,7 @@ void C_ASW_Marine_Resource::UpdateLeadershipBonus()
 	if (GetMarineEntity() && GetHealthPercent() > 0)
 	{
 		m_fLeadershipResist = MarineSkills()->GetHighestSkillValueNearby(GetMarineEntity()->GetAbsOrigin(),
-			asw_leadership_radius.GetFloat(), true, false, false, false,
+			asw_leadership_radius.GetFloat(),
 				ASW_MARINE_SKILL_LEADERSHIP, ASW_MARINE_SUBSKILL_LEADERSHIP_DAMAGE_RESIST);		
 		m_fNextLeadershipTest = gpGlobals->curtime + 0.5f;
 	}

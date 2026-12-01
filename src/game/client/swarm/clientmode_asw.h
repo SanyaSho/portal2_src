@@ -18,6 +18,7 @@ namespace vgui
 	class Frame;
 }
 class C_ASW_Info_Message;
+class C_ASW_Player;
 
 class ClientModeASW : public ClientModeShared
 {
@@ -43,11 +44,14 @@ public:
 	virtual void	DoPostScreenSpaceEffects( const CViewSetup *pSetup );
 	virtual void	OnColorCorrectionWeightsReset( void );
 	virtual float	GetColorCorrectionScale( void ) const { return 1.0f; }
+	virtual void	ClearCurrentColorCorrection() { m_pCurrentColorCorrection = NULL; }
 
 	virtual int		KeyInput( int down, ButtonCode_t keynum, const char *pszCurrentBinding );
 	
 	virtual void ASW_CloseAllWindows();
 	virtual void ASW_CloseAllWindowsFrom(vgui::Panel* pPanel);	
+
+	void ToggleMessageMode();
 
 	bool m_bLaunchedBriefing, m_bLaunchedDebrief, m_bLaunchedCampaignMap, m_bLaunchedOutro;
 	vgui::DHANDLE<vgui::Frame> m_hMissionCompleteFrame;
@@ -67,9 +71,15 @@ public:
 
 	float m_fNextProgressUpdate;
 
-	bool HasAwardedExperience() { return m_bAwardedExperience; }
-	void SetAwardedExperience() { m_bAwardedExperience = true; }
-	bool m_bAwardedExperience;
+	bool HasAwardedExperience( C_ASW_Player *pPlayer );
+	void SetAwardedExperience( C_ASW_Player *pPlayer );
+	CUtlVector<int> m_aAwardedExperience;
+
+	CUtlVector<int> m_aAchievementsEarned;	// list of achievements earned on this mission
+
+	bool m_bTechFailure;
+
+	bool IsOfficialMap() { return m_bOfficialMap; }
 
 private:
 	IGameUI			*m_pGameUI;
@@ -87,6 +97,11 @@ private:
 
 	ClientCCHandle_t	m_CCFailedHandle;
 	float				m_fFailedCCWeight;
+
+	ClientCCHandle_t	m_CCInfestedHandle;
+	float				m_fInfestedCCWeight;
+
+	bool m_bOfficialMap;
 };
 
 extern IClientMode *GetClientModeNormal();

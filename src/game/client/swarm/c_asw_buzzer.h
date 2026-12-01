@@ -3,6 +3,7 @@
 
 #include "c_asw_alien.h"
 #include "asw_shareddefs.h"
+#include "glow_outline_effect.h"
 
 class CNewParticleEffect;
 
@@ -50,10 +51,14 @@ private:
 	void SoundInit( void );
 	void SoundShutdown( void );
 
+	//CGlowObject m_GlowObject;
+
 	CSoundPatch		*m_pEngineSound1;
 
 	int				m_nEnginePitch1;
 	float			m_flEnginePitch1Time;	
+
+	CUtlReference<CNewParticleEffect> m_pTrailEffect;	
 };
 
 #endif /* _INLCUDE_C_ASW_BUZZER_H */

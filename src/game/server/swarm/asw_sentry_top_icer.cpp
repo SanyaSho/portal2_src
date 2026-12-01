@@ -47,7 +47,7 @@ CASW_Sentry_Top_Icer::CASW_Sentry_Top_Icer() : CASW_Sentry_Top_Flamer(CASW_Weapo
 {
 	m_flShootRange = 300;
 	// increase turn rate until I get better leading code in (so it can actually hit something)
-	m_fTurnRate *= 3;
+	m_fTurnRate *= 3.0f;
 }
 
 /// @TODO attrib hooks
@@ -77,6 +77,14 @@ ITraceFilter *CASW_Sentry_Top_Icer::GetVisibilityTraceFilter()
 
 bool CASW_Sentry_Top_Icer::IsValidEnemy( CAI_BaseNPC *pNPC )
 {
+	if ( !pNPC )
+		return false;
+
+	if ( !BaseClass::IsValidEnemy( pNPC ) )
+	{
+		return false;
+	}
+
 	// don't freeze current enemy past 60% unless there's no one better
 	// around (prevents one alien from being frozen solid while rest rush past)
 	// don't pick new enemies that are more than 60%
@@ -117,7 +125,7 @@ void CASW_Sentry_Top_Icer::FireProjectiles( int numShotsToFire, ///< number of p
 	}
 }
 
-extern ConVar asw_sentry_ff;
+extern ConVar asw_sentry_friendly_target;
 CAI_BaseNPC * CASW_Sentry_Top_Icer::SelectOptimalEnemy()
 {
 	// prioritize unfrozen aliens who are going to leave the cone soon.
@@ -132,7 +140,7 @@ CAI_BaseNPC * CASW_Sentry_Top_Icer::SelectOptimalEnemy()
 		if (ppAIs[i]->GetHealth() > 0 && CanSee(ppAIs[i]))
 		{
 			// don't shoot marines
-			if ( !asw_sentry_ff.GetBool() && ppAIs[i]->Classify() == CLASS_ASW_MARINE )
+			if ( !asw_sentry_friendly_target.GetBool() && ppAIs[i]->Classify() == CLASS_ASW_MARINE )
 				continue;
 
 			if ( ppAIs[i]->Classify() == CLASS_SCANNER )

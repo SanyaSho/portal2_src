@@ -29,10 +29,14 @@ public:
 	int GetFriendlyFire(int iMarineIndex) { return m_iFF[iMarineIndex]; }
 	int GetDamageTaken(int iMarineIndex) { return m_iDamage[iMarineIndex]; }
 	int GetShotsFired(int iMarineIndex) { return m_iShotsFired[iMarineIndex]; }
+	int GetShotsHit(int iMarineIndex) { return m_iShotsHit[iMarineIndex]; }
 	int GetAliensBurned(int iMarineIndex) { return m_iAliensBurned[iMarineIndex]; }
 	int GetHealthHealed(int iMarineIndex) { return m_iHealthHealed[iMarineIndex]; }
 	int GetFastHacks(int iMarineIndex) { return m_iFastHacks[iMarineIndex]; }
 	bool IsWounded(int iMarineIndex) { return (m_iWounded[iMarineIndex] > 0); }
+	int	GetStartingPrimaryEquip( int iMarineIndex ) { return m_iStartingEquip0[iMarineIndex]; }
+	int	GetStartingSecondaryEquip( int iMarineIndex ) { return m_iStartingEquip1[iMarineIndex]; }
+	int	GetStartingExtraEquip( int iMarineIndex ) { return m_iStartingEquip2[iMarineIndex]; }
 
 	int GetTotalKills() { return m_iTotalKills; }
 	float GetTimeTaken() { return m_fTimeTaken; }
@@ -40,6 +44,7 @@ public:
 	int GetBestKills() { return m_iBestKills; }
 	float GetBestTime() { return m_fBestTimeTaken; }
 	int GetSpeedrunTime() { return m_iSpeedrunTime; }
+	void SetWeaponStats( int nMarineIndex, int nWeaponIndex, int nWeaponClass, int nDamage, int nFFDamage, int nShotsFired, int nShotsHit, int nKills );
 	
 	// per marine
 	CNetworkArray( int,		m_iKills,		ASW_MAX_MARINE_RESOURCES );
@@ -47,11 +52,65 @@ public:
 	CNetworkArray( int,		m_iFF,			ASW_MAX_MARINE_RESOURCES );
 	CNetworkArray( int,		m_iDamage,		ASW_MAX_MARINE_RESOURCES );
 	CNetworkArray( int,		m_iShotsFired,		ASW_MAX_MARINE_RESOURCES );
+	CNetworkArray( int,		m_iShotsHit,		ASW_MAX_MARINE_RESOURCES );
 	CNetworkArray( int,		m_iWounded,		ASW_MAX_MARINE_RESOURCES );	
 	CNetworkArray( int,		m_iAliensBurned,		ASW_MAX_MARINE_RESOURCES );
 	CNetworkArray( int,		m_iHealthHealed,		ASW_MAX_MARINE_RESOURCES );
 	CNetworkArray( int,		m_iFastHacks,		ASW_MAX_MARINE_RESOURCES );
 	CNetworkArray( int,		m_iSkillPointsAwarded,		ASW_MAX_MARINE_RESOURCES );
+	CNetworkArray( int,		m_iStartingEquip0,			ASW_MAX_MARINE_RESOURCES );	
+	CNetworkArray( int,		m_iStartingEquip1,			ASW_MAX_MARINE_RESOURCES );	
+	CNetworkArray( int,		m_iStartingEquip2,			ASW_MAX_MARINE_RESOURCES );	
+	CNetworkArray( int,		m_iAmmoDeployed,			ASW_MAX_MARINE_RESOURCES );	
+	CNetworkArray( int,		m_iSentryGunsDeployed,			ASW_MAX_MARINE_RESOURCES );
+	CNetworkArray( int,		m_iSentryFlamerDeployed,			ASW_MAX_MARINE_RESOURCES );
+	CNetworkArray( int,		m_iSentryFreezeDeployed,			ASW_MAX_MARINE_RESOURCES );
+	CNetworkArray( int,		m_iSentryCannonDeployed,			ASW_MAX_MARINE_RESOURCES );
+	CNetworkArray( int,		m_iMedkitsUsed,			ASW_MAX_MARINE_RESOURCES );
+	CNetworkArray( int,		m_iFlaresUsed,			ASW_MAX_MARINE_RESOURCES );
+	CNetworkArray( int,		m_iAdrenalineUsed,			ASW_MAX_MARINE_RESOURCES );
+	CNetworkArray( int,		m_iTeslaTrapsDeployed,			ASW_MAX_MARINE_RESOURCES );
+	CNetworkArray( int,		m_iFreezeGrenadesThrown,			ASW_MAX_MARINE_RESOURCES );
+	CNetworkArray( int,		m_iElectricArmorUsed,			ASW_MAX_MARINE_RESOURCES );
+	CNetworkArray( int,		m_iHealGunHeals,			ASW_MAX_MARINE_RESOURCES );
+	CNetworkArray( int,		m_iHealBeaconHeals,			ASW_MAX_MARINE_RESOURCES );
+	CNetworkArray( int,		m_iHealGunHeals_Self,			ASW_MAX_MARINE_RESOURCES );
+	CNetworkArray( int,		m_iHealBeaconHeals_Self,			ASW_MAX_MARINE_RESOURCES );
+	CNetworkArray( int,		m_iDamageAmpsUsed,			ASW_MAX_MARINE_RESOURCES );
+	CNetworkArray( int,		m_iHealBeaconsDeployed,			ASW_MAX_MARINE_RESOURCES );
+
+	// Weapon stats for the marine (8 weapons max)
+	CNetworkArray( unsigned int,		m_iWeaponClassAndKills0,		ASW_MAX_MARINE_RESOURCES );
+	CNetworkArray( unsigned int,		m_iDamageAndFF0,				ASW_MAX_MARINE_RESOURCES );
+	CNetworkArray( unsigned int,		m_iShotsFiredAndHit0,			ASW_MAX_MARINE_RESOURCES );
+
+	CNetworkArray( unsigned int,		m_iWeaponClassAndKills1,		ASW_MAX_MARINE_RESOURCES );
+	CNetworkArray( unsigned int,		m_iDamageAndFF1,				ASW_MAX_MARINE_RESOURCES );
+	CNetworkArray( unsigned int,		m_iShotsFiredAndHit1,			ASW_MAX_MARINE_RESOURCES );
+
+	CNetworkArray( unsigned int,		m_iWeaponClassAndKills2,		ASW_MAX_MARINE_RESOURCES );
+	CNetworkArray( unsigned int,		m_iDamageAndFF2,				ASW_MAX_MARINE_RESOURCES );
+	CNetworkArray( unsigned int,		m_iShotsFiredAndHit2,			ASW_MAX_MARINE_RESOURCES );
+
+	CNetworkArray( unsigned int,		m_iWeaponClassAndKills3,		ASW_MAX_MARINE_RESOURCES );
+	CNetworkArray( unsigned int,		m_iDamageAndFF3,				ASW_MAX_MARINE_RESOURCES );
+	CNetworkArray( unsigned int,		m_iShotsFiredAndHit3,			ASW_MAX_MARINE_RESOURCES );
+
+	CNetworkArray( unsigned int,		m_iWeaponClassAndKills4,		ASW_MAX_MARINE_RESOURCES );
+	CNetworkArray( unsigned int,		m_iDamageAndFF4,				ASW_MAX_MARINE_RESOURCES );
+	CNetworkArray( unsigned int,		m_iShotsFiredAndHit4,			ASW_MAX_MARINE_RESOURCES );
+
+	CNetworkArray( unsigned int,		m_iWeaponClassAndKills5,		ASW_MAX_MARINE_RESOURCES );
+	CNetworkArray( unsigned int,		m_iDamageAndFF5,				ASW_MAX_MARINE_RESOURCES );
+	CNetworkArray( unsigned int,		m_iShotsFiredAndHit5,			ASW_MAX_MARINE_RESOURCES );
+
+	CNetworkArray( unsigned int,		m_iWeaponClassAndKills6,		ASW_MAX_MARINE_RESOURCES );
+	CNetworkArray( unsigned int,		m_iDamageAndFF6,				ASW_MAX_MARINE_RESOURCES );
+	CNetworkArray( unsigned int,		m_iShotsFiredAndHit6,			ASW_MAX_MARINE_RESOURCES );
+
+	CNetworkArray( unsigned int,		m_iWeaponClassAndKills7,		ASW_MAX_MARINE_RESOURCES );
+	CNetworkArray( unsigned int,		m_iDamageAndFF7,				ASW_MAX_MARINE_RESOURCES );
+	CNetworkArray( unsigned int,		m_iShotsFiredAndHit7,			ASW_MAX_MARINE_RESOURCES );
 
 	// for the team
 	CNetworkVar( float,		m_fTimeTaken );

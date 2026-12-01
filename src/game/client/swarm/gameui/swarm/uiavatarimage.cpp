@@ -9,11 +9,11 @@
 #include "EngineInterface.h"
 #include "vgui/ISurface.h"
 
-#ifndef _GAMECONSOLE
+#ifndef _X360
 #include "steam/steam_api.h"
 #endif
 
-#ifndef _GAMECONSOLE
+#ifndef _X360
 
 //-----------------------------------------------------------------------------
 // Purpose: 
@@ -40,7 +40,7 @@ bool CGameUiAvatarImage::SetAvatarSteamID( CSteamID steamIDUser )
 
 	if ( steamapicontext->SteamFriends() && steamapicontext->SteamUtils() )
 	{
-		int iAvatar = steamapicontext->SteamFriends()->GetFriendAvatar( steamIDUser, k_EAvatarSize64x64 );
+		int iAvatar = steamapicontext->SteamFriends()->GetMediumFriendAvatar( steamIDUser );
 
 		/*
 		// See if it's in our list already
@@ -112,4 +112,4 @@ void CGameUiAvatarImage::Paint( void )
 	}
 }
 
-#endif // !_GAMECONSOLE
+#endif // !_X360

@@ -2,6 +2,7 @@
 #include "c_asw_campaign_save.h"
 #include "steam/isteamremotestorage.h"
 #include "filesystem.h"
+#include "igameevents.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -23,12 +24,14 @@ IMPLEMENT_CLIENTCLASS_DT( C_ASW_Campaign_Save, DT_ASW_Campaign_Save, CASW_Campai
 	
 	RecvPropArray3( RECVINFO_ARRAY(m_NumVotes), RecvPropInt( RECVINFO(m_NumVotes[0]))),
 	RecvPropFloat( RECVINFO(m_fVoteEndTime) ),
+	RecvPropBool( RECVINFO(m_bFixedSkillPoints) ),
 END_RECV_TABLE()
 
 C_ASW_Campaign_Save::C_ASW_Campaign_Save()
 {
 	m_iVersion = 0;
 	m_CampaignName[0] = '\0';
+	m_szPreviousCampaignName[0] = '\0';
 	m_iCurrentPosition = 0;
 	m_bMultiplayerGame = false;
 }
@@ -48,6 +51,23 @@ int C_ASW_Campaign_Save::GetRetries()
 		return -1;
 
 	return m_NumRetries[m_iCurrentPosition];
+}
+
+void C_ASW_Campaign_Save::OnDataChanged( DataUpdateType_t updateType )
+{
+	BaseClass::OnDataChanged( updateType );
+
+	if ( Q_strcmp( m_szPreviousCampaignName, m_CampaignName ) )
+	{
+		Q_strncpy( m_szPreviousCampaignName, m_CampaignName, sizeof( m_szPreviousCampaignName ) );
+		
+		IGameEvent * event = gameeventmanager->CreateEvent( "campaign_changed" );
+		if ( event )
+		{
+			event->SetString( "campaign", m_CampaignName );
+			gameeventmanager->FireEventClientSide( event );
+		}
+	}
 }
 
 ConVar asw_steam_cloud_debug( "asw_steam_cloud_debug", "1", FCVAR_NONE, "Print Steam Cloud messages" );

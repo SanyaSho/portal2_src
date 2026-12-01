@@ -369,7 +369,7 @@ void FlyoutMenu::LoadControlSettings( const char *dialogResourceName, const char
 		rDat = new KeyValues( dialogResourceName );
 
 		bool bSuccess = false;
-		if ( !IsGameConsole() && !pathID )
+		if ( !IsX360() && !pathID )
 		{
 			bSuccess = rDat->LoadFromFile(g_pFullFileSystem, szLoadFile, "SKIN");
 		}
@@ -377,6 +377,14 @@ void FlyoutMenu::LoadControlSettings( const char *dialogResourceName, const char
 		{
 			bSuccess = rDat->LoadFromFile(g_pFullFileSystem, szLoadFile, pathID);
 		}
+		//if ( bSuccess )
+		//{
+		//	if ( IsX360() )
+		//	{
+		//		rDat->ProcessResolutionKeys( surface()->GetResolutionKey() );
+		//	}
+		//}
+
 
 		// Find the auto-generated-chapter hook
 		if ( KeyValues *pHook = rDat->FindKey( "BtnChapter" ) )

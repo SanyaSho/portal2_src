@@ -9,6 +9,7 @@
 	#include "shake.h"
 	#include "ivieweffects.h"
 	#include "asw_input.h"
+	#include "prediction.h"
 	#define CASW_Player C_ASW_Player
 	#define CASW_Marine C_ASW_Marine
 	#define CASW_Game_Resource C_ASW_Game_Resource
@@ -18,6 +19,9 @@
 	#include "asw_game_resource.h"
 	#include "asw_weapon.h"
 	#include "util.h"
+	#include "asw_achievements.h"
+	#include "asw_missile_round_shared.h"
+	#include "asw_marine_resource.h"
 #endif
 #include "asw_gamerules.h"
 #include "in_buttons.h"
@@ -34,6 +38,8 @@
 #include "asw_gamerules.h"
 #include "asw_movedata.h"
 #include "datacache/imdlcache.h"
+#include "asw_weapon_blink.h"
+#include "asw_weapon_jump_jet.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -76,6 +82,8 @@ mstudioevent_for_client_server_t *GetEventIndexForSequence( mstudioseqdesc_t &se
 void SetEventIndexForSequence( mstudioseqdesc_t &seqdesc );
 
 int CASW_Melee_System::s_nRollAttackID = -1;
+int CASW_Melee_System::s_nKnockdownForwardAttackID = -1;
+int CASW_Melee_System::s_nKnockdownBackwardAttackID = -1;
 
 CASW_Melee_System::CASW_Melee_System()
 {
@@ -116,7 +124,8 @@ void CASW_Melee_System::LoadMeleeAttacks()
 	LinkUpCombos();
 
 	CASW_Melee_System::s_nRollAttackID = GetMeleeAttackByName( "Roll" ) ? GetMeleeAttackByName( "Roll" )->m_nAttackID : -1;
-	// TODO: Stumbles
+	CASW_Melee_System::s_nKnockdownForwardAttackID = GetMeleeAttackByName( "KnockdownForward" ) ? GetMeleeAttackByName( "KnockdownForward" )->m_nAttackID : -1;
+	CASW_Melee_System::s_nKnockdownBackwardAttackID = GetMeleeAttackByName( "KnockdownBackward" ) ? GetMeleeAttackByName( "KnockdownBackward" )->m_nAttackID : -1;
 }
 
 void CASW_Melee_System::LinkUpCombos()
@@ -232,15 +241,15 @@ void CASW_Melee_System::ProcessMovement( CASW_Marine *pMarine, CMoveData *pMoveD
 	//}
 
 	//CASW_Weapon *pWeapon = pMarine->GetActiveASWWeapon();
-
+#ifdef MELEE_CHARGE_ATTACKS
 	int nMeleeButton = MELEE_BUTTON;
 	int nAltPressed = nMeleeButton & ((pMoveData->m_nOldButtons ^ pMoveData->m_nButtons) & pMoveData->m_nButtons);
-	
+
 	if ( nAltPressed || !(pMoveData->m_nOldButtons & nMeleeButton) )
 	{
 		pMarine->m_flMeleeHeavyKeyHoldStart = gpGlobals->curtime;	
 	}
-	
+
 	if ( (pMoveData->m_nButtons & nMeleeButton) &&
 		gpGlobals->curtime >= (pMarine->m_flMeleeHeavyKeyHoldStart + MELEE_CHARGE_SWITCH_START) )
 	{
@@ -250,12 +259,28 @@ void CASW_Melee_System::ProcessMovement( CASW_Marine *pMarine, CMoveData *pMoveD
 	{
 		pMarine->m_bMeleeHeavyKeyHeld = false;
 	}
-
-	int nButtonsReleased = (pMoveData->m_nButtons ^ pMoveData->m_nOldButtons) & pMoveData->m_nOldButtons;
+	int nButtonsActivated = (pMoveData->m_nButtons ^ pMoveData->m_nOldButtons) & pMoveData->m_nOldButtons;		// in charge attack mode, we have to initiate melee on mouse up
+#else
+	int nButtonsActivated = (pMoveData->m_nButtons ^ pMoveData->m_nOldButtons) & pMoveData->m_nButtons;
+#endif
 
 	CASW_Melee_Attack *pAttack = pMarine->GetCurrentMeleeAttack();
-	bool bStumbling = ( pAttack && ( !Q_stricmp( pAttack->m_szAttackName, "StumbleForward" ) || !Q_stricmp( pAttack->m_szAttackName, "StumbleRightward" ) || !Q_stricmp( pAttack->m_szAttackName, "StumbleBackward" ) || !Q_stricmp( pAttack->m_szAttackName, "StumbleLeftward" ) ) );
-	if ( !bStumbling && pASWMove->m_iForcedAction != 0 )
+	bool bStumbling = ( pAttack &&
+			( !Q_stricmp( pAttack->m_szAttackName, "StumbleForward" ) ||
+			  !Q_stricmp( pAttack->m_szAttackName, "StumbleRightward" ) ||
+			  !Q_stricmp( pAttack->m_szAttackName, "StumbleBackward" ) ||
+			  !Q_stricmp( pAttack->m_szAttackName, "StumbleLeftward" ) ||
+			  !Q_stricmp( pAttack->m_szAttackName, "StumbleShortForward" ) ||
+			  !Q_stricmp( pAttack->m_szAttackName, "StumbleShortRightward" ) ||
+			  !Q_stricmp( pAttack->m_szAttackName, "StumbleShortLeftward" ) ||
+			  !Q_stricmp( pAttack->m_szAttackName, "StumbleShortBackward" )
+			)
+		);
+	bool bKnockedDown = ( pAttack && 
+		( !Q_stricmp( pAttack->m_szAttackName, "KnockdownForward" ) ||
+		!Q_stricmp( pAttack->m_szAttackName, "KnockdownBackward" ) ) );
+	bool bTryForcedAction = ( !bKnockedDown && ( !bStumbling || pASWMove->m_iForcedAction == FORCED_ACTION_KNOCKDOWN_FORWARD || pASWMove->m_iForcedAction == FORCED_ACTION_KNOCKDOWN_BACKWARD ) );
+	if ( bTryForcedAction && pASWMove->m_iForcedAction != 0 )
 	{
 		if ( pMarine->CanDoForcedAction( pASWMove->m_iForcedAction ) )
 		{
@@ -273,6 +298,26 @@ void CASW_Melee_System::ProcessMovement( CASW_Marine *pMarine, CMoveData *pMoveD
 				case FORCED_ACTION_KNOCKDOWN_FORWARD: pAttack = GetMeleeAttackByName( "KnockdownForward" ); break;
 				case FORCED_ACTION_KNOCKDOWN_BACKWARD: pAttack = GetMeleeAttackByName( "KnockdownBackward" ); break;
 				case FORCED_ACTION_CHAINSAW_SYNC_KILL: pAttack = GetMeleeAttackByName( "SyncKillChainsaw" ); break;
+				case FORCED_ACTION_BLINK:
+					{
+						CASW_Weapon *pWeapon = pMarine->GetASWWeapon( ASW_INVENTORY_SLOT_EXTRA );
+						if ( pWeapon && pWeapon->Classify() == CLASS_ASW_BLINK )
+						{
+							CASW_Weapon_Blink *pBlink = assert_cast<CASW_Weapon_Blink*>( pWeapon );
+							pBlink->DoBlink();
+						}
+					}
+					break;
+				case FORCED_ACTION_JUMP_JET:
+					{
+						CASW_Weapon *pWeapon = pMarine->GetASWWeapon( ASW_INVENTORY_SLOT_EXTRA );
+						if ( pWeapon && pWeapon->Classify() == CLASS_ASW_JUMP_JET )
+						{
+							CASW_Weapon_Jump_Jet *pJet = assert_cast<CASW_Weapon_Jump_Jet*>( pWeapon );
+							pJet->DoJumpJet();
+						}
+					}
+					break;
 			}
 			if ( pAttack )
 			{
@@ -292,7 +337,16 @@ void CASW_Melee_System::ProcessMovement( CASW_Marine *pMarine, CMoveData *pMoveD
 				}
 
 				//HACK_GETLOCALPLAYER_GUARD( "ASW_ShakeAnimEvent" );
-				GetViewEffects()->Shake( shake );
+
+				static float s_flLastShakeTime = 0.0f;
+				if ( Plat_FloatTime() > s_flLastShakeTime + 3.0f )
+				{
+					if ( !( prediction && prediction->InPrediction() && !prediction->IsFirstTimePredicted() ) )
+					{
+						GetViewEffects()->Shake( shake );
+					}
+					s_flLastShakeTime = Plat_FloatTime();
+				}
 	#endif
 				StartMeleeAttack( pAttack, pMarine, pMoveData );
 
@@ -314,7 +368,7 @@ void CASW_Melee_System::ProcessMovement( CASW_Marine *pMarine, CMoveData *pMoveD
 	{
 		int nMeleeButton = MELEE_BUTTON;
 
-		bool bMeleePressed = ( ( pMoveData->m_nButtons & nMeleeButton ) || ( nButtonsReleased & nMeleeButton ) );
+		bool bMeleePressed = ( ( pMoveData->m_nButtons & nMeleeButton ) || ( nButtonsActivated & nMeleeButton ) );
 		//bool bAttackPressedWithMeleeWeapon = ( ( pMoveData->m_nButtons & IN_ATTACK ) && pWeapon && pWeapon->ASWIsMeleeWeapon() && !pMarine->IsFiringInhibited() );
 		bool bAttackPressedWithMeleeWeapon = false;
 		if ( ( pMoveData->m_nButtons & nMeleeButton ) && !( pMoveData->m_nOldButtons & nMeleeButton ) )
@@ -374,6 +428,7 @@ void CASW_Melee_System::OnMeleePressed( CASW_Marine *pMarine, CMoveData *pMoveDa
 	}
 
 	// Check to see if we should transition to a charge combo
+#ifdef MELEE_CHARGE_ATTACKS
 	if ( pMarine->m_bMeleeHeavyKeyHeld )
 	{
 		if ( asw_melee_debug.GetInt() == 3 )
@@ -382,6 +437,7 @@ void CASW_Melee_System::OnMeleePressed( CASW_Marine *pMarine, CMoveData *pMoveDa
 		}
 		pMarine->m_bMeleeChargeActivate = true;
 	}
+#endif
 
 	UpdateCandidateMeleeAttacks( pMarine, pMoveData );
 	if ( m_candidateMeleeAttacks.Count() <= 0 )
@@ -412,6 +468,12 @@ void CASW_Melee_System::OnJumpPressed( CASW_Marine *pMarine, CMoveData *pMoveDat
 	// no rolling if in the middle of an attack
 	if ( pMarine->GetCurrentMeleeAttack() )
 		return;
+
+	CASW_Weapon *pWeapon = pMarine->GetActiveASWWeapon();
+	if ( pWeapon )
+	{
+		pWeapon->OnStartedRoll();
+	}
 	
 	StartMeleeAttack( GetMeleeAttackByID( CASW_Melee_System::s_nRollAttackID ), pMarine, pMoveData );
 	QAngle angRollDir = vec3_angle;
@@ -424,18 +486,42 @@ void CASW_Melee_System::OnJumpPressed( CASW_Marine *pMarine, CMoveData *pMoveDat
 		pMarine->m_flMeleeYaw = RAD2DEG(atan2(-pMoveData->m_flSideMove, pMoveData->m_flForwardMove)) + ASWGameRules()->GetTopDownMovementAxis()[YAW];	// assumes 45 degree cam!
 	}
 	pMarine->m_bFaceMeleeYaw = true;
+
+	// see if we just dodged any ranger shots
+#ifdef GAME_DLL
+	CASW_Player *pPlayer = pMarine->GetCommander();
+	if ( pPlayer && pMarine->IsInhabited() )
+	{
+		const float flNearby = 150.0f;
+		const float flNearbySqr = flNearby * flNearby;
+		int nCount = g_vecMissileRounds.Count();
+		for ( int i = 0; i < nCount; i++ )
+		{
+			if ( pMarine->GetAbsOrigin().DistToSqr( g_vecMissileRounds[i]->GetAbsOrigin() ) <= flNearbySqr )
+			{
+				//pPlayer->AwardAchievement( ACHIEVEMENT_ASW_DODGE_RANGER_SHOT );
+				if ( pMarine->GetMarineResource() )
+				{
+					pMarine->GetMarineResource()->m_bDodgedRanger = true;
+				}
+			}
+		}
+	}
+#endif
 }
 
 void CASW_Melee_System::UpdateCandidateMeleeAttacks( CASW_Marine *pMarine, CMoveData *pMoveData )
 {
 	// build a list of melee attacks that can be triggered given our conditions and controls
 	m_candidateMeleeAttacks.RemoveAll();
-	int iMeleeSkill = 0; //ASWGameResource()->GetMarineSkill( pMarine->GetMarineProfile()->m_ProfileIndex, ASW_MARINE_SKILL_MELEE );
+	int iMeleeSkill = 0;
 
 	CASW_Melee_Attack *pCurrentAttack = pMarine->GetCurrentMeleeAttack();
-	//CASW_Weapon_Melee *pCurrentMeleeWeapon = dynamic_cast<CASW_Weapon_Melee*>(pMarine->GetActiveASWWeapon());
-
-	int nButtonsReleased = (pMoveData->m_nButtons ^ pMoveData->m_nOldButtons) & pMoveData->m_nOldButtons;
+#ifdef MELEE_CHARGE_ATTACKS
+	int nButtonsActivated = (pMoveData->m_nButtons ^ pMoveData->m_nOldButtons) & pMoveData->m_nOldButtons;	// in charge attack mode, we have to initiate melee on mouse up
+#else
+	int nButtonsActivated = (pMoveData->m_nButtons ^ pMoveData->m_nOldButtons) & pMoveData->m_nButtons;
+#endif
 
 	for ( int i = 0 ; i < m_MeleeAttacks.Count() ; i++ )
 	{
@@ -449,10 +535,15 @@ void CASW_Melee_System::UpdateCandidateMeleeAttacks( CASW_Marine *pMarine, CMove
 		//if ( pCurrentMeleeWeapon && !pAttack->m_szActiveWeapon )
 			//continue;
 		
+#ifdef MELEE_CHARGE_ATTACKS
 		// Allow heavy->charge transitions to override currently playing melee attacks
 		if ( !pAttack->CanComboFrom( pCurrentAttack ) && 
 			(!pMarine->m_bMeleeHeavyKeyHeld || (pCurrentAttack && pCurrentAttack->m_AttackType != ASW_MA_HEAVY)) )
 			continue;
+#else
+		if ( !pAttack->CanComboFrom( pCurrentAttack ) )
+			continue;
+#endif
 
 		if ( pAttack->m_MarineClass != MARINE_CLASS_UNDEFINED && pAttack->m_MarineClass != pMarine->GetMarineProfile()->GetMarineClass() )
 			continue;
@@ -464,12 +555,12 @@ void CASW_Melee_System::UpdateCandidateMeleeAttacks( CASW_Marine *pMarine, CMove
 
 		if ( pAttack->m_AttackType == ASW_MA_HEAVY )
 		{
-			if ( !(nButtonsReleased & nMeleeButton) )
+			if ( !(nButtonsActivated & nMeleeButton) )
 				continue;
 			if ( pMarine->m_iUsableItemsOnMeleePress > 0 && nMeleeButton == IN_USE )			// don't do regular melee if there was a usable item on the ground when we pressed the key down
 				continue;
 		}
-
+#ifdef MELEE_CHARGE_ATTACKS
 		if ( pAttack->m_AttackType == ASW_MA_CHARGE && !pMarine->m_bMeleeChargeActivate ) 
 			continue;
 
@@ -479,6 +570,7 @@ void CASW_Melee_System::UpdateCandidateMeleeAttacks( CASW_Marine *pMarine, CMove
 		{
 			continue;
 		}
+#endif
 
 		//if ( pAttack->m_AttackType == ASW_MA_CHARGE_RELEASE && 
 		//	(!pCurrentAttack || pCurrentAttack->m_AttackType != ASW_MA_CHARGE ||  
@@ -546,7 +638,6 @@ void CASW_Melee_System::StartMeleeAttack( CASW_Melee_Attack *pAttack, CASW_Marin
 
 	if ( !pAttack )
 		return;
-
 	if ( flBaseMeleeDamage == -1 )
 	{
 		//CASW_Weapon *pWeapon = pMarine->GetActiveASWWeapon();
@@ -630,6 +721,7 @@ void CASW_Melee_System::StartMeleeAttack( CASW_Melee_Attack *pAttack, CASW_Marin
 	pMarine->m_bMeleeKeyReleased = false;
 	pMarine->m_bMeleeChargeActivate = false;
 	pMarine->m_RecentMeleeHits.RemoveAll();
+	pMarine->m_bPlayedMeleeHitSound = false;
 	//pMarine->m_bReflectingProjectiles = true;
 
 	// search through the chosen sequence for events we want to predict (such as combo timing and damage)
@@ -836,6 +928,7 @@ void CASW_Melee_System::SetupMeleeMovement( CASW_Marine *pMarine, CMoveData *pMo
 			return;
 	}
 
+#ifdef MELEE_CHARGE_ATTACKS
 	// check for transitions from charge to charge-released attacks
 	if ( pAttack->m_AttackType == ASW_MA_CHARGE )
 	{
@@ -864,12 +957,14 @@ void CASW_Melee_System::SetupMeleeMovement( CASW_Marine *pMarine, CMoveData *pMo
 	}
 
 
+
 	// looping
 	if ( pAttack->m_bIsLooping && flMiscCycle >= 1.00f && pMarine->m_bMeleeHeavyKeyHeld )
 	{
 		StartMeleeAttack( pAttack, pMarine, pMoveData );
 		return;
 	}
+#endif
 	// finished melee attack
 	if ( flMiscCycle >= 1.0f )
 	{
@@ -936,11 +1031,13 @@ void CASW_Melee_System::OnMeleeAttackFinished( CASW_Marine *pMarine )
 	pMarine->m_iMeleeAllowMovement = MELEE_MOVEMENT_ANIMATION_ONLY;
 	pMarine->m_bMeleeChargeActivate = false;
 
+#ifdef MELEE_CHARGE_ATTACKS
 	if ( pMarine->m_bMeleeHeavyKeyHeld )
 	{
 		pMarine->m_bMeleeHeavyKeyHeld = false;
 		pMarine->m_flMeleeHeavyKeyHoldStart = gpGlobals->curtime;
 	}
+#endif
 
 	if ( asw_melee_debug.GetBool() )
 	{

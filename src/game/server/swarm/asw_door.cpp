@@ -45,6 +45,7 @@
 #include "cvisibilitymonitor.h"
 #include "particle_parse.h"
 #include "asw_fail_advice.h"
+#include "asw_gamerules.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -88,6 +89,7 @@ BEGIN_DATADESC(CASW_Door)
 	DEFINE_FIELD( m_bDoorFallen, FIELD_BOOLEAN ),
 
 	DEFINE_FIELD( m_bRecommendedSeal, FIELD_BOOLEAN ),
+	DEFINE_FIELD( m_bWasWeldedByMarine, FIELD_BOOLEAN ),
 
 	DEFINE_THINKFUNC( RunAnimation ),
 
@@ -114,18 +116,19 @@ IMPLEMENT_SERVERCLASS_ST(CASW_Door, DT_ASW_Door)
 	SendPropBool		(SENDINFO(m_bShootable)),
 	SendPropBool		(SENDINFO(m_bCanCloseToWeld)),
 	SendPropBool		(SENDINFO(m_bRecommendedSeal)),
+	SendPropBool		(SENDINFO(m_bWasWeldedByMarine)),
 	SendPropFloat		(SENDINFO(m_fLastMomentFlipDamage)),
 	SendPropVector		(SENDINFO(m_vecClosedPosition), -1, SPROP_COORD),
 	SendPropBool		(SENDINFO(m_bSkillMarineHelping)),	
 END_SEND_TABLE()
 
 LINK_ENTITY_TO_CLASS(asw_door, CASW_Door);
-PRECACHE_REGISTER( asw_door );
 
 ConVar asw_door_drone_damage_scale("asw_door_drone_damage_scale", "2.0f", FCVAR_CHEAT, "Damage scale for drones hitting doors");
 ConVar asw_door_seal_damage_reduction("asw_door_seal_damage_reduction", "0.6f", FCVAR_CHEAT, "Alien damage scale when door is fully sealed");
 ConVar asw_door_physics("asw_door_physics", "0", FCVAR_CHEAT, "If set, doors will turn into vphysics objects upon death.");
 extern ConVar asw_debug_marine_chatter;
+extern ConVar asw_difficulty_alien_damage_step;
 
 #define SINGLE_DOOR "models/swarm/doors/swarm_singledoor.mdl"
 #define RIGHT_DOOR "models/props/doors/heavy_doors/doorright.mdl"
@@ -206,6 +209,7 @@ void CASW_Door::Spawn()
 	m_vecOpenPosition = GetAbsOrigin() + offset;
 	m_fClosingToWeldTime = 0;
 	m_nHardwareType = -1;	// Suppress base class warnings
+	m_nPhysicsMaterial = physprops->GetSurfaceIndex( "metal" );
 
 	// Call this last! It relies on stuff we calculated above.
 	BaseClass::Spawn();	
@@ -257,7 +261,6 @@ void CASW_Door::Spawn()
 		FlipDoor();
 	}
 
-	Msg("Setting door health...\n");
 	if ( m_iDoorStrength > 0 )
 	{
 		m_takedamage = DAMAGE_YES;
@@ -299,14 +302,33 @@ void CASW_Door::Spawn()
 
 	SetContextThink( &CASW_Door::RunAnimation, gpGlobals->curtime + 0.1f, s_pDoorAnimThink );	
 
-	if ( m_bDoAutoShootChatter )
-	{
-		VisibilityMonitor_AddEntity( this, asw_visrange_generic.GetFloat() * 0.9f, &CASW_Door::DestroyVismonCallback, NULL );
-	}
-	else if ( m_flCurrentSealTime > 0.0f )
+	if ( m_flCurrentSealTime > 0.0f )
 	{
 		VisibilityMonitor_AddEntity( this, asw_visrange_generic.GetFloat() * 0.9f, &CASW_Door::WeldedVismonCallback, NULL );
 	}
+	else
+	{
+		VisibilityMonitor_AddEntity( this, asw_visrange_generic.GetFloat() * 0.9f, &CASW_Door::DestroyVismonCallback, &CASW_Door::DestroyVismonEvaluator );
+	}
+}
+
+bool CASW_Door::DestroyVismonEvaluator( CBaseEntity *pVisibleEntity, CBasePlayer *pViewingPlayer )
+{
+	CASW_Door *pDoor = static_cast< CASW_Door* >( pVisibleEntity );
+
+	if ( !pDoor->m_bShootable )
+		return false;
+
+	if ( pDoor->m_bDoAutoShootChatter )
+		return true;
+
+	if ( pDoor->m_iHealth <= 0 )
+		return false;
+
+	if ( static_cast<float>( pDoor->m_iHealth ) / pDoor->GetMaxHealth() > 0.4f )
+		return false;
+
+	return true;
 }
 
 bool CASW_Door::DestroyVismonCallback( CBaseEntity *pVisibleEntity, CBasePlayer *pViewingPlayer )
@@ -314,6 +336,7 @@ bool CASW_Door::DestroyVismonCallback( CBaseEntity *pVisibleEntity, CBasePlayer 
 	IGameEvent * event = gameeventmanager->CreateEvent( "door_recommend_destroy" );
 	if ( event )
 	{
+		event->SetInt( "userid", pViewingPlayer->GetUserID() );
 		event->SetInt( "entindex", pVisibleEntity->entindex() );
 		gameeventmanager->FireEvent( event );
 	}
@@ -333,14 +356,6 @@ bool CASW_Door::WeldedVismonCallback( CBaseEntity *pVisibleEntity, CBasePlayer *
 	}
 
 	return false;
-}
-
-void CASW_Door::CalcDoorSounds()
-{
-	BaseClass::CalcDoorSounds();
-
-	// All Infested doors are metal
-	VPhysicsGetObject()->SetMaterialIndex( physprops->GetSurfaceIndex("metal") );
 }
 
 void CASW_Door::RunAnimation()
@@ -870,8 +885,11 @@ void CASW_Door::InputNPCNear( inputdata_t &inputdata )
 	Msg("[S] NPC near door\n");
 }
 
-void CASW_Door::ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton )
+void CASW_Door::ActivateUseIcon( CASW_Marine* pMarine, int nHoldType )
 {
+	if ( nHoldType == ASW_USE_HOLD_START )
+		return;
+
 	// player has used this item
 }
 
@@ -923,6 +941,10 @@ void CASW_Door::WeldDoor( bool bSeal, float fAmount, CASW_Marine *pMarine )
 	if ( !bSeal )
 	{
 		fAmount = -fAmount;
+	}
+	else
+	{
+		m_bWasWeldedByMarine = true;
 	}
 
 	// once a door has been welded a bit, don't have anyone complain about it being sealed
@@ -1012,6 +1034,7 @@ void CASW_Door::WeldDoor( bool bSeal, float fAmount, CASW_Marine *pMarine )
 
 				event->SetInt( "userid", ( pPlayer ? pPlayer->GetUserID() : 0 ) );
 				event->SetInt( "entindex", entindex() );
+				event->SetInt( "inhabited", pMarine->IsInhabited() );
 				gameeventmanager->FireEvent( event );
 			}
 		}
@@ -1159,6 +1182,11 @@ int CASW_Door::OnTakeDamage( const CTakeDamageInfo &info )
 		{
 			if (info.GetAttacker()->Classify() == CLASS_ASW_DRONE)	// scale alien damage
 			{
+				// Undo difficulty damage adjust
+				float fDiff = ASWGameRules()->GetMissionDifficulty() - 5;
+				float f = 1.0 + fDiff * asw_difficulty_alien_damage_step.GetFloat();
+				damage /= f;
+
 				damage *= asw_door_drone_damage_scale.GetFloat();
 			}
 			else if (info.GetAttacker()->Classify() == CLASS_ASW_MARINE

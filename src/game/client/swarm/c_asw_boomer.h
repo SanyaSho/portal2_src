@@ -19,6 +19,10 @@ public:
 	virtual C_BaseAnimating* BecomeRagdollOnClient( void );
 	virtual const char *GetDeathParticleEffectName( void ) { return "boomer_death"; }
 	virtual const char *GetBigDeathParticleEffectName( void ) { return "boomer_explode"; }
+
+	virtual const Vector& GetAimTargetPos(const Vector &vecFiringSrc, bool bWeaponPrefersFlatAiming) { return WorldSpaceCenter(); }
+	virtual const Vector& GetAimTargetRadiusPos(const Vector &vecFiringSrc) { return WorldSpaceCenter(); }
+
 	// did i explode?
 	CNetworkVar(bool, m_bBoomerExplode);
 	//void SpawnClientSideEffects();

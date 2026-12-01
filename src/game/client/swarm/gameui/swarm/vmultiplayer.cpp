@@ -18,10 +18,11 @@
 #include "EngineInterface.h"
 #include "filesystem.h"
 #include "fmtstr.h"
-
+#include "cdll_util.h"
+#include "nb_header_footer.h"
 #include "materialsystem/materialsystem_config.h"
 
-#ifdef _GAMECONSOLE
+#ifdef _X360
 #include "xbox/xbox_launch.h"
 #endif
 
@@ -61,6 +62,13 @@ BaseClass(parent, panelName)
 	SetUpperGarnishEnabled(true);
 	SetLowerGarnishEnabled(true);
 
+	m_pHeaderFooter = new CNB_Header_Footer( this, "HeaderFooter" );
+	m_pHeaderFooter->SetTitle( "" );
+	m_pHeaderFooter->SetHeaderEnabled( false );
+	m_pHeaderFooter->SetFooterEnabled( true );
+	m_pHeaderFooter->SetGradientBarEnabled( true );
+	m_pHeaderFooter->SetGradientBarPos( 150, 120 );
+
 	m_drpAllowLanGames = NULL;
 	m_drpAllowCustomContent = NULL;
 	m_drpColorBlind = NULL;
@@ -95,6 +103,13 @@ Multiplayer::~Multiplayer()
 	}
 
 	UpdateFooter( false );
+}
+
+void Multiplayer::PerformLayout()
+{
+	BaseClass::PerformLayout();
+
+	SetBounds( 0, 0, ScreenWidth(), ScreenHeight() );
 }
 
 //=============================================================================
@@ -292,11 +307,11 @@ void Multiplayer::OnThink()
 		needsActivate = true;
 	}
 
-	if ( !m_btnCancel )
-	{
-		m_btnCancel = dynamic_cast< BaseModHybridButton* >( FindChildByName( "BtnCancel" ) );
-		needsActivate = true;
-	}
+// 	if ( !m_btnCancel )
+// 	{
+// 		m_btnCancel = dynamic_cast< BaseModHybridButton* >( FindChildByName( "BtnCancel" ) );
+// 		needsActivate = true;
+// 	}
 
 	if ( !m_drpGore )
 	{
@@ -674,7 +689,7 @@ Panel* Multiplayer::NavigateBack()
 
 void Multiplayer::PaintBackground()
 {
-	BaseClass::DrawDialogBackground( "#GameUI_Multiplayer", NULL, "#L4D360UI_Multiplayer_Desc", NULL, NULL, true );
+	//BaseClass::DrawDialogBackground( "#GameUI_Multiplayer", NULL, "#L4D360UI_Multiplayer_Desc", NULL, NULL, true );
 }
 
 void Multiplayer::ApplySchemeSettings( vgui::IScheme *pScheme )

@@ -21,11 +21,14 @@ public:
 	virtual const char *GetBigDeathParticleEffectName( void ) { return "drone_death_sml"; }
 	virtual float GetRadius() { return 12; }
 	Class_T		Classify( void ) { return (Class_T) CLASS_ASW_PARASITE; }	
+	virtual bool IsAimTarget();
 
 private:
 	C_ASW_Parasite( const C_ASW_Parasite & ); // not defined, not accessible
 	CSoundPatch		*m_pLoopingSound;
 	bool m_bStartIdleSound;
+	bool m_bDoEggIdle;
+	bool m_bInfesting;
 };
 
 #endif /* _INLCUDE_C_ASW_PARASITE_H */

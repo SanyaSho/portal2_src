@@ -60,7 +60,8 @@ namespace
 CASW_Scanner_Objects_Enumerator::CASW_Scanner_Objects_Enumerator( float radius, Vector &vecCenter ) :
 	m_vecScannerCenter(vecCenter)
 {
-	m_flRadiusSquared		= radius * radius;
+	m_flRadius = radius;
+	m_flRadiusSquared = radius * radius;
 	m_Objects.RemoveAll();
 }
 
@@ -92,8 +93,11 @@ IterationRetval_t CASW_Scanner_Objects_Enumerator::EnumElement( IHandleEntity *p
 	if (!ValidScannerObject(pEnt))
 		return ITERATION_CONTINUE;	
 
-	Vector	deltaPos = pEnt->GetAbsOrigin() - m_vecScannerCenter;
+	Vector deltaPos = pEnt->GetAbsOrigin() - m_vecScannerCenter;
 	if ( deltaPos.LengthSqr() > m_flRadiusSquared )
+		return ITERATION_CONTINUE;
+
+	if ( m_vecScannerCenter.z - pEnt->GetAbsOrigin().z > m_flRadius / 3 )
 		return ITERATION_CONTINUE;
 	
 	CHandle< CBaseEntity > h;

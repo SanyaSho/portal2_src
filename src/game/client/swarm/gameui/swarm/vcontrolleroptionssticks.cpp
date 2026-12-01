@@ -94,7 +94,7 @@ void ControllerOptionsSticks::Activate()
 
 	SetGameUIActiveSplitScreenPlayerSlot( m_iActiveUserSlot );
 
-#if defined ( _GAMECONSOLE )
+#if defined ( _X360 )
 	CGameUIConVarRef joy_movement_stick("joy_movement_stick");
 	if ( joy_movement_stick.IsValid() )
 	{

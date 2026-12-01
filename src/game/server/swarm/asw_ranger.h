@@ -45,6 +45,7 @@ public:
 	virtual bool		ShouldGib( const CTakeDamageInfo &info ) { return false; }
 	virtual void		Event_Killed( const CTakeDamageInfo &info );
 	virtual bool		CorpseGib( const CTakeDamageInfo &info );
+	virtual void		SetupRangerShot( CASW_AlienShot &shot );
 
 	// sounds
 	virtual void DeathSound( const CTakeDamageInfo &info );

@@ -17,7 +17,7 @@
 
 
 typedef struct IVoiceTweak_s IVoiceTweak;
-
+class CNB_Header_Footer;
 
 namespace BaseModUI {
 
@@ -43,6 +43,7 @@ public:
 	virtual void OnNotifyChildFocus( vgui::Panel* child );
 	virtual void OnFlyoutMenuClose( vgui::Panel* flyTo );
 	virtual void OnFlyoutMenuCancelled();
+	virtual void PerformLayout();
 
 	Panel* NavigateBack();
 	void UseSelectedLanguage();
@@ -71,6 +72,8 @@ private:
 	static void CancelLanguageChangeCallback();
 
 private:
+	CNB_Header_Footer *m_pHeaderFooter;
+
 	IVoiceTweak		*m_pVoiceTweak;		// Engine voice tweak API.
 
 	SliderControl	*m_sldGameVolume;

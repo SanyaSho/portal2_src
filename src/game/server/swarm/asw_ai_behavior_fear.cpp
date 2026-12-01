@@ -31,8 +31,8 @@ LINK_BEHAVIOR_TO_CLASSNAME( CAI_ASW_FearBehavior );
 #define FEAR_ENEMY_TOLERANCE_CLOSE_DIST_SQR		Square(300.0f) // (25 feet)
 #define FEAR_ENEMY_TOLERANCE_TOO_CLOSE_DIST_SQR	Square( 60.0f ) // (5 Feet)
 
-ConVar asw_ai_enable_fear_behavior( "asw_ai_enable_fear_behavior", "1" );
-ConVar asw_ai_fear_player_dist( "asw_ai_fear_player_dist", "720" );
+ConVar asw_ai_enable_fear_behavior( "asw_ai_enable_fear_behavior", "1", FCVAR_CHEAT );
+ConVar asw_ai_fear_player_dist( "asw_ai_fear_player_dist", "720", FCVAR_CHEAT );
 
 //-----------------------------------------------------------------------------
 // Purpose: 

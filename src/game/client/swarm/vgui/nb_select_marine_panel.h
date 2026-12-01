@@ -13,7 +13,9 @@ class vgui::Panel;
 class vgui::Button;
 class CNB_Skill_Panel;
 class vgui::ImagePanel;
+class CNB_Header_Footer;
 // == MANAGED_CLASS_DECLARATIONS_END ==
+class CNB_Button;
 
 class CNB_Select_Marine_Panel : public vgui::EditablePanel
 {
@@ -35,22 +37,22 @@ public:
 	int m_nHighlightedEntry;
 	
 	// == MANAGED_MEMBER_POINTERS_START: Do not edit by hand ==
+	CNB_Header_Footer *m_pHeaderFooter;
 	vgui::Label	*m_pTitle;
 	vgui::Label	*m_pMarineNameLabel;
 	vgui::Label	*m_pBioTitle;
-	vgui::Label	*m_pBioLabel;
-	vgui::Panel	*m_pBottomBar;
-	vgui::Panel	*m_pBottomBarLine;
-	vgui::Button	*m_pAcceptButton;
-	vgui::Button	*m_pBackButton;
+	vgui::Label	*m_pBioLabel;	
 	CNB_Skill_Panel	*m_pSkillPanel0;
 	CNB_Skill_Panel	*m_pSkillPanel1;
 	CNB_Skill_Panel	*m_pSkillPanel2;
 	CNB_Skill_Panel	*m_pSkillPanel3;
 	CNB_Skill_Panel	*m_pSkillPanel4;
-	vgui::Panel	*m_pBackground;
 	vgui::ImagePanel	*m_pPortraitsBackground;
+	vgui::ImagePanel	*m_pPortraitsLowerBackground;
 	// == MANAGED_MEMBER_POINTERS_END ==
+	CNB_Button	*m_pAcceptButton;
+	CNB_Button	*m_pBackButton;
+	vgui::Label *m_pSkillPointsLabel;
 
 	int m_nInitialProfileIndex;
 	int m_nPreferredLobbySlot;

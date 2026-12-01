@@ -217,15 +217,14 @@ public:
 	// portraits
 	char m_PortraitName[24];		// name used for  portrait vmt files
 	int m_nPortraitTextureID;		// regular small portrait texture ID
-	int m_nBigPortraitTextureID;	// big portrait	
 	int m_nClassTextureID;			// class icon
 
 	// chatter stuff
 	ASW_Voice_Type GetVoiceType();
 	void SetVoiceType( ASW_Voice_Type vt );
-	// char m_Chatter[NUM_CHATTER_LINES][CHATTER_STRING_SIZE];
-	// void InitChatterNames(const char *szMarineName);
-	// int m_iChatterCount[NUM_CHATTER_LINES];	// how many speech lines this marine has for each chatter type
+	char m_Chatter[NUM_CHATTER_LINES][CHATTER_STRING_SIZE];
+	void InitChatterNames(const char *szMarineName);
+	int m_iChatterCount[NUM_CHATTER_LINES];	// how many speech lines this marine has for each chatter type
 #ifndef CLIENT_DLL
 	void PrecacheSpeech(CBaseEntity* pEnt);
 	float m_fChatterChance[NUM_CHATTER_LINES];	
@@ -238,7 +237,10 @@ public:
 
 	ASW_Marine_Class m_iMarineClass;
 
-	int m_iSingleMissionSkills[ ASW_NUM_MARINE_SKILLS ];			// skills for single mission mode
+	ASW_Skill GetSkillMapping( int nSkillSlot );
+
+	int m_iStaticSkills[ ASW_NUM_SKILL_SLOTS ];			// skills for single mission mode
+	ASW_Skill m_nSkillMapping[ ASW_NUM_SKILL_SLOTS - 1 ];	// maps skill slot to actual skill
 
 	void LoadTextures();	// loads the portrait textures
 };
@@ -273,9 +275,6 @@ inline bool CASW_Marine_Profile::CanHack( void )
 	return GetMarineClass() == MARINE_CLASS_TECH;
 }
 
-// TODO: make this function go away and just do the work in CASW_Marine_Skills::GetSkillBasedValue
-// (eg, non-techs could return some low value). Right now though there's no case for that in the 
-// switch there. Every appearance of this function is a TODO.
 inline bool CASW_Marine_Profile::HasHackSkill( void )
 {
 	return GetMarineClass() == MARINE_CLASS_TECH;

@@ -7,7 +7,6 @@
 
 #include <vgui/VGUI.h>
 #include <vgui_controls/Panel.h>
-#include "RosterPanel.h"
 #include <vgui/IImage.h>
 
 class C_ASW_Player;
@@ -33,7 +32,7 @@ public:
 	virtual void OnThink();
 	virtual void ApplySchemeSettings(vgui::IScheme *pScheme);
 	void ClickedTitle(ObjectiveTitlePanel* pTitle);
-	void ClickFirstTitle();
+	bool ClickFirstTitle();
 	void SetDetailsPanel(ObjectiveDetailsPanel* pDetails) { m_pDetailsPanel = pDetails; }
 	void SetMapPanel(ObjectiveMap* pMap) { m_pMapPanel = pMap; }
 	void SetIcons(ObjectiveIcons* pIcons) { m_pObjectiveIcons = pIcons; }

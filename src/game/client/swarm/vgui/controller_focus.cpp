@@ -26,7 +26,7 @@ CControllerFocus::CControllerFocus()
 	m_KeyNum[JF_KEY_CONFIRM] = KEY_XBUTTON_A;
 	m_KeyNum[JF_KEY_CANCEL] = KEY_XBUTTON_B;
 
-	if ( IsGameConsole() )
+	if ( IsX360() )
 	{
 		m_KeyNum[JF_KEY_UP_ALT]		= KEY_XBUTTON_UP;
 		m_KeyNum[JF_KEY_DOWN_ALT]	= KEY_XBUTTON_DOWN;

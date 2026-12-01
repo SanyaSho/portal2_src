@@ -27,7 +27,7 @@ public:
 	virtual void SetAlienOrders(AlienOrder_t Orders, Vector vecOrderSpot, CBaseEntity* pOrderObject) = 0;
 	virtual AlienOrder_t GetAlienOrders() = 0;
 	virtual void MoveAside() = 0;							// this means the spawnable is blocking a spawn point and should try to move out of the way
-	virtual void ASW_Ignite( float flFlameLifetime, float flSize, CBaseEntity *pAttacker ) = 0;	
+	virtual void ASW_Ignite( float flFlameLifetime, float flSize, CBaseEntity *pAttacker, CBaseEntity *pDamagingWeapon = NULL ) = 0;	
 	virtual void ElectroStun( float flStuntime ) = 0;
 	virtual void OnSwarmSensed(int iDistance) = 0;		// sensing for asw_ai_senses
 	virtual void OnSwarmSenseEntity(CBaseEntity* pEnt) = 0;

@@ -2,8 +2,6 @@
 #define _ASW_AOEGRENADE_PROJECTILE_H
 #pragma once
 
-#include "asw_marine.h"
-
 class CSprite;
 class CSpriteTrail;
 
@@ -47,7 +45,10 @@ public:
 
 	void	AOEGrenadeThink( void );
 
+
 	void	GiveEffectToEntitesInRadius( void );
+
+	virtual void OnBurnout( void ) {}
 
 	virtual bool ShouldTouchEntity( CBaseEntity *pEntity ) { return true; }
 	virtual void StartTouch( CBaseEntity *pEntity );

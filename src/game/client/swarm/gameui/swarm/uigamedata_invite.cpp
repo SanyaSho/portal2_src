@@ -18,7 +18,7 @@
 // matchsystem
 #include "matchmaking/imatchframework.h"
 
-#ifndef _GAMECONSOLE
+#ifndef _X360
 #include "steam/steam_api.h"
 #endif
 
@@ -45,7 +45,7 @@ enum InviteUserMapping_t
 static void Invite_MapUserForUiInput( InviteUserMapping_t eUi )
 {
 	// Check invited user if it was the active user
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	if ( XBX_GetInvitedUserId() == XBX_INVALID_USER_ID )
 		return;
 
@@ -112,7 +112,7 @@ void CUIGameData::RunFrame_Invite()
 
 
 //=============================================================================
-#ifdef _GAMECONSOLE
+#ifdef _X360
 class CInviteSelectStorageDevice : public CChangeStorageDevice
 {
 public:
@@ -150,7 +150,7 @@ void CInviteSelectStorageDevice::DeviceChangeCompleted( bool bChanged )
 //=============================================================================
 bool CUIGameData::Invite_IsStorageDeviceValid()
 {
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	//
 	// Note: the only code path that should lead to this routine is
 	// from invite accepting code.

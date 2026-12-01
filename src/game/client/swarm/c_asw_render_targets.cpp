@@ -5,10 +5,10 @@
 
 ITexture* CASWRenderTargets::InitASWMotionBlurTexture( IMaterialSystem* pMaterialSystem )
 {
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	// @TODO: need to figure out where in EDRAM to put motion blur texture
 	return NULL;
-#else // !_GAMECONSOLE
+#else // !_X360
 	return pMaterialSystem->CreateNamedRenderTargetTextureEx(
 		"_rt_ASWMotionBlur",
 		256, 256, RT_SIZE_FULL_FRAME_BUFFER,
@@ -16,13 +16,13 @@ ITexture* CASWRenderTargets::InitASWMotionBlurTexture( IMaterialSystem* pMateria
 		MATERIAL_RT_DEPTH_NONE, 
 		TEXTUREFLAGS_CLAMPS | TEXTUREFLAGS_CLAMPT,
 		0 );
-#endif // _GAMECONSOLE
+#endif // _X360
 }
 
 ITexture* CASWRenderTargets::GetASWMotionBlurTexture()
 {
 	// @TODO: need to figure out where in EDRAM to put motion blur texture 
-	Assert( !IsGameConsole() );
+	Assert( !IsX360() );
 	if(!m_ASWMotionBlurTexture)
 	{
 		m_ASWMotionBlurTexture.InitRenderTarget(256, 256, RT_SIZE_FULL_FRAME_BUFFER, IMAGE_FORMAT_ARGB8888, MATERIAL_RT_DEPTH_NONE, false);

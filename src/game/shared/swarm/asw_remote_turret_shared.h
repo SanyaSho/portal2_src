@@ -33,6 +33,8 @@ public:
 	void FireTurret(CBasePlayer *pPlayer);
 	int GetSentryDamage();
 
+	virtual void MakeTracer( const Vector &vecTracerSrc, const trace_t &tr, int iTracerType );
+
 #ifndef CLIENT_DLL
 	DECLARE_DATADESC();
 	void Precache();
@@ -62,6 +64,7 @@ public:
 	void SoundInit();
 	void SoundShutdown();
 	virtual void CreateMove( float flInputSampleTime, CUserCmd *pCmd );
+	void ASWRemoteTurretTracer( const Vector &vecEnd );
 #endif
 	CNetworkVar(bool, m_bUpsideDown);
 	CBaseEntity* GetUser();
@@ -76,6 +79,8 @@ public:
 
 		return cone;
 	}
+	virtual Class_T Classify( void ) { return (Class_T) CLASS_ASW_REMOTE_TURRET; }
+
 	CNetworkVar(QAngle, m_angDefault);	// reference angle for view limits
 	CNetworkVar(QAngle, m_angViewLimit);	// how far we can look either side
 };

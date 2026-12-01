@@ -60,7 +60,7 @@ static void SetupThumbnailView( CViewSetup &setup, CRoomThumbnail *pRoom )
 
 static void TakeRoomThumbnailSnapshot( CRoomThumbnail *pRoom )
 {
-	if ( IsGameConsole() )
+	if ( IsX360() )
 		return;
 
 	CViewSetup	setup;
@@ -105,7 +105,7 @@ static void TakeRoomThumbnailSnapshot( CRoomThumbnail *pRoom )
 }
 
 
-#if !defined( DEDICATED ) && !defined( _GAMECONSOLE )
+#if !defined( DEDICATED ) && !defined( _X360 )
 
 #define THUMBNAILS_FILE "resource/roomthumbnails.txt"
 

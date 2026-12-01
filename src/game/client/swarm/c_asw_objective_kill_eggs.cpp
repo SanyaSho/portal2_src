@@ -44,20 +44,24 @@ const wchar_t* C_ASW_Objective_Kill_Eggs::GetObjectiveTitle()
 	{
 		return L"";
 	}
-	int iKillsLeft = m_iTargetKills - m_iCurrentKills;
-	if (iKillsLeft == 0)
-		iKillsLeft = m_iTargetKills;
-	if (iKillsLeft != m_iKillsLeft)	// update the string
+
+	int iKills = MIN( m_iTargetKills.Get(), m_iCurrentKills.Get() );
+
+	if ( iKills != m_iKillsLeft )	// update the string
 	{		
-		m_iKillsLeft = iKillsLeft;
+		m_iKillsLeft = iKills;
 		char number_buffer[12];
-		Q_snprintf(number_buffer, sizeof(number_buffer), "%d", iKillsLeft);
+		Q_snprintf(number_buffer, sizeof(number_buffer), "%d", iKills);
 		wchar_t wnumber_buffer[24];
 		g_pVGuiLocalize->ConvertANSIToUnicode(number_buffer, wnumber_buffer, sizeof( wnumber_buffer ));
+
+		Q_snprintf(number_buffer, sizeof(number_buffer), "%d", m_iTargetKills);
+		wchar_t wnumber_buffer2[24];
+		g_pVGuiLocalize->ConvertANSIToUnicode(number_buffer, wnumber_buffer2, sizeof( wnumber_buffer ));
 		
 		g_pVGuiLocalize->ConstructString( m_dest_buffer, sizeof(m_dest_buffer),
-			g_pVGuiLocalize->Find("#asw_kill_objective_format"), 3,
-			m_pKillText, wnumber_buffer, iKillsLeft > 1 ? m_pAlienPluralText : m_pAlienSingularText );	
+		g_pVGuiLocalize->Find( "#asw_kill_objective_format"), 4,
+			m_pKillText, m_pAlienPluralText, wnumber_buffer, wnumber_buffer2 );	
 	}
 	return m_dest_buffer;
 }
@@ -78,4 +82,15 @@ wchar_t *C_ASW_Objective_Kill_Eggs::GetPluralText()
 wchar_t *C_ASW_Objective_Kill_Eggs::GetSingularText()
 {
 	return g_pVGuiLocalize->Find("#asw_egg");
+}
+
+float C_ASW_Objective_Kill_Eggs::GetObjectiveProgress()
+{
+	if ( m_iTargetKills <= 0 )
+		return BaseClass::GetObjectiveProgress();
+
+	float flProgress = (float) m_iCurrentKills.Get() / (float) m_iTargetKills.Get();
+	flProgress = clamp<float>( flProgress, 0.0f, 1.0f );
+
+	return flProgress;
 }

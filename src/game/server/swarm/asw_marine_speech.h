@@ -6,7 +6,6 @@
 
 #include "baseentity.h"
 #include "asw_marine_profile.h"
-#include "ai_speech.h"
 
 class CASW_Marine;
 
@@ -88,7 +87,7 @@ public:
 	void SetTeamChatterTime(float f);
 	void SetIncomingChatterTime(float f);	
 
-	void SetPersonalChatterTime(float f) { m_fPersonalChatterTime = f; }
+	void SetPersonalChatterTime(float f);
 	float GetPersonalChatterTime() { return m_fPersonalChatterTime; }
 
 	bool FindDirectionalHoldingChatter(int &iChatterType);
@@ -116,7 +115,7 @@ public:
 
 protected:
 	// plays the specified sound on the marine and sets the next chatter time to just after that
-	void InternalPlayChatter(CASW_Marine* pMarine, AIConcept_t chatterConcept, int iSetTimer = ASW_CHATTER_TIMER_TEAM, int iChatterType=-1, int iSubChatter=-1, CBasePlayer *pOnlyForPlayer=NULL);
+	void InternalPlayChatter(CASW_Marine* pMarine, const char* szSoundName, int iSetTimer = ASW_CHATTER_TIMER_TEAM, int iChatterType=-1, int iSubChatter=-1, CBasePlayer *pOnlyForPlayer=NULL);
 
 	CASW_Marine* m_pMarine;
 	float m_fPersonalChatterTime;

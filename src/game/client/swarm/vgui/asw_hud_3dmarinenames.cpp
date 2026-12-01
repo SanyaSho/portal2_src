@@ -40,6 +40,7 @@
 #include "asw_hud_objective.h"
 #include "voice_status.h"
 #include "cdll_bounded_cvars.h"
+#include "asw_input.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -47,16 +48,17 @@
 extern ConVar asw_draw_hud;
 extern ConVar asw_hud_alpha;
 extern ConVar asw_DebugAutoAim;
-extern ConVar asw_active_reload_enabled;
+extern ConVar asw_fast_reload_enabled;
 
 ConVar asw_voice_side_icon("asw_voice_side_icon", "0", FCVAR_CHEAT, "Set to 1 to use the voice indicators on the side of the screen instead of the ones next to the 3d player names");
 ConVar asw_marine_names("asw_marine_names", "1", FCVAR_NONE, "Whether to show the marine name");
-ConVar asw_player_names("asw_player_names", "1", FCVAR_NONE, "Whether to show player names under marines or not");
+ConVar asw_player_names("asw_player_names", "1", FCVAR_NONE, "Whether to show player names under marines or not.  Set to 2 to show both player and marine name.");
 ConVar asw_marine_edge_names("asw_marine_edge_names", "1", FCVAR_NONE, "Prevent marine names from going off the edge of the screen");
 ConVar asw_world_healthbars("asw_world_healthbars", "1", FCVAR_NONE, "Shows health bars in the game world");
 ConVar asw_world_usingbars("asw_world_usingbars", "1", FCVAR_NONE, "Shows using bars in the game world");
 ConVar asw_marine_labels_cursor_maxdist( "asw_marine_labels_cursor_maxdist", "70", FCVAR_NONE, "Only marines within this distance of the cursor will get their health bar drawn" );
-ConVar asw_active_reload_under_marine( "asw_active_reload_under_marine", "0", FCVAR_NONE, "Draw the active reload bar under the marine?" );
+ConVar asw_fast_reload_under_marine( "asw_fast_reload_under_marine", "0", FCVAR_NONE, "Draw the active reload bar under the marine?" );
+ConVar asw_world_healthbar_class_icon( "asw_world_healthbar_class_icon", "0", FCVAR_NONE, "Show class icon on mouse over" );
 
 #define ASW_MAX_MARINE_NAMES 8
 #define ASW_MIN_MARINE_ARROW_SIZE 20
@@ -110,8 +112,8 @@ void CASWHud3DMarineNames::Reset()
 
 	m_flLastReloadProgress = 0;
 	m_flLastNextAttack = 0;
-	m_flLastActiveReloadStart = 0;
-	m_flLastActiveReloadEnd = 0;
+	m_flLastFastReloadStart = 0;
+	m_flLastFastReloadEnd = 0;
 }
 
 void CASWHud3DMarineNames::VidInit()
@@ -157,6 +159,7 @@ void CASWHud3DMarineNames::Paint()
 	C_ASW_Player* pPlayer = C_ASW_Player::GetLocalASWPlayer();
 	if (pPlayer)
 	{
+		/*
 		// check for drawing autoaim crosshair
 		if (pPlayer->m_ASWLocal.m_hAutoAimTarget.Get() && pPlayer->GetMarine())
 		{
@@ -169,12 +172,19 @@ void CASWHud3DMarineNames::Paint()
 					PaintAutoaimCrosshairOn(pPlayer->m_ASWLocal.m_hAutoAimTarget.Get());
 			}			
 		}
+		*/
 		if (pPlayer->GetHighlightEntity())
 		{
 			PaintBoxAround(pPlayer->GetHighlightEntity(), 6);
 		}
 	}
 
+	if ( ASWInput() && ASWInput()->GetAutoaimEntity() )
+	{
+		PaintAutoaimCrosshairOn( ASWInput()->GetAutoaimEntity() );
+	}
+
+	PaintTrackedHealth();
 	if ( asw_DebugAutoAim.GetBool() )
 	{
 		PaintAimingDebug();
@@ -463,12 +473,25 @@ void CASWHud3DMarineNames::PaintMarineLabel( int iMyMarineNum, C_ASW_Marine * RE
 	// Verify we have input.
 	Assert( ASWInput() != NULL );
 
-	wchar_t wszMarineName[ 32 ];
+	wchar_t wszMarineName[ ASW_MAX_PLAYER_NAME_LENGTH_3D ];
 	pMR->GetDisplayName( wszMarineName, sizeof( wszMarineName ) );
+
+	/*
+	// make sure name is not too long
+	wchar_t wszMarineName[ASW_MAX_PLAYER_NAME_LENGTH_3D];
+	Q_wcsncpy( wszMarineName, wszMarineNameLong, sizeof( wszMarineName ) );
+	*/
 
 	CASW_Marine_Profile *pProfile = pMarine->GetMarineProfile();
 	if ( !pProfile )
 		return;
+
+	const wchar_t *pwszMarineProfileName = NULL;
+	
+	if ( asw_player_names.GetInt() == 2 && pMarine->IsInhabited() && gpGlobals->maxClients > 1 )
+	{
+		pwszMarineProfileName = g_pVGuiLocalize->Find( pProfile->GetShortName() );
+	}
 
 	if ( pMarine->entindex() == ASWInput()->ASW_GetOrderingMarine() )
 	{
@@ -603,13 +626,13 @@ void CASWHud3DMarineNames::PaintMarineLabel( int iMyMarineNum, C_ASW_Marine * RE
 		int nHealthBarWidth  = 0;
 		int nHealthBarHeight = 0;
 
-		if ( asw_world_healthbars.GetBool() || !bMarineOnScreen )
+		if ( asw_world_healthbars.GetBool() && bMarineOnScreen )		//  || !bMarineOnScreen
 		{
 			// only draw health bars for marines near the cursor or their health is low/healing
 			int idx = ASWGameResource()->GetMarineCrosshairCache()->FindIndexForMarine( pMarine );
-			if ( !bMarineOnScreen ||
+			if ( //!bMarineOnScreen ||
 				 ( idx >= 0 && ASWGameResource()->GetMarineCrosshairCache()->GetElement(idx).m_fDistToCursor < asw_marine_labels_cursor_maxdist.GetFloat() ) || 
-				 pMR->GetHealthPercent() < 0.4f || pMarine->m_fLastHealTime + 1.0f > gpGlobals->curtime )
+				 pMR->GetHealthPercent() < 0.4f || pMR->IsInfested() || pMarine->m_fLastHealTime + 1.0f > gpGlobals->curtime )
 			{
 				nHealthBarWidth  = GetHealthBarMaxWidth( bMarineIsKnockedOut );
 				nHealthBarHeight = MAX( GetClassIconSize( bMarineOnScreen ), GetHealthBarMaxHeight( bMarineIsKnockedOut ) );
@@ -629,9 +652,14 @@ void CASWHud3DMarineNames::PaintMarineLabel( int iMyMarineNum, C_ASW_Marine * RE
 		const vgui::HFont nMarineFont = bMarineOnScreen ? m_hMarineNameFont : m_hSmallMarineNameFont;
 
 		int nMarineNameWidth = 0, nMarineNameHeight = 0;
+		int nMarineProfileNameWidth = 0, nMarineProfileNameHeight = 0;
 		if ( asw_marine_names.GetBool() )
 		{
 			g_pMatSystemSurface->GetTextSize( nMarineFont, wszMarineName, nMarineNameWidth, nMarineNameHeight );
+		}
+		if ( pwszMarineProfileName && bMarineOnScreen )
+		{
+			g_pMatSystemSurface->GetTextSize( m_hSmallMarineNameFont, pwszMarineProfileName, nMarineProfileNameWidth, nMarineProfileNameHeight );
 		}
 
 		// this is the vertical padding between the arrow and the marine name, or the marine name and the player name
@@ -642,8 +670,10 @@ void CASWHud3DMarineNames::PaintMarineLabel( int iMyMarineNum, C_ASW_Marine * RE
 		int nTotalBoxHeight = PAD( iArrowSize ) +
 			PAD( nHealthBarHeight ) + 
 			PAD( nUsingBarHeight ) + 
-			nMarineNameHeight;
+			nMarineNameHeight + 
+			nMarineProfileNameHeight;
 		int nTotalBoxWidth = MAX( nMarineNameWidth, MAX( iArrowSize, nHealthBarWidth ) );
+		nTotalBoxWidth = MAX( nMarineProfileNameWidth, nTotalBoxWidth );
 #undef PAD
 
 		// round the figures *UP* to the nearest multiple of 2
@@ -734,27 +764,6 @@ void CASWHud3DMarineNames::PaintMarineLabel( int iMyMarineNum, C_ASW_Marine * RE
 			}; 
 			surface()->DrawTexturedPolygon( 4, points );
 
-			// if the pointee is KO'd, also composite the skull texture on top of the arrow
-			if ( bMarineIsKnockedOut )
-			{
-
-				Vertex_t unrotatedpoints[4] = 
-				{ 
-					Vertex_t( Vector2D(vArrowCenter.x + vecCornerTL.x * 0.5f, vArrowCenter.y + vecCornerTL.y * 0.5f), 
-					Vector2D(0,0) ), 
-					Vertex_t( Vector2D(vArrowCenter.x + vecCornerTR.x * 0.5f, vArrowCenter.y + vecCornerTR.y * 0.5f), 
-					Vector2D(1,0) ), 
-					Vertex_t( Vector2D(vArrowCenter.x + vecCornerBR.x * 0.5f, vArrowCenter.y + vecCornerBR.y * 0.5f), 
-					Vector2D(1,1) ), 
-					Vertex_t( Vector2D(vArrowCenter.x + vecCornerBL.x * 0.5f, vArrowCenter.y + vecCornerBL.y * 0.5f), 
-					Vector2D(0,1) ) 
-				}; 
-
-				surface()->DrawSetColor( Color(255,255,255,255) );
-				surface()->DrawSetTexture(m_nMarinePointerSnatchedTexture);
-				surface()->DrawTexturedPolygon( 4, unrotatedpoints );
-			}
-
 			nCursorY += iArrowSize + nLineSpacing;
 		}
 
@@ -779,6 +788,25 @@ void CASWHud3DMarineNames::PaintMarineLabel( int iMyMarineNum, C_ASW_Marine * RE
 
 				// advance cursor
 				nCursorY += nMarineNameHeight + MAX( nLineSpacing, YRES(2) );
+			}
+			if ( pwszMarineProfileName && bMarineOnScreen )
+			{
+				int nTextPosX = nBoxCenterX - ( nMarineProfileNameWidth / 2 ) ;	// center it on the x
+				int nNameLength = Q_wcslen( pwszMarineProfileName );
+
+				// drop shadow
+				vgui::surface()->DrawSetTextFont( m_hSmallMarineNameFont );
+				vgui::surface()->DrawSetTextColor( 0, 0, 0, 200 );
+				vgui::surface()->DrawSetTextPos( nTextPosX+1, nCursorY+1 );
+				vgui::surface()->DrawPrintText( pwszMarineProfileName, nNameLength );
+
+				// actual text
+				vgui::surface()->DrawSetTextColor( nMarineTextColor.r(), nMarineTextColor.g(), nMarineTextColor.b(), 200 );
+				vgui::surface()->DrawSetTextPos( nTextPosX, nCursorY );
+				vgui::surface()->DrawPrintText( pwszMarineProfileName, nNameLength );
+
+				// advance cursor
+				nCursorY += nMarineProfileNameHeight + MAX( nLineSpacing, YRES(2) );
 			}
 		}
 
@@ -805,7 +833,7 @@ void CASWHud3DMarineNames::PaintMarineLabel( int iMyMarineNum, C_ASW_Marine * RE
 			return;
 
 		// draw the reload bar
-		if ( bLocal && pWeapon && pWeapon->IsReloading() && asw_active_reload_enabled.GetBool() && asw_active_reload_under_marine.GetBool() )
+		if ( bLocal && pWeapon && pWeapon->IsReloading() && asw_fast_reload_enabled.GetBool() && asw_fast_reload_under_marine.GetBool() )
 		{
 			PaintReloadBar( pWeapon, nBoxCenterX, nCursorY );
 			nCursorY += nHealthBarHeight + nLineSpacing;
@@ -865,19 +893,6 @@ bool CASWHud3DMarineNames::PaintHealthBar( C_ASW_Marine *pMarine, float xPos, fl
 		return false;
 
 	// check if the med satchel is out and if we are highlighting another marine
-	bool bIsHighlightingMarine = false;
-	C_ASW_Weapon_Medical_Satchel *pMedSatchel = NULL;
-	C_ASW_Player* pPlayer = C_ASW_Player::GetLocalASWPlayer();
-	if ( pPlayer && pPlayer->GetMarine() )
-	{
-		pMedSatchel = dynamic_cast<C_ASW_Weapon_Medical_Satchel*>(pPlayer->GetMarine()->GetActiveASWWeapon());
-		if ( pMedSatchel )
-		{
-			C_ASW_Marine *pHighlightMarine = dynamic_cast<C_ASW_Marine*>( ASWInput()->GetHighlightEntity() );
-			if ( pMarine == pHighlightMarine )
-				bIsHighlightingMarine = true;
-		}	
-	}
 
 	int portrait_size = GetHealthBarMaxWidth( pMarine->m_bKnockedOut );
 	int class_icon_size = GetClassIconSize( bOnScreen );
@@ -896,7 +911,7 @@ bool CASWHud3DMarineNames::PaintHealthBar( C_ASW_Marine *pMarine, float xPos, fl
 	case MARINE_CLASS_MEDIC: nClassIcon = m_nMedicClassIcon; break;
 	case MARINE_CLASS_TECH: nClassIcon = m_nTechClassIcon; break;
 	}
-	if ( nClassIcon != -1 && !bOnScreen )
+	if ( nClassIcon != -1 && asw_world_healthbar_class_icon.GetBool() )
 	{
 		vgui::surface()->DrawSetColor( Color( 255, 255, 255, 255 ) );
 		vgui::surface()->DrawSetTexture( nClassIcon );
@@ -910,7 +925,7 @@ bool CASWHud3DMarineNames::PaintHealthBar( C_ASW_Marine *pMarine, float xPos, fl
 	xPos += class_icon_size + buffer;
 
 	// if we have the medsatchel out, draw the healthbar bigger
-	if ( pMedSatchel && bIsHighlightingMarine )
+	if ( pMarine->IsInfested() )
 	{
 		bar_height *= 1.75f;
 		yPos += bar_height - (bar_height / 1.75f);
@@ -935,6 +950,7 @@ bool CASWHud3DMarineNames::PaintHealthBar( C_ASW_Marine *pMarine, float xPos, fl
 	//	float flDevourCurrentTime = gpGlobals->curtime - pMarine->GetDevourStartTime();
 	//	fHealth = 1.0f - clamp( flDevourCurrentTime / flDevourTotalTime, 0.0f, 1.0f );
 	//}
+
 	int health_pixels = (portrait_size * fHealth);
 
 	if (fHealth > 0 && health_pixels <= 0)
@@ -962,6 +978,7 @@ bool CASWHud3DMarineNames::PaintHealthBar( C_ASW_Marine *pMarine, float xPos, fl
 		rgbaBarBrightColor = Color(200,50,0,255);
 		rgbaBarDarkColor = Color(100,25,0,255);
 	}
+
 	if ( pMarine->m_bKnockedOut || pMarine->IsInfested()  )
 	{
 		float flFlash = 0.75f + 0.25f * sin( gpGlobals->curtime * 4.0f );
@@ -1005,64 +1022,15 @@ bool CASWHud3DMarineNames::PaintHealthBar( C_ASW_Marine *pMarine, float xPos, fl
 	{
 		float fInfestPercent = pMarine->GetMarineResource()->GetInfestedPercent();
 		if ( fInfestPercent > fHealth )
+		{
 			fInfestPercent = fHealth;
+		}
+
 		vgui::surface()->DrawSetTexture(m_nWhiteTexture);
-		vgui::surface()->DrawSetColor(Color(0,255,0,255));
+		vgui::surface()->DrawSetColor( Color( 190, 225 + 15 * sinf(gpGlobals->curtime * 5.0f ), 20, 255 ) );
 		int fOffset = (fHealth - fInfestPercent) * portrait_size;			
 		vgui::surface()->DrawTexturedRect(portrait_x + fOffset, bar_y, bar_x2, bar_y2);			
 		vgui::surface()->DrawSetColor(Color(255,255,255,255));
-	}
-
-	// if we have the medsatchel out, draw and show the health text
-	if ( pMedSatchel )
-	{
-		// if we're a medic and we're highlighting this guy, draw a pulsing green bar 
-		// over top that shows how much we're going to heal them
-		if ( bIsHighlightingMarine && !pMarine->m_bSlowHeal && pMedSatchel->HasAmmo() )
-		{			
-			float flAlphaPulse = sinf( gpGlobals->curtime * 7.0f ) * 32.0f;
-			Color healColor = Color(0,255,10.0f + flAlphaPulse,210.0f + flAlphaPulse);
-			Color healColor2 = Color(0,255,10.0f + flAlphaPulse,64.0f + flAlphaPulse);
-
-			int nHealAmount = pMedSatchel->GetHealAmount();
-			float flTotalHeal = (pMarine->GetHealth()+nHealAmount) / float(pMarine->GetMaxHealth());
-			float flNewHealth = clamp( flTotalHeal, 0.0f, 1.0f);
-
-			int new_health_pixels = (portrait_size * flNewHealth);
-			int bar_x2_heal = portrait_x + new_health_pixels;
-
-			vgui::surface()->DrawSetColor(healColor);
-			vgui::surface()->DrawSetTexture(m_nWhiteTexture);
-			vgui::Vertex_t hHealPoints[4] = 
-			{ 
-				//vgui::Vertex_t( Vector2D(bar_x2, bar_y),	Vector2D(0,0) ), 
-				//vgui::Vertex_t( Vector2D(bar_x2_heal, bar_y),		Vector2D(fHealth,0) ), 
-				//vgui::Vertex_t( Vector2D(bar_x2_heal, bar_y2),		Vector2D(fHealth,1) ), 
-				//vgui::Vertex_t( Vector2D(bar_x2, bar_y2),	Vector2D(0,1) )
-
-				vgui::Vertex_t( Vector2D(bar_x2, bar_y+2),	Vector2D(0,0) ), 
-				vgui::Vertex_t( Vector2D(bar_x2_heal, bar_y+2),		Vector2D(1,0) ), 
-				vgui::Vertex_t( Vector2D(bar_x2_heal, bar_y2-2),		Vector2D(1,1) ), 
-				vgui::Vertex_t( Vector2D(bar_x2, bar_y2-2),	Vector2D(0,1) )
-			}; 
-			vgui::surface()->DrawTexturedPolygon( 4, hHealPoints );				
-		}
-
-		/*
-		// now show the actual health text when we have our medsatchel out
-		// get the health text
-		char szHealthText[32];
-		Q_snprintf( szHealthText, sizeof(szHealthText) - 1, "%d / %d", pMarine->GetHealth(), pMarine->GetMaxHealth() );
-		wchar_t wszHealthText[ 32 ];
-		g_pVGuiLocalize->ConvertANSIToUnicode( szHealthText, wszHealthText, sizeof( wszHealthText ) );
-
-		int yTextPos = yPos;
-		// text
-		vgui::surface()->DrawSetTextFont( m_hMarineHealthFont );
-		vgui::surface()->DrawSetTextColor( 255, 255, 255, 200 );
-		vgui::surface()->DrawSetTextPos( (xPos+2), yTextPos );
-		vgui::surface()->DrawPrintText( wszHealthText, Q_wcslen( wszHealthText ) );
-		*/
 	}
 
 	return true;
@@ -1134,7 +1102,7 @@ bool CASWHud3DMarineNames::PaintUsingBar( C_ASW_Marine *pMarine, float xPos, flo
 	int bar_x2 = portrait_x + using_pixels;
 	int border = YRES(1);
 	// black part first
-	vgui::surface()->DrawTexturedRect(portrait_x - border, bar_y - border, portrait_x + portrait_size + border * 2, bar_y2 + border * 2);
+	vgui::surface()->DrawTexturedRect(portrait_x - border, bar_y - border, portrait_x + portrait_size + border * 2 - 1, bar_y2 + border * 2 - 1);
 
 	// red part
 	vgui::surface()->DrawSetTexture(m_nVertAmmoBar);
@@ -1155,8 +1123,8 @@ bool CASWHud3DMarineNames::PaintReloadBar( C_ASW_Weapon *pWeapon, float xPos, fl
 	if ( !pWeapon )
 		return false;
 
-	bool bFailure = pWeapon->m_bActiveReloadFailure;
-	bool bSuccess = pWeapon->m_bActiveReloadSuccess;
+	bool bFailure = pWeapon->m_bFastReloadFailure;
+	bool bSuccess = pWeapon->m_bFastReloadSuccess;
 
 	float flBGAlpha = 255.0f;
 	Color colorBG =		Color( 32, 32, 32, flBGAlpha );
@@ -1198,8 +1166,8 @@ bool CASWHud3DMarineNames::PaintReloadBar( C_ASW_Weapon *pWeapon, float xPos, fl
 	if ( !bFailure && !bSuccess )
 	{
 		m_flLastReloadProgress = flProgress;
-		m_flLastActiveReloadStart = ((pWeapon->m_fFastReloadStart - fStart) / fTotalTime)+0.015f;
-		m_flLastActiveReloadEnd = ((pWeapon->m_fFastReloadEnd - fStart) / fTotalTime)-0.015f;
+		m_flLastFastReloadStart = ((pWeapon->m_fFastReloadStart - fStart) / fTotalTime)+0.015f;
+		m_flLastFastReloadEnd = ((pWeapon->m_fFastReloadEnd - fStart) / fTotalTime)-0.015f;
 	}
 	//Msg( "C: %f - %f - %f Reload Progress = %f\n", gpGlobals->curtime, fFastStart, fFastEnd, flProgress );
 
@@ -1227,7 +1195,7 @@ bool CASWHud3DMarineNames::PaintReloadBar( C_ASW_Weapon *pWeapon, float xPos, fl
 
 	// draw the BG first
 	vgui::surface()->DrawSetColor(colorBG);
-	vgui::surface()->DrawSetTexture(m_nActiveReloadBarBG);
+	vgui::surface()->DrawSetTexture(m_nFastReloadBarBG);
 	vgui::Vertex_t bgpoints[4] = 
 	{ 
 		vgui::Vertex_t( Vector2D(iXPos,				iYPos),				Vector2D(0, 0) ), 
@@ -1242,10 +1210,10 @@ bool CASWHud3DMarineNames::PaintReloadBar( C_ASW_Weapon *pWeapon, float xPos, fl
 	vgui::surface()->DrawSetTexture(m_nHorizHealthBar);
 	vgui::Vertex_t chargepoints[4] = 
 	{ 
-		vgui::Vertex_t( Vector2D(iXPos+w*m_flLastActiveReloadStart,		iYPos+1),		Vector2D(m_flLastActiveReloadStart, 0) ), 
-		vgui::Vertex_t( Vector2D(iXPos+w*m_flLastActiveReloadEnd,		iYPos+1),		Vector2D(m_flLastActiveReloadEnd, 0) ), 
-		vgui::Vertex_t( Vector2D(iXPos+w*m_flLastActiveReloadEnd,		iYPos+t-1),		Vector2D(m_flLastActiveReloadEnd, 1) ), 
-		vgui::Vertex_t( Vector2D(iXPos+w*m_flLastActiveReloadStart,		iYPos+t-1),		Vector2D(m_flLastActiveReloadStart, 1) )
+		vgui::Vertex_t( Vector2D(iXPos+w*m_flLastFastReloadStart,		iYPos+1),		Vector2D(m_flLastFastReloadStart, 0) ), 
+		vgui::Vertex_t( Vector2D(iXPos+w*m_flLastFastReloadEnd,		iYPos+1),		Vector2D(m_flLastFastReloadEnd, 0) ), 
+		vgui::Vertex_t( Vector2D(iXPos+w*m_flLastFastReloadEnd,		iYPos+t-1),		Vector2D(m_flLastFastReloadEnd, 1) ), 
+		vgui::Vertex_t( Vector2D(iXPos+w*m_flLastFastReloadStart,		iYPos+t-1),		Vector2D(m_flLastFastReloadStart, 1) )
 	}; 
 	vgui::surface()->DrawTexturedPolygon( 4, chargepoints );
 
@@ -1414,7 +1382,7 @@ void CASWHud3DMarineNames::PaintFontTest()
 
 void CASWHud3DMarineNames::PaintTalkingIcon( C_ASW_Marine *pMarine, float xPos, float yPos )
 {
-	if ( !pMarine )
+	if ( !pMarine || !ASWGameResource() || ASWGameResource()->IsOfflineGame() )
 		return;
 
 	C_ASW_Player* pPlayer = pMarine->GetCommander();
@@ -1426,25 +1394,32 @@ void CASWHud3DMarineNames::PaintTalkingIcon( C_ASW_Marine *pMarine, float xPos, 
 		return;
 
 	CVoiceStatus *pVoiceMgr = GetClientVoiceMgr();	
+	int index = pPlayer->entindex();
+
 	bool bTalking = false;
+
+	if ( pPlayer == local )
+	{
+		bTalking = pVoiceMgr->IsLocalPlayerSpeakingAboveThreshold( FirstValidSplitScreenSlot() );
+	}
+	else
+	{
+		bTalking = pVoiceMgr->IsPlayerSpeaking( index );
+	}
+
 	float flColorSinR = 0;
 	float flColorSinG = 0;
 	float flColorSinB = 0;
 	float flAlpha = 255;
 
-	int index = pPlayer->entindex();
-	if ( pPlayer == local && pVoiceMgr->IsLocalPlayerSpeaking( FirstValidSplitScreenSlot() ) )
+	if ( pPlayer == local && bTalking )
 	{
-		bTalking = true;	
-
 		flColorSinR = 234+(sin( gpGlobals->curtime * 8) + 1) * 10;
 		flColorSinG = flColorSinR;
 		flColorSinB = 130+(sin( gpGlobals->curtime * 8) + 1) * 60;
 	}
-	else if ( pVoiceMgr->IsPlayerSpeaking(index) )
+	else if ( bTalking )
 	{
-		bTalking = true;
-
 		flColorSinR = 170+(sin( gpGlobals->curtime * 8) + 1) * 30;
 		flColorSinG = flColorSinR;
 		flColorSinB = 210+(sin( gpGlobals->curtime * 8) + 1) * 20;
@@ -1462,7 +1437,7 @@ void CASWHud3DMarineNames::PaintTalkingIcon( C_ASW_Marine *pMarine, float xPos, 
 			flColorSinR = 230;
 			flColorSinG = 230;
 			flColorSinB = 230;
-			flAlpha *= clamp( ((m_flLastTalkingTime[index-1]+2.0f) - gpGlobals->curtime)/2.0f, 0.0f, 1.0f );
+			flAlpha *= clamp( ((m_flLastTalkingTime[index-1]+1.5f) - gpGlobals->curtime)/1.5f, 0.0f, 1.0f );
 		}
 
 		if ( flAlpha <= 0 )
@@ -1470,9 +1445,115 @@ void CASWHud3DMarineNames::PaintTalkingIcon( C_ASW_Marine *pMarine, float xPos, 
 			m_3DSpeakingList.Set( index, false );
 		}
 
-		int iSize = GetTalkingIconSize();
-		vgui::surface()->DrawSetColor( flColorSinR, flColorSinG, flColorSinB, flAlpha );
-		vgui::surface()->DrawSetTexture( m_nTalkingIcon );
-		vgui::surface()->DrawTexturedRect( xPos, yPos, xPos + iSize, yPos + iSize );
+		if ( pMarine->IsInhabited() )
+		{
+			int iSize = GetTalkingIconSize();
+			vgui::surface()->DrawSetColor( flColorSinR, flColorSinG, flColorSinB, flAlpha );
+			vgui::surface()->DrawSetTexture( m_nTalkingIcon );
+			vgui::surface()->DrawTexturedRect( xPos, yPos, xPos + iSize, yPos + iSize );
+		}
 	}
+}
+
+void CASWHud3DMarineNames::PaintTrackedHealth()
+{
+	for ( int i = 0; i < IHealthTracked::AutoList().Count(); i++ )
+	{
+		IHealthTracked *pTracked = static_cast< IHealthTracked* >( IHealthTracked::AutoList()[ i ] );
+		if ( !pTracked )
+			continue;
+
+		pTracked->PaintHealthBar( this );	
+	}
+}
+
+
+bool CASWHud3DMarineNames::PaintGenericBar( Vector vWorldPos, float flProgress, Color rgbaBarColor, float flSizeMultiplier, const Vector2D &offset )
+{
+	Vector screenPos;
+
+	const int nMaxX = ScreenWidth() - 150;
+	const int nMaxY = ScreenHeight() - 100;
+	debugoverlay->ScreenPosition( vWorldPos - Vector(0,10,0), screenPos );
+	if ( screenPos.x < 0 || screenPos.x > nMaxX || screenPos.y < 0 || screenPos.y > nMaxY )
+	{
+		return false;
+	}
+
+	screenPos.x += offset.x;
+	screenPos.y += offset.y;
+
+	float fScale = ( ScreenHeight() / 576.0f ) * 0.6f;
+	int portrait_size = GetUsingBarMaxWidth() * flSizeMultiplier;
+	screenPos.x -= PORTRAIT_SIZE * 0.5f;
+	int portrait_x = screenPos.x;
+	int portrait_y = screenPos.y;
+
+	// draw health bar
+	int bar_y = portrait_y + (2 * fScale);
+	int bar_height = GetUsingBarMaxHeight() * flSizeMultiplier;
+	int bar_y2 = bar_y + bar_height;
+	if ( flProgress <= 0 )
+		return false;
+	int using_pixels = (portrait_size * flProgress);
+
+	if ( flProgress > 0 && using_pixels <= 0 )
+		using_pixels = 1;
+	int bar_x2 = portrait_x + using_pixels;
+	int border = YRES(1);
+
+	// black part first
+	vgui::surface()->DrawSetColor( Color( 255, 255, 255, rgbaBarColor.a() ) );
+	vgui::surface()->DrawSetTexture( m_nBlackBarTexture );
+	vgui::surface()->DrawTexturedRect( portrait_x - border, bar_y - border, portrait_x + portrait_size + border * 2, bar_y2 + border * 2 );
+
+	// red part
+	vgui::surface()->DrawSetColor( rgbaBarColor );
+	vgui::surface()->DrawSetTexture( m_nVertAmmoBar );
+	vgui::Vertex_t hpoints[4] = 
+	{ 
+		vgui::Vertex_t( Vector2D(portrait_x, bar_y),	Vector2D(0,0) ), 
+		vgui::Vertex_t( Vector2D(bar_x2, bar_y),		Vector2D(flProgress,0) ), 
+		vgui::Vertex_t( Vector2D(bar_x2, bar_y2),		Vector2D(flProgress,1) ), 
+		vgui::Vertex_t( Vector2D(portrait_x, bar_y2),	Vector2D(0,1) )
+	}; 
+	vgui::surface()->DrawTexturedPolygon( 4, hpoints );
+
+	return true;
+}
+
+bool CASWHud3DMarineNames::PaintGenericText( Vector vWorldPos, char *pText, Color vTextColor, float flSizeMultiplier, const Vector2D &offset  )
+{
+	Vector screenPos;
+
+	const int nMaxX = ScreenWidth() - 150;
+	const int nMaxY = ScreenHeight() - 100;
+	debugoverlay->ScreenPosition( vWorldPos - Vector(0,10,0), screenPos );
+	if ( screenPos.x < 0 || screenPos.x > nMaxX || screenPos.y < 0 || screenPos.y > nMaxY )
+	{
+		return false;
+	}
+
+	// work around error in design of IMatSystemSurface
+	int nTextWidth = g_pMatSystemSurface->DrawTextLen( m_hPlayerNameFont, pText );
+	int nTextHeight = vgui::surface()->GetFontTall(m_hPlayerNameFont);
+
+	screenPos.x += offset.x;
+	screenPos.y += offset.y * nTextHeight;
+
+	// g_pMatSystemSurface->GetTextSize( nMarineFont, UNICODE VERSION OF pText, nMarineNameWidth, nMarineNameHeight );
+
+	int nTextPosX = screenPos.x - (nTextWidth/2) ;	// centre it on the x,y
+	int nTextPosY = screenPos.y - (nTextHeight/2);
+
+	//drop shadow
+	g_pMatSystemSurface->DrawColoredText(m_hPlayerNameFont, nTextPosX+1, nTextPosY+1, 
+		0, 0, 0, 200, 
+		pText );
+	// actual text
+	g_pMatSystemSurface->DrawColoredText(m_hPlayerNameFont, nTextPosX, nTextPosY, 
+		vTextColor.r(), vTextColor.g(), vTextColor.b(), 200, 
+		pText );
+
+	return true;
 }

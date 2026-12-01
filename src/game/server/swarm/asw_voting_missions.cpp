@@ -71,6 +71,7 @@ IMPLEMENT_SERVERCLASS_ST( CASW_Voting_Missions, DT_ASW_Voting_Missions )
 	SendPropInt( SENDINFO(m_iNumOverviewMissions ) ),
 	SendPropInt( SENDINFO(m_iNumCampaigns ) ),
 	SendPropInt( SENDINFO(m_iNumSavedCampaigns ) ),
+	SendPropInt( SENDINFO(m_nCampaignIndex) ),
 END_SEND_TABLE()
 
 BEGIN_DATADESC( CASW_Voting_Missions )
@@ -94,6 +95,7 @@ END_DATADESC()
 
 CASW_Voting_Missions::CASW_Voting_Missions()
 {
+	m_nCampaignIndex = -1;
 	m_nOffset = 0;
 	m_iNumSlots = ASW_SAVES_PER_PAGE;
 	m_hPlayer = NULL;
@@ -138,22 +140,44 @@ void CASW_Voting_Missions::ScanThink()
 	// player is looking at the list of missions
 	if (m_iListType == 1)
 	{
-		// make sure the source is setup to be looking at our page of missions (need to do this every time in case someone else is using the source too)
-		pMissionSource->FindMissions(m_nOffset, m_iNumSlots, true);
-		// copy them from the local source into our networked array
-		ASW_Mission_Chooser_Mission* missions = pMissionSource->GetMissions();
-		bool bChanged = false;
-		for (int i=0;i<m_iNumSlots;i++)
+		if ( m_nCampaignIndex == -1 )
 		{
-			if (i<ASW_SAVES_PER_PAGE && Q_strcmp(missions[i].m_szMissionName, STRING(m_iszMissionNames[i])))
+			// make sure the source is setup to be looking at our page of missions (need to do this every time in case someone else is using the source too)
+			pMissionSource->FindMissions(m_nOffset, m_iNumSlots, true);
+			// copy them from the local source into our networked array
+			ASW_Mission_Chooser_Mission* missions = pMissionSource->GetMissions();
+			bool bChanged = false;
+			for (int i=0;i<m_iNumSlots;i++)
 			{
-				bChanged = true;
-				m_iszMissionNames.Set(i, AllocPooledString(missions[i].m_szMissionName));
-				m_iszMissionNames.GetForModify(i);
+				if (i<ASW_SAVES_PER_PAGE && Q_strcmp(missions[i].m_szMissionName, STRING(m_iszMissionNames[i])))
+				{
+					bChanged = true;
+					m_iszMissionNames.Set(i, AllocPooledString(missions[i].m_szMissionName));
+					m_iszMissionNames.GetForModify(i);
+				}
 			}
+			m_iNumMissions = pMissionSource->GetNumMissions(false);
+			m_iNumOverviewMissions = pMissionSource->GetNumMissions(true);
 		}
-		m_iNumMissions = pMissionSource->GetNumMissions(false);
-		m_iNumOverviewMissions = pMissionSource->GetNumMissions(true);
+		else
+		{
+			// make sure the source is setup to be looking at our page of missions (need to do this every time in case someone else is using the source too)
+			pMissionSource->FindMissionsInCampaign(m_nCampaignIndex, m_nOffset, m_iNumSlots);
+			// copy them from the local source into our networked array
+			ASW_Mission_Chooser_Mission* missions = pMissionSource->GetMissions();
+			bool bChanged = false;
+			for (int i=0;i<m_iNumSlots;i++)
+			{
+				if (i<ASW_SAVES_PER_PAGE && Q_strcmp(missions[i].m_szMissionName, STRING(m_iszMissionNames[i])))
+				{
+					bChanged = true;
+					m_iszMissionNames.Set(i, AllocPooledString(missions[i].m_szMissionName));
+					m_iszMissionNames.GetForModify(i);
+				}
+			}
+			m_iNumMissions = pMissionSource->GetNumMissionsInCampaign( m_nCampaignIndex );
+			m_iNumOverviewMissions = m_iNumMissions;
+		}
 	}
 	else if (m_iListType == 2)	// player is looking at a list of campaigns
 	{
@@ -173,7 +197,7 @@ void CASW_Voting_Missions::ScanThink()
 	else if (m_iListType == 3)	// player is looking at a list of saved campaign games
 	{
 		// make sure the source is setup to be looking at our page of saves (need to do this every time in case someone else is using the source too)
-		bool bMulti = (gpGlobals->maxClients > 1);
+		bool bMulti = !( ASWGameResource() && ASWGameResource()->IsOfflineGame() );
 		pMissionSource->FindSavedCampaigns(m_nOffset, m_iNumSlots, bMulti, (m_hPlayer.Get() && bMulti) ? m_hPlayer->GetASWNetworkID() : NULL);
 		m_iNumSavedCampaigns = pMissionSource->GetNumSavedCampaigns(bMulti, (m_hPlayer.Get() && bMulti) ? m_hPlayer->GetASWNetworkID() : NULL);
 		// copy them from the local source into our networked array
@@ -195,13 +219,14 @@ void CASW_Voting_Missions::ScanThink()
 	SetNextThink(gpGlobals->curtime + 0.1f);
 }
 
-void CASW_Voting_Missions::SetListType(CASW_Player *pPlayer, int iListType, int nOffset, int iNumSlots)
+void CASW_Voting_Missions::SetListType(CASW_Player *pPlayer, int iListType, int nOffset, int iNumSlots, int iCampaignIndex)
 {
 	Msg("CASW_Voting_Missions::SetListType %d\n", iListType);
 	m_hPlayer = pPlayer;
 	m_iListType = iListType;
 	m_nOffset = nOffset;
 	m_iNumSlots = iNumSlots;
+	m_nCampaignIndex = iCampaignIndex;
 	SetThink( &CASW_Voting_Missions::ScanThink );
 	SetNextThink(gpGlobals->curtime + 0.1f);
 }

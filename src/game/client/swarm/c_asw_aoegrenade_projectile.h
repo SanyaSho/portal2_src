@@ -70,7 +70,7 @@ private:
 
 	struct AOETargetEffects_t
 	{
-		C_BaseEntity		*pTarget;
+		CHandle<C_BaseEntity>		hTarget;
 		CUtlReference<CNewParticleEffect> pEffect;
 		CSoundPatch		*pBuffLoopSound;
 #ifdef DEBUG
@@ -78,7 +78,7 @@ private:
 #endif
 		AOETargetEffects_t()
 		{
-			pTarget = NULL;
+			hTarget = NULL;
 			pEffect = NULL;
 			pBuffLoopSound  = NULL;
 #ifdef DEBUG

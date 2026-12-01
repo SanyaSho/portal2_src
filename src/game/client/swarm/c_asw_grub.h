@@ -12,6 +12,8 @@ public:
 					C_ASW_Grub();
 	virtual			~C_ASW_Grub();
 
+	virtual bool IsAimTarget() { return false; }
+
 private:
 	C_ASW_Grub( const C_ASW_Grub & ); // not defined, not accessible	
 };

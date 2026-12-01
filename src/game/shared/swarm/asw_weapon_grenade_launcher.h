@@ -50,7 +50,7 @@ public:
 	
 	#endif
 
-	virtual bool IsOffensiveWeapon() { return false; }
+	virtual bool IsOffensiveWeapon() { return true; }
 
 	float	m_flSoonestPrimaryAttack;
 

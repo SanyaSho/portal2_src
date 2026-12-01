@@ -14,6 +14,7 @@ public:
 	virtual void OnDataChanged(DataUpdateType_t updateType);
 	virtual const wchar_t* GetObjectiveTitle();
 	virtual bool NeedsTitleUpdate();
+	virtual float GetObjectiveProgress();
 	void FindText();
 	wchar_t *GetPluralText();
 	wchar_t *GetSingularText();

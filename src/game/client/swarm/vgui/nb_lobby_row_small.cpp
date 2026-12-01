@@ -15,6 +15,11 @@ CNB_Lobby_Row_Small::CNB_Lobby_Row_Small( vgui::Panel *parent, const char *name 
 	m_pReadyCheckImage = new vgui::ImagePanel( this, "ReadyCheckImage" );
 	m_pBackroundPlain = new vgui::Panel( this, "BackroundPlain" );
 	// == MANAGED_MEMBER_CREATION_END ==
+	for ( int i = 0; i < 4; i++ )
+	{
+		m_pChangingSlot[ i ] = new vgui::ImagePanel( this, VarArgs( "ChangingSlot%d", i ) );
+		m_pChangingSlot[ i ]->SetMouseInputEnabled( false );
+	}
 	m_pReadyCheckImage->SetShouldScaleImage( true );
 
 	vgui::ivgui()->AddTickSignal( GetVPanel() );
@@ -36,6 +41,7 @@ void CNB_Lobby_Row_Small::ApplySchemeSettings( vgui::IScheme *pScheme )
 		m_szLastWeaponImage[i][0] = 0;
 	}
 	m_szLastPortraitImage[ 0 ] = 0;
+	m_lastSteamID.Set( 0, k_EUniverseInvalid, k_EAccountTypeInvalid );
 }
 
 void CNB_Lobby_Row_Small::PerformLayout()
@@ -46,16 +52,18 @@ void CNB_Lobby_Row_Small::PerformLayout()
 void CNB_Lobby_Row_Small::OnThink()
 {
 	BaseClass::OnThink();
+
+	UpdateChangingSlot();
 }
 
 void CNB_Lobby_Row_Small::OnTick()
 {
-	SetVisible( Briefing()->IsLobbySlotOccupied( m_nLobbySlot ) || Briefing()->GetMaxPlayers() == 1 );
+	SetVisible( Briefing()->IsLobbySlotOccupied( m_nLobbySlot ) || Briefing()->IsOfflineGame() );
 }
 
 void CNB_Lobby_Row_Small::UpdateDetails()
 {
-	if ( !Briefing()->IsLobbySlotOccupied( m_nLobbySlot ) || Briefing()->GetMaxPlayers() == 1 )
+	if ( !Briefing()->IsLobbySlotOccupied( m_nLobbySlot ) || Briefing()->IsOfflineGame() )
 	{
 		m_pReadyCheckImage->SetVisible( false );
 	}
@@ -66,6 +74,10 @@ void CNB_Lobby_Row_Small::UpdateDetails()
 		{
 			m_pReadyCheckImage->SetImage( "swarm/HUD/TickBoxTicked" );
 		}
+		else if ( Briefing()->IsLeader( m_nLobbySlot ) )
+		{
+			m_pReadyCheckImage->SetImage( "swarm/PlayerList/LeaderIcon" );
+		}
 		else
 		{
 			m_pReadyCheckImage->SetImage( "swarm/HUD/TickBoxEmpty" );
@@ -75,3 +87,11 @@ void CNB_Lobby_Row_Small::UpdateDetails()
 	BaseClass::UpdateDetails();
 }
 
+void CNB_Lobby_Row_Small::UpdateChangingSlot()
+{
+	int nSlot = Briefing()->GetChangingWeaponSlot( m_nLobbySlot );
+	m_pChangingSlot[ 0 ]->SetVisible( nSlot == 1 );
+	m_pChangingSlot[ 1 ]->SetVisible( nSlot == 2 );
+	m_pChangingSlot[ 2 ]->SetVisible( nSlot == 3 );
+	m_pChangingSlot[ 3 ]->SetVisible( nSlot == 4 );
+}

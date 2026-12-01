@@ -55,7 +55,7 @@ void CASW_Extinguisher_Projectile::Spawn( void )
 	SetSize( -Vector(4,4,4), Vector(4,4,4) );
 	SetSolid( SOLID_BBOX );
 	SetGravity( 0.05f );
-	SetCollisionGroup( ASW_COLLISION_GROUP_SHOTGUN_PELLET );
+	SetCollisionGroup( ASW_COLLISION_GROUP_EXTINGUISHER_PELLETS );
 
 	SetTouch( &CASW_Extinguisher_Projectile::ProjectileTouch );
 
@@ -85,6 +85,9 @@ void CASW_Extinguisher_Projectile::ProjectileTouch( CBaseEntity *pOther )
 		//pFire->Extinguish(5);
 		//TouchedEnvFire();
 	//}
+	if ( !g_pGameRules || !g_pGameRules->ShouldCollide( GetCollisionGroup(), pOther->GetCollisionGroup() ) )
+		return;
+
 	if ( !pOther->IsSolid() || pOther->IsSolidFlagSet(FSOLID_VOLUME_CONTENTS) )
 		return;	
 
@@ -104,9 +107,10 @@ void CASW_Extinguisher_Projectile::ProjectileTouch( CBaseEntity *pOther )
 				if ( pFireChild )
 				{
 					pAnim->SetEffectEntity( NULL );
-					UTIL_Remove( pFireChild );				
-					pAnim->Extinguish();
+					UTIL_Remove( pFireChild );
 				}
+
+				pAnim->Extinguish();
 			}
 		}
 
@@ -215,6 +219,8 @@ void CASW_Extinguisher_Projectile::PhysicsSimulate()
 
 	if (asw_flamer_debug.GetBool())
 	{
+		NDebugOverlay::Box( GetAbsOrigin(), -Vector(4,4,4), Vector(4,4,4), 255, 0, 0, 255, 0.2f );
+
 		NDebugOverlay::Line( GetAbsOrigin(), GetAbsOrigin() + GetAbsVelocity() ,
 			255, 255, 0, true, 0.3f );
 		NDebugOverlay::Line( GetAbsOrigin(), GetAbsOrigin() + GetAbsVelocity() * gpGlobals->interval_per_tick,

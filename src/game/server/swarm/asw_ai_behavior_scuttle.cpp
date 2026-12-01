@@ -193,13 +193,12 @@ void CAI_ASW_ScuttleBehavior::GatherCommonConditions( )
 	}
 
 	int					nCount = 0;
-	//CAI_ASW_ScuttleBehavior	*pBehavior;
+	CAI_ASW_ScuttleBehavior	*pBehavior;
 
-	// TODO: Fixme to support this behavior
-	/*
-	for( int i = 0; i < ASWDirector()->GetNPCListCount(); i++ )
+	int iAliens = IAlienAutoList::AutoList().Count();
+	for ( int i = 0; i < iAliens; i++ )
 	{
-		CASW_Alien	*pAlien = ASWDirector()->GetNPCFromList( i );
+		CASW_Alien *pAlien = static_cast< CASW_Alien* >( IAlienAutoList::AutoList()[ i ] );
 		if ( !pAlien || !pAlien->IsAlive() || pAlien->GetBehavior( &pBehavior ) != NULL )
 		{
 			continue;
@@ -218,7 +217,6 @@ void CAI_ASW_ScuttleBehavior::GatherCommonConditions( )
 			}
 		}
 	}
-	*/
 
 	if ( pBestObject && nCount > 0 )
 	{
@@ -287,15 +285,14 @@ void CAI_ASW_ScuttleBehavior::StartTask( const Task_t *pTask )
 
 			Vector				vCenter;
 			int					nCount = 0;
-			//CAI_ASW_ScuttleBehavior	*pBehavior;
+			CAI_ASW_ScuttleBehavior	*pBehavior;
 
 			vCenter.Zero();
 
-			// TODO: Fixme to support this behavior
-			/*
-			for( int i = 0; i < ASWDirector()->GetNPCListCount(); i++ )
+			int iAliens = IAlienAutoList::AutoList().Count();
+			for ( int i = 0; i < iAliens; i++ )
 			{
-				CASW_Alien	*pAlien = ASWDirector()->GetNPCFromList( i );
+				CASW_Alien *pAlien = static_cast< CASW_Alien* >( IAlienAutoList::AutoList()[ i ] );
 				if ( !pAlien || !pAlien->IsAlive() || pAlien->GetBehavior( &pBehavior ) != NULL )
 				{
 					continue;
@@ -315,7 +312,6 @@ void CAI_ASW_ScuttleBehavior::StartTask( const Task_t *pTask )
 					}
 				}
 			}
-			*/
 
 			if ( nCount == 0 )
 			{

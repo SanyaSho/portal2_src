@@ -27,6 +27,7 @@ public:
 	//float	GetFireRate( void ) { return 0.07f; }	
 
 	virtual const float GetAutoAimAmount() { return 0.0f; }
+	virtual const float GetAutoAimRadiusScale() { return 1.0f; }
 	virtual const Vector& GetBulletSpread( void );
 	virtual void ItemPostFrame();
 	virtual void ItemBusyFrame();
@@ -46,6 +47,7 @@ public:
 	#else
 		DECLARE_PREDICTABLE();
 
+		virtual bool HasSecondaryExplosive( void ) const { return false; }
 		virtual float GetMuzzleFlashScale();
 		virtual bool GetMuzzleFlashRed();
 		virtual void OnMuzzleFlashed();
@@ -77,6 +79,7 @@ public:
 	float GetSpinRate() { return m_flSpinRate.Get(); }
 
 	CNetworkVar( float, m_flSpinRate );		// barrel spin speed
+	CNetworkVar( float, m_flPartialBullets );	// we fire a few shots per ammo bullet count
 
 	// Classification
 	virtual Class_T		Classify( void ) { return (Class_T) CLASS_ASW_MINIGUN; }

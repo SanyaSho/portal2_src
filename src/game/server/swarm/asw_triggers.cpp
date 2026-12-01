@@ -7,6 +7,7 @@
 #include "asw_gamerules.h"
 #include "asw_weapon.h"
 #include "asw_util_shared.h"
+#include "asw_melee_system.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -567,13 +568,53 @@ BEGIN_DATADESC( CASW_Marines_Past_Area )
 	DEFINE_INPUTFUNC( FIELD_VOID,	"MarineBehind",		InputMarineBehind ),
 END_DATADESC()
 
+IMPLEMENT_AUTO_LIST( IASW_Marines_Past_Area_List );
+
 CASW_Marines_Past_Area::CASW_Marines_Past_Area()
 {
 	m_MarinesPast.Purge();
 }
 
+void CASW_Marines_Past_Area::OnMarineKilled( CASW_Marine *pKilledMarine )
+{
+	int nMarineCount = 0;
+
+	CASW_Game_Resource *pGameResource = ASWGameResource();
+	if ( pGameResource )
+	{
+		for ( int i = 0; i < pGameResource->GetMaxMarineResources(); i++ )
+		{
+			CASW_Marine_Resource* pMR = pGameResource->GetMarineResource( i );
+			if ( !pMR )
+				continue;
+
+			CASW_Marine *pMarine = pMR->GetMarineEntity();
+			if ( !pMarine )
+				continue;
+
+			if ( pMarine != pKilledMarine && pMarine->IsAlive() )
+			{
+				nMarineCount++;
+			}
+		}
+	}
+
+	if ( pKilledMarine && m_MarinesPast.Find( pKilledMarine ) != m_MarinesPast.InvalidIndex() )
+	{
+		m_MarinesPast.FindAndRemove( pKilledMarine );
+	}
+
+	if ( ( m_iNumMarines != -1 && m_MarinesPast.Count() >= m_iNumMarines ) || 
+		 ( m_iNumMarines == -1 && nMarineCount > 0 && m_MarinesPast.Count() >= nMarineCount ) )
+	{
+		m_OutputMarinesPast.FireOutput( this, this );
+	}
+}
+
 void CASW_Marines_Past_Area::InputMarineInFront( inputdata_t &inputdata )
 {
+	int nMarineCount = 0;
+
 	bool bAddedMarine = false;
 	CBaseTrigger *pTrigger = dynamic_cast<CBaseTrigger*>( inputdata.pCaller );
 	CASW_Game_Resource *pGameResource = ASWGameResource();
@@ -589,6 +630,11 @@ void CASW_Marines_Past_Area::InputMarineInFront( inputdata_t &inputdata )
 			CASW_Marine *pMarine = pMR->GetMarineEntity();
 			if ( !pMarine )
 				continue;
+
+			if ( pMarine->IsAlive() )
+			{
+				nMarineCount++;
+			}
 
 			if ( pTrigger->IsTouching( pMarine ) )
 			{
@@ -608,14 +654,17 @@ void CASW_Marines_Past_Area::InputMarineInFront( inputdata_t &inputdata )
 			m_MarinesPast.AddToTail( pMarine );
 			bAddedMarine = true;
 
-			if ( m_MarinesPast.Count() >= m_iNumMarines )
+			if ( ( m_iNumMarines != -1 && m_MarinesPast.Count() >= m_iNumMarines ) || 
+				 ( m_iNumMarines == -1 && nMarineCount > 0 && m_MarinesPast.Count() >= nMarineCount ) )
 			{
 				m_OutputMarinesPast.FireOutput( pMarine, this );
 			}
 		}
 	}
 
-	if ( bAddedMarine && m_MarinesPast.Count() >= m_iNumMarines )
+	if ( bAddedMarine && 
+		 ( m_iNumMarines != -1 && m_MarinesPast.Count() >= m_iNumMarines ) || 
+		 ( m_iNumMarines == -1 && nMarineCount > 0 && m_MarinesPast.Count() >= nMarineCount ) )
 	{
 		m_OutputMarinesPast.FireOutput( inputdata.pActivator, this );
 	}
@@ -650,5 +699,55 @@ void CASW_Marines_Past_Area::InputMarineBehind( inputdata_t &inputdata )
 	else
 	{
 		m_MarinesPast.FindAndRemove( inputdata.pActivator );
+	}
+}
+
+// ===========================
+
+LINK_ENTITY_TO_CLASS( trigger_asw_marine_knockback, CASW_Marine_Knockback_Trigger );
+
+BEGIN_DATADESC( CASW_Marine_Knockback_Trigger )	
+	DEFINE_KEYFIELD( m_vecKnockbackDir, FIELD_VECTOR, "knockdir" ),
+
+	// Function Pointers
+	DEFINE_FUNCTION( KnockbackTriggerTouch ),
+
+	// Outputs
+	DEFINE_OUTPUT(m_OnKnockedBack, "OnKnockedBack")
+END_DATADESC()
+
+void CASW_Marine_Knockback_Trigger::Spawn( void )
+{
+	BaseClass::Spawn();
+
+	InitTrigger();
+
+	ASSERTSZ(m_iHealth == 0, "trigger_multiple with health");
+	SetTouch( &CASW_Marine_Knockback_Trigger::KnockbackTriggerTouch );
+}
+
+
+//-----------------------------------------------------------------------------
+// Purpose: Touch function. Activates the trigger.
+// Input  : pOther - The thing that touched us.
+//-----------------------------------------------------------------------------
+void CASW_Marine_Knockback_Trigger::KnockbackTriggerTouch(CBaseEntity *pOther)
+{
+	if ( PassesTriggerFilters(pOther) && pOther->Classify() == CLASS_ASW_MARINE )
+	{
+		CASW_Marine *pMarine = assert_cast<CASW_Marine*>( pOther );
+		if ( pMarine )
+		{
+			CASW_Melee_Attack *pAttack = pMarine->GetCurrentMeleeAttack();
+			if ( !pAttack || !( pAttack->m_nAttackID == CASW_Melee_System::s_nKnockdownBackwardAttackID || pAttack->m_nAttackID == CASW_Melee_System::s_nKnockdownForwardAttackID ) )
+			{
+				if ( pMarine->GetForcedActionRequest() == 0 )
+				{
+					pMarine->Knockdown( this, m_vecKnockbackDir, true );
+					m_hActivator = pOther;
+					m_OnKnockedBack.FireOutput(pOther, this);
+				}
+			}
+		}
 	}
 }

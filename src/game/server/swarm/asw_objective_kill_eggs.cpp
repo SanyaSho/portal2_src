@@ -36,4 +36,22 @@ void CASW_Objective_Kill_Eggs::EggKilled(CASW_Egg* pEgg)
 	{
 		SetComplete(true);
 	}
+	else
+	{
+		CReliableBroadcastRecipientFilter filter;
+		UserMessageBegin( filter, "ShowObjectives" );
+		WRITE_FLOAT( 5.0f );
+		MessageEnd();
+	}
+}
+
+float CASW_Objective_Kill_Eggs::GetObjectiveProgress()
+{
+	if ( m_iTargetKills <= 0 )
+		return BaseClass::GetObjectiveProgress();
+
+	float flProgress = (float) m_iCurrentKills.Get() / (float) m_iTargetKills.Get();
+	flProgress = clamp<float>( flProgress, 0.0f, 1.0f );
+
+	return flProgress;
 }

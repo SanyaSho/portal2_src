@@ -26,17 +26,32 @@
 LINK_ENTITY_TO_CLASS( env_sprite_clientside, CSprite );
 #endif
 
-void UTIL_ASW_EggGibs( const Vector &pos, const Vector &dir, int amount )
+void UTIL_ASW_EggGibs( const Vector &pos, int iFlags, int iEntIndex )
 {
-	CEffectData	data;
+#ifdef GAME_DLL
+	Vector vecOrigin = pos;
+	CPASFilter filter( vecOrigin );
+	UserMessageBegin( filter, "ASWEggEffects" );
+	WRITE_FLOAT( vecOrigin.x );
+	WRITE_FLOAT( vecOrigin.y );
+	WRITE_FLOAT( vecOrigin.z );
+	WRITE_SHORT( iFlags );
+	WRITE_SHORT( iEntIndex );
+	MessageEnd();
+#endif
+}
 
-	data.m_vOrigin = pos;
-	data.m_vNormal = dir;
-	data.m_flScale = (float)amount;
-
-	CPASFilter filter( data.m_vOrigin );
-	filter.SetIgnorePredictionCull(true);
-	DispatchEffect( filter, 0.0, "EggGibs", data );
+void UTIL_ASW_BuzzerDeath( const Vector &pos )
+{
+#ifdef GAME_DLL
+	Vector vecExplosionPos = pos;
+	CPASFilter filter( vecExplosionPos );
+	UserMessageBegin( filter, "ASWBuzzerDeath" );
+	WRITE_FLOAT( vecExplosionPos.x );
+	WRITE_FLOAT( vecExplosionPos.y );
+	WRITE_FLOAT( vecExplosionPos.z );
+	MessageEnd();
+#endif
 }
 
 void UTIL_ASW_DroneBleed( const Vector &pos, const Vector &dir, int amount )
@@ -45,15 +60,11 @@ void UTIL_ASW_DroneBleed( const Vector &pos, const Vector &dir, int amount )
 
 	data.m_vOrigin = pos;
 	data.m_vNormal = dir;
-	data.m_flScale = (float)amount;
-
-	CPASFilter filter( data.m_vOrigin );
-	filter.SetIgnorePredictionCull(true);
-	//DispatchEffect( filter, 0.0, "DroneBleed", data );
+	//data.m_flScale = (float)amount;
 
 	// todo: use filter?
 	QAngle	vecAngles;
-	VectorAngles( -data.m_vNormal, vecAngles );
+	VectorAngles( data.m_vNormal, vecAngles );
 	DispatchParticleEffect( "drone_shot", data.m_vOrigin, vecAngles );
 
 	//DispatchEffect( "DroneBleed", data );
@@ -82,12 +93,6 @@ void UTIL_ASW_BloodDrips( const Vector &origin, const Vector &direction, int col
 	if ( g_Language.GetInt() == LANGUAGE_GERMAN && color == BLOOD_COLOR_RED )
 		color = 0;
 
-	//if ( g_pGameRules->IsMultiplayer() )
-	//{
-		// scale up blood effect in multiplayer for better visibility
-		//amount *= 5;
-	//}
-
 	if ( amount > 255 )
 		amount = 255;
 
@@ -104,8 +109,11 @@ void UTIL_ASW_BloodDrips( const Vector &origin, const Vector &direction, int col
 		// Normal blood impact
 		//UTIL_ASW_BloodImpact( origin, direction, color, amount );
 		QAngle	vecAngles;
-		VectorAngles( -direction, vecAngles );
-		DispatchParticleEffect( "smallsplat", origin, vecAngles );
+		VectorAngles( direction, vecAngles );
+		if ( amount < 4 )
+			DispatchParticleEffect( "marine_bloodsplat_light", origin, vecAngles );
+		else
+			DispatchParticleEffect( "marine_bloodsplat_heavy", origin, vecAngles );
 	}
 }
 
@@ -130,18 +138,26 @@ void UTIL_ASW_MarineTakeDamage( const Vector &origin, const Vector &direction, i
 	AngleVectors( vecAngles, &vecForward, &vecRight, &vecUp );
 
 #ifdef CLIENT_DLL
-	CUtlReference<CNewParticleEffect> pEffect;
+	const char *pchEffectName = NULL;
 	if ( bFriendly )
-		pEffect = pMarine->ParticleProp()->Create( "marine_hit_blood_ff", PATTACH_CUSTOMORIGIN );
+		pchEffectName = "marine_hit_blood_ff";
 	else
-		pEffect = pMarine->ParticleProp()->Create( "marine_hit_blood", PATTACH_CUSTOMORIGIN );
+		pchEffectName = "marine_hit_blood";
 
-	pMarine->ParticleProp()->AddControlPoint( pEffect, 2, pMarine, PATTACH_ABSORIGIN_FOLLOW );
-	pEffect->SetControlPoint( 0, origin );//origin - pMarine->GetAbsOrigin()
-	pEffect->SetControlPointOrientation( 0, vecForward, vecRight, vecUp );
+	CUtlReference< CNewParticleEffect > pEffect;
+	pEffect = pMarine->ParticleProp()->Create( pchEffectName, PATTACH_CUSTOMORIGIN );
+
+	if ( pEffect )
+	{
+		pMarine->ParticleProp()->AddControlPoint( pEffect, 2, pMarine, PATTACH_ABSORIGIN_FOLLOW );
+		pEffect->SetControlPoint( 0, origin );//origin - pMarine->GetAbsOrigin()
+		pEffect->SetControlPointOrientation( 0, vecForward, vecRight, vecUp );
+	}
+	else
+	{
+		Warning( "Could not create effect for marine hurt: %s", pchEffectName );
+	}
 #endif
-	//DispatchParticleEffect( "marine_hit_blood_ff", origin, vecAngles, pMarine );
-	//DispatchParticleEffect( "marine_hit_blood", origin, vecAngles, pMarine );
 }
 
 void UTIL_ASW_GrenadeExplosion( const Vector &vecPos, float flRadius )

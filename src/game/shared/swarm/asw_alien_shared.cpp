@@ -20,6 +20,7 @@ extern ConVar showhitlocation;
 
 ConVar asw_drone_weak_from_behind( "asw_drone_weak_from_behind", "0", FCVAR_CHEAT | FCVAR_REPLICATED, "Drones take double damage from behind" );
 ConVar asw_alien_mining_laser_damage_scale( "asw_alien_mining_laser_damage_scale", "0.25f", FCVAR_CHEAT | FCVAR_REPLICATED );
+ConVar asw_alien_debug_death_style( "asw_alien_debug_death_style", "0", FCVAR_CHEAT | FCVAR_REPLICATED, "For debugging alien deaths" );
 
 void CASW_Alien::TraceAttack( const CTakeDamageInfo &info, const Vector &vecDir, trace_t *ptr )
 {
@@ -67,20 +68,19 @@ void CASW_Alien::TraceAttack( const CTakeDamageInfo &info, const Vector &vecDir,
 
 	AddMultiDamage( subInfo, this );
 #ifdef GAME_DLL
-	
 #else
 	CASW_Marine *pMarine = dynamic_cast<CASW_Marine*>( subInfo.GetAttacker() );
-	CASW_Player *pPlayerAttacer = NULL;
+	CASW_Player *pPlayerAttacker = NULL;
 
 	if ( pMarine )
 	{
-		pPlayerAttacer = pMarine->GetCommander();
+		pPlayerAttacker = pMarine->GetCommander();
 	}
 
 	IGameEvent * event = gameeventmanager->CreateEvent( "alien_hurt" );
 	if ( event )
 	{
-		event->SetInt( "attacker", ( pPlayerAttacer ? pPlayerAttacer->GetUserID() : 0 ) );
+		event->SetInt( "attacker", ( pPlayerAttacker ? pPlayerAttacker->GetUserID() : 0 ) );
 		event->SetInt( "entindex", entindex() );
 		event->SetInt( "amount", subInfo.GetDamage() );
 		gameeventmanager->FireEventClientSide( event );

@@ -6,6 +6,9 @@
 // $Date:         $
 // $NoKeywords: $
 //=============================================================================//
+
+#include "tier0/platform.h"
+
 #ifdef IS_WINDOWS_PC
 #include <windows.h>
 #endif

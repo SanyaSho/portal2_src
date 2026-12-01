@@ -12,6 +12,7 @@
 IMPLEMENT_CLIENTCLASS_DT( C_ASW_Use_Area, DT_ASW_Use_Area, CASW_Use_Area )
 	RecvPropEHandle( RECVINFO(m_hUseTarget) ),
 	RecvPropBool( RECVINFO(m_bUseAreaEnabled) ),
+	RecvPropEHandle( RECVINFO( m_hPanelProp ) ),
 END_RECV_TABLE()
 
 C_ASW_Use_Area::C_ASW_Use_Area()

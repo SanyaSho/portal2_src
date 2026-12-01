@@ -29,7 +29,7 @@ void CASW_Path_Utils_NPC::Spawn()
 {
 	CapabilitiesAdd( bits_CAP_MOVE_GROUND | bits_CAP_OPEN_DOORS );
 
-	SetModel( SWARM_DRONE_MODEL );
+	SetModel( SWARM_NEW_DRONE_MODEL );
 	NPCInit();
 
 	UTIL_SetSize(this, NAI_Hull::Mins(HULL_MEDIUMBIG), NAI_Hull::Maxs(HULL_MEDIUMBIG));
@@ -42,7 +42,7 @@ void CASW_Path_Utils_NPC::Spawn()
 
 void CASW_Path_Utils_NPC::Precache()
 {
-	PrecacheModel( SWARM_DRONE_MODEL );
+	PrecacheModel( SWARM_NEW_DRONE_MODEL );
 }
 
 
@@ -96,6 +96,19 @@ void asw_path_start_f()
 }
 ConCommand asw_path_start( "asw_path_start", asw_path_start_f, "mark start of pathfinding test", FCVAR_CHEAT );
 
+void CASW_Path_Utils::DebugDrawRoute( const Vector &vecStartPos, AI_Waypoint_t *pWaypoint )
+{
+	Vector vecLastPos = vecStartPos;
+	Msg(" Pathstart = %f %f %f\n", VectorExpand( g_vecPathStart ) );
+	while ( pWaypoint )		
+	{
+		Msg("  waypoint = %f %f %f\n", VectorExpand( pWaypoint->GetPos() ) );
+		DebugDrawLine( vecLastPos + Vector( 0, 0, 10 ) , pWaypoint->GetPos() + Vector( 0, 0, 10 ), 255, 0, 255, true, 30.0f );
+		vecLastPos = pWaypoint->GetPos();
+		pWaypoint = pWaypoint->GetNext();
+	}
+}
+
 void asw_path_end_f()
 {
 	CASW_Player *pPlayer = ToASW_Player(UTIL_GetCommandClient());
@@ -121,14 +134,6 @@ void asw_path_end_f()
 		Msg(" Route blocked by sealed/locked door\n" );
 	}
 
-	Vector vecLastPos = g_vecPathStart;
-	Msg(" Pathstart = %f %f %f\n", VectorExpand( g_vecPathStart ) );
-	while ( pWaypoint )		
-	{
-		Msg("  waypoint = %f %f %f\n", VectorExpand( pWaypoint->GetPos() ) );
-		DebugDrawLine( vecLastPos + Vector( 0, 0, 10 ) , pWaypoint->GetPos() + Vector( 0, 0, 10 ), 255, 0, 255, true, 30.0f );
-		vecLastPos = pWaypoint->GetPos();
-		pWaypoint = pWaypoint->GetNext();
-	}
+	ASWPathUtils()->DebugDrawRoute( g_vecPathStart, pWaypoint );
 }
 ConCommand asw_path_end( "asw_path_end", asw_path_end_f, "mark end of pathfinding test", FCVAR_CHEAT );

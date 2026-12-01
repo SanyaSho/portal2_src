@@ -18,6 +18,9 @@
 	#include "asw_aoegrenade_projectile.h"
 	#include "shot_manipulator.h"
 	#include "asw_marine_speech.h"
+	#include "asw_achievements.h"
+	#include "asw_marine_resource.h"
+	#include "asw_fail_advice.h"
 #endif
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -51,7 +54,7 @@ Color C_ASW_HealGrenade_Projectile::GetGrenadeColor( void )
 
 #else
 
-#define HEALGREN_MODEL "models/weapons/buffgrenade/buffgrenade.mdl"
+#define HEALGREN_MODEL "models/items/Mine/mine.mdl"
 
 LINK_ENTITY_TO_CLASS( asw_healgrenade_projectile, CASW_HealGrenade_Projectile );
 
@@ -73,13 +76,15 @@ CASW_HealGrenade_Projectile::CASW_HealGrenade_Projectile()
 
 	m_flHealPerSecond = 3.0f;
 	m_flHealAmountLeft = 0.0f;
+	m_nSkin = 2;
 }
 
 void CASW_HealGrenade_Projectile::Precache( void )
 {
-	PrecacheScriptSound( "ASW_BuffGrenade.IgniteBuffGrenade" );
-	PrecacheScriptSound( "ASW_BuffGrenade.BuffGrenadeLoop" );
-	PrecacheScriptSound( "ASW_BuffGrenade.Touch" );
+	PrecacheScriptSound( "ASW_MedGrenade.GrenadeActivate" );
+	PrecacheScriptSound( "ASW_MedGrenade.ActiveLoop" );
+	PrecacheScriptSound( "ASW_MedGrenade.StartBuff" );
+	PrecacheScriptSound( "ASW_MedGrenade.BuffLoop" );
 
 	PrecacheModel( "swarm/sprites/whiteglow1.vmt" );
 	PrecacheModel( "swarm/sprites/greylaser1.vmt" );
@@ -87,9 +92,19 @@ void CASW_HealGrenade_Projectile::Precache( void )
 	BaseClass::Precache();
 }
 
+float CASW_HealGrenade_Projectile::GetInfestationCureAmount()
+{
+	return m_flInfestationCureAmount;
+}
+
 float CASW_HealGrenade_Projectile::GetGrenadeGravity( void )
 {
 	return asw_healgrenade_gravity.GetFloat();
+}
+
+void CASW_HealGrenade_Projectile::OnBurnout( void )
+{
+	ASWFailAdvice()->OnMarineOverhealed( m_flHealAmountLeft );
 }
 
 bool CASW_HealGrenade_Projectile::ShouldTouchEntity( CBaseEntity *pEntity )
@@ -109,15 +124,16 @@ void CASW_HealGrenade_Projectile::DoAOE( CBaseEntity *pEntity )
 	if ( !pTargetMarine )
 		return;
 
-	CASW_Marine *pMarine = dynamic_cast< CASW_Marine* >( GetOwnerEntity() );
-	if ( !pMarine )
-		return;
-	
+	CASW_Marine *pMarine = dynamic_cast< CASW_Marine* >( GetOwnerEntity() ); // Carful! This might be null
+
 	float flBaseHealAmount = m_flHealPerSecond * ( gpGlobals->curtime - m_flLastDoAOE );
 
-	// At full health... multiplier is 1 + 0. At empty health multiplier is 1 + 3.
-	float flLowHealthMultiplier = ( 1.0f + 3.0f * ( 1.0f - ( static_cast< float >( pTargetMarine->GetHealth() ) / pTargetMarine->GetMaxHealth() ) ) );
-	float flHealAmount = MIN( flBaseHealAmount * flLowHealthMultiplier, pTargetMarine->GetMaxHealth() - pTargetMarine->GetHealth() );
+	// At full health... multiplier is 1 + 0. At empty health multiplier is 1 + 3.0.
+	float fHealthPercent = pTargetMarine->IsInfested() ? 0.0f : static_cast< float >( pTargetMarine->GetHealth() ) / pTargetMarine->GetMaxHealth();
+	float flLowHealthMultiplier = ( 1.0f + 3.0f * ( 1.0f - fHealthPercent ) );
+	float flHealAmount = MIN( flBaseHealAmount * flLowHealthMultiplier, pTargetMarine->GetMaxHealth() - ( pTargetMarine->GetHealth() + pTargetMarine->m_iSlowHealAmount ) );
+
+	float flHealUsed = flHealAmount;
 
 	if ( flHealAmount > 0.0f )
 	{
@@ -141,14 +157,28 @@ void CASW_HealGrenade_Projectile::DoAOE( CBaseEntity *pEntity )
 			IGameEvent * event = gameeventmanager->CreateEvent( "player_heal" );
 			if ( event )
 			{
-				CASW_Player *pPlayer = pMarine->GetCommander();
+				CASW_Player *pPlayer = NULL;
+				if ( pMarine )
+				{
+					pPlayer = pMarine->GetCommander();
+				}
 				event->SetInt( "userid", ( pPlayer ? pPlayer->GetUserID() : 0 ) );
 				event->SetInt( "entindex", pTargetMarine->entindex() );
 				gameeventmanager->FireEvent( event );
 			}
+
+			if ( pMarine )
+			{
+				CASW_Marine_Resource *pMR = pMarine->GetMarineResource();
+				if ( pMR && !pMR->m_bAwardedHealBeaconAchievement && m_hHealedEntities.Count() >= 4 && pMarine->IsInhabited() && pMarine->GetCommander() )
+				{
+					pMR->m_bAwardedHealBeaconAchievement = true;
+					//pMarine->GetCommander()->AwardAchievement( ACHIEVEMENT_ASW_GROUP_HEAL );
+				}
+			}
 		}
 
-		pTargetMarine->AddSlowHeal( flHealAmount, 1, pMarine );
+		pTargetMarine->AddSlowHeal( flHealAmount, 1, pMarine, this );
 
 		float flHalfHealTotal = m_flHealAmountTotal / 2.0f;
 
@@ -157,26 +187,39 @@ void CASW_HealGrenade_Projectile::DoAOE( CBaseEntity *pEntity )
 			ASWFailAdvice()->OnHealGrenadeUsedWell();
 		}
 
-		m_flHealAmountLeft -= flHealAmount;
+		m_flHealAmountLeft -= flHealUsed;
 
 		if ( m_flHealAmountLeft <= 0.0f )
 		{
 			m_flTimeBurnOut = gpGlobals->curtime;
 		}
 	
-		if ( ASWGameRules()->GetInfoHeal() )
+		if ( ASWGameRules()->GetInfoHeal() && pMarine )
 		{
 			ASWGameRules()->GetInfoHeal()->OnMarineHealed( pMarine, pTargetMarine, NULL );
+		}
+	}
+
+	if ( pTargetMarine->IsInfested() )
+	{
+		float fCurePercent = GetInfestationCureAmount();
+
+		// cure infestation
+		if ( fCurePercent > 0.0f )
+		{
+			// Cure infestation at 1/20th normal rate per second (the full 20 seconds or amount used does the full cure)
+			pTargetMarine->CureInfestation( pMarine, 1.0f - ( ( 1.0f - fCurePercent ) * ( flHealUsed / m_flHealAmountTotal ) * ( gpGlobals->curtime - m_flLastDoAOE ) ) );
 		}
 	}
 }
 
 CASW_AOEGrenade_Projectile* CASW_HealGrenade_Projectile::Grenade_Projectile_Create( const Vector &position, const QAngle &angles, const Vector &velocity,
 																							const AngularImpulse &angVelocity, CBaseEntity *pOwner,
-																							float flHealPerSecond, float flRadius, float flDuration, float flTotalHealAmount )
+																							float flHealPerSecond, float flInfestationCureAmount, float flRadius, float flDuration, float flTotalHealAmount )
 {
 	CASW_HealGrenade_Projectile *pGrenade = (CASW_HealGrenade_Projectile *)CreateEntityByName( "asw_healgrenade_projectile" );
 	pGrenade->m_flHealPerSecond = flHealPerSecond;
+	pGrenade->m_flInfestationCureAmount = flInfestationCureAmount;
 	pGrenade->m_flRadius = flRadius;
 	pGrenade->m_flDuration = flDuration;
 	pGrenade->m_flHealAmountLeft = flTotalHealAmount;
@@ -212,7 +255,7 @@ BEGIN_PREDICTION_DATA( CASW_Weapon_HealGrenade )
 	
 END_PREDICTION_DATA()
 
-LINK_ENTITY_TO_CLASS( asw_weapon_heal_grenade, CASW_Weapon_HealGrenade );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_weapon_heal_grenade, ASW_Weapon_HealGrenade );
 PRECACHE_WEAPON_REGISTER( asw_weapon_heal_grenade );
 
 #ifndef CLIENT_DLL
@@ -255,9 +298,10 @@ CASW_AOEGrenade_Projectile* CASW_Weapon_HealGrenade::CreateProjectile( const Vec
 	float flRadius = 100.0f;
 
 	float flHealthPerSecond = 3.0f;
+	float flInfestationCureAmount = MarineSkills()->GetSkillBasedValueByMarine( pMarine, ASW_MARINE_SKILL_XENOWOUNDS ) / 100.0f;
 
 	return CASW_HealGrenade_Projectile::Grenade_Projectile_Create( vecSrc, angles, vecVel, rotSpeed, pOwner,
-		flHealthPerSecond, flRadius, flDuration, flHealAmount );
+		flHealthPerSecond, flInfestationCureAmount, flRadius, flDuration, flHealAmount );
 }
 #endif
 
@@ -278,63 +322,67 @@ void CASW_Weapon_HealGrenade::PrimaryAttack( void )
 	bool bThisActive = (pMarine && pMarine->GetActiveWeapon() == this);
 #endif
 
-	// mine weapon is lost when all mines are gone
+	if ( !pMarine )
+		return;
+
+	// MUST call sound before removing a round from the clip of a CMachineGun
+	WeaponSound(SINGLE);
+
+	// sets the animation on the weapon model iteself
+	SendWeaponAnim( GetPrimaryAttackActivity() );
+
+	// sets the animation on the marine holding this weapon
+	//pMarine->SetAnimation( PLAYER_ATTACK1 );
+#ifndef CLIENT_DLL
+	Vector	vecSrc		= pMarine->Weapon_ShootPosition( );
+	Vector	vecAiming	= pPlayer->GetAutoaimVectorForMarine(pMarine, GetAutoAimAmount(), GetVerticalAdjustOnlyAutoAimAmount());	// 45 degrees = 0.707106781187
+
+	if ( !pMarine->IsInhabited() && vecSrc.DistTo( pMarine->m_vecOffhandItemSpot ) < 150.0f )
+	{
+		vecSrc.x = pMarine->m_vecOffhandItemSpot.x;
+		vecSrc.y = pMarine->m_vecOffhandItemSpot.y;
+		vecSrc.z += 50.0f;
+	}
+
+	QAngle ang = pPlayer->EyeAngles();
+	ang.x = 0;
+	ang.z = 0;
+	CShotManipulator Manipulator( vecAiming );
+	AngularImpulse rotSpeed(0,0,720);
+
+	// create a pellet at some random spread direction			
+	Vector newVel = Manipulator.ApplySpread(GetBulletSpread());
+	if ( pMarine->GetWaterLevel() != 3 )
+	{
+		CreateProjectile( vecSrc, ang, newVel, rotSpeed, pMarine );
+		pMarine->OnWeaponFired( this, 1 );
+	}
+
+	pMarine->GetMarineSpeech()->Chatter(CHATTER_MEDKIT);
+#endif
+
+	// decrement ammo
+	m_iClip1 -= 1;
+
+#ifndef CLIENT_DLL
+	// destroy if empty
 	if ( UsesClipsForAmmo1() && !m_iClip1 ) 
 	{
-		//Reload();
-#ifndef CLIENT_DLL
-		if (pMarine)
+		ASWFailAdvice()->OnMedSatchelEmpty();
+
+		pMarine->GetMarineSpeech()->Chatter( CHATTER_MEDS_NONE );
+
+		if ( pMarine )
 		{
 			pMarine->Weapon_Detach(this);
-			if (bThisActive)
+			if ( bThisActive )
 				pMarine->SwitchToNextBestWeapon(NULL);
 		}
 		Kill();
-#endif
+
 		return;
 	}
-
-	if (pMarine)		// firing from a marine
-	{
-		// MUST call sound before removing a round from the clip of a CMachineGun
-		WeaponSound(SINGLE);
-
-		// sets the animation on the weapon model iteself
-		SendWeaponAnim( GetPrimaryAttackActivity() );
-
-		//pMarine->DoAnimationEvent(PLAYERANIMEVENT_HEAL);
-
-		// sets the animation on the marine holding this weapon
-		//pMarine->SetAnimation( PLAYER_ATTACK1 );
-#ifndef CLIENT_DLL
-		Vector	vecSrc		= pMarine->Weapon_ShootPosition( );
-		Vector	vecAiming	= pPlayer->GetAutoaimVectorForMarine(pMarine, GetAutoAimAmount(), GetVerticalAdjustOnlyAutoAimAmount());	// 45 degrees = 0.707106781187
-
-		QAngle ang = pPlayer->EyeAngles();
-		ang.x = 0;
-		ang.z = 0;
-		CShotManipulator Manipulator( vecAiming );
-		AngularImpulse rotSpeed(0,0,720);
-
-		// create a pellet at some random spread direction			
-		Vector newVel = Manipulator.ApplySpread(GetBulletSpread());
-		if ( pMarine->GetWaterLevel() != 3 )
-		{
-			//newVel *= 1.0f;
-
-			CreateProjectile( vecSrc, ang, newVel, rotSpeed, pMarine );
-		}
-
-		pMarine->GetMarineSpeech()->Chatter(CHATTER_MINE_DEPLOYED);	// TODO: New response for dropping a heal beacon
 #endif
-		// decrement ammo
-		m_iClip1 -= 1;
-
-#ifndef CLIENT_DLL
-		DestroyIfEmpty( true );
-#endif
-
-	}
 
 	m_flSoonestPrimaryAttack = gpGlobals->curtime + GetRefireTime();
 	if (m_iClip1 > 0)		// only force the fire wait time if we have ammo for another shot

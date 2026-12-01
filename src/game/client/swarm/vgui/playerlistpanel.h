@@ -5,7 +5,7 @@
 #endif
 
 #include <vgui/VGUI.h>
-#include <vgui_controls/Panel.h>
+#include <vgui_controls/EditablePanel.h>
 
 namespace vgui
 {
@@ -14,6 +14,8 @@ namespace vgui
 	class Label;
 };
 class ImageButton;
+class CNB_Header_Footer;
+class CNB_Button;
 
 class PlayerListLine;
 
@@ -21,9 +23,9 @@ class PlayerListLine;
 
 // shows all the players in the current game, along with some info and buttons to vote kick or promote them,
 //  and buttons for map voting
-class PlayerListPanel : public vgui::Panel
+class PlayerListPanel : public vgui::EditablePanel
 {
-	DECLARE_CLASS_SIMPLE( PlayerListPanel, vgui::Panel );
+	DECLARE_CLASS_SIMPLE( PlayerListPanel, vgui::EditablePanel );
 public:
 	PlayerListPanel(vgui::Panel *parent, const char *name);
 	virtual ~PlayerListPanel();
@@ -36,7 +38,7 @@ public:
 	void KickClicked(PlayerListLine* pLine);
 	void LeaderClicked(PlayerListLine* pLine);
 
-	vgui::ImagePanel* m_pBackDrop;
+	CNB_Header_Footer *m_pHeaderFooter;
 	vgui::Label *m_pPlayerHeader;
 	vgui::Label *m_pMarinesHeader;
 	vgui::Label *m_pPingHeader;
@@ -58,26 +60,25 @@ public:
 	
 	vgui::Panel* m_pVoteBackground;
 	vgui::Label* m_pStartVoteTitle;
-	ImageButton* m_pStartMapVoteButton;
-	ImageButton* m_pStartCampaignVoteButton;
+	CNB_Button* m_pStartCampaignVoteButton;
 	ImageButton* m_pStartSavedCampaignVoteButton;
 
-	ImageButton* m_pRestartMissionButton;
+	CNB_Button* m_pRestartMissionButton;
 	vgui::Panel* m_pLeaderButtonsBackground;
 
 	vgui::Label* m_pCurrentVoteTitle;
-	ImageButton* m_pVoteYesButton;
-	ImageButton* m_pVoteNoButton;
+	CNB_Button* m_pVoteYesButton;
+	CNB_Button* m_pVoteNoButton;
 	vgui::Label* m_pYesVotesLabel;
 	vgui::Label* m_pNoVotesLabel;
 	vgui::Label* m_pMapNameLabel;
 	vgui::Label* m_pCounterLabel;
-	vgui::ImagePanel* m_pClockImage;
 
 	char m_szMapName[64];
 	int m_iNoCount;
 	int m_iYesCount;
 	int m_iSecondsLeft;
+	bool m_bVoteMapInstalled;
 
 	vgui::Label* m_pServerLabel;
 	vgui::Label* m_pMissionLabel;

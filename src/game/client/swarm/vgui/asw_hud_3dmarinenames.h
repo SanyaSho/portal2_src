@@ -66,7 +66,6 @@ public:
 	CPanelAnimationVar( vgui::HFont, m_hPlayerNameFont, "PlayerNameFont", "DefaultSmall" );
 	CPanelAnimationVar( vgui::HFont, m_hMarineHealthFont, "MarineHealthFont", "Default" );
 	CPanelAnimationVarAliasType( int, m_nMarinePointerTexture, "MarinePointerTexture", "vgui/swarm/HUD/MarinePointer", "textureid" );
-	CPanelAnimationVarAliasType( int, m_nMarinePointerSnatchedTexture, "MarinePointerTexture", "vgui/swarm/HUD/MarinePointerSnatched", "textureid" );
 	CPanelAnimationVarAliasType( int, m_nBlackBarTexture, "BlackBarTexture", "vgui/swarm/HUD/ASWHUDBlackBar", "textureid" );	
 	CPanelAnimationVarAliasType( int, m_nAutoaimCrosshairTexture, "AutoaimCrosshairTexture", "vgui/swarm/HUD/AutoAimCrosshair", "textureid" );	
 	CPanelAnimationVarAliasType( int, m_nWhiteTexture, "WhiteTexture", "vgui/white", "textureid" );
@@ -77,7 +76,7 @@ public:
 	CPanelAnimationVarAliasType( int, m_nMedicClassIcon, "MedicClassIcon", "vgui/swarm/ClassIcons/MedicClassIcon", "textureid" );
 	CPanelAnimationVarAliasType( int, m_nTechClassIcon, "TechClassIcon", "vgui/swarm/ClassIcons/TechClassIcon", "textureid" );
 	CPanelAnimationVarAliasType( int, m_nTalkingIcon, "TalkingIcon", "voice/voice_icon_hud", "textureid" );
-	CPanelAnimationVarAliasType( int, m_nActiveReloadBarBG, "ActiveReloadBarBG", "vgui/swarm/HUD/HorizHealthBar", "textureid" );
+	CPanelAnimationVarAliasType( int, m_nFastReloadBarBG, "FastReloadBarBG", "vgui/swarm/HUD/HorizHealthBar", "textureid" );
 
 private:
 	inline float GetHealthBarMaxWidth( bool bKnockedOut )		const;
@@ -91,8 +90,8 @@ private:
 
 	float m_flLastReloadProgress;
 	float m_flLastNextAttack;
-	float m_flLastActiveReloadStart;
-	float m_flLastActiveReloadEnd;
+	float m_flLastFastReloadStart;
+	float m_flLastFastReloadEnd;
 };
 
 

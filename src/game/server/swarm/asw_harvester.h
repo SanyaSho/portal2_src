@@ -70,6 +70,7 @@ public:
 	virtual bool ShouldPlayIdleSound();
 	
 	virtual bool IsHeavyDamage( const CTakeDamageInfo &info );
+	virtual bool CanBePushedAway();
 
 	float m_fLastLayTime;		// last time we laid a critter
 	int m_iCrittersAlive;		// how many spawned critters we currently have

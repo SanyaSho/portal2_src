@@ -45,9 +45,9 @@
 // vgui controls
 #include "vgui/ILocalize.h"
 
-#include "netmessages.h"
 
-#ifndef _GAMECONSOLE
+
+#ifndef _X360
 #include "steam/steam_api.h"
 #endif
 
@@ -59,9 +59,6 @@
 
 using namespace BaseModUI;
 using namespace vgui;
-
-//setup in GameUI_Interface.cpp
-extern const char *COM_GetModDirectory( void );
 
 ConVar x360_audio_english("x360_audio_english", "0", 0, "Keeps track of whether we're forcing english in a localized language." );
 
@@ -106,7 +103,7 @@ struct X360MarketPlaceEntryPoint
 };
 static X360MarketPlaceEntryPoint g_MarketplaceEntryPoint;
 
-#ifdef _GAMECONSOLE
+#ifdef _X360
 struct X360MarketPlaceQuery
 {
 	uint64 uiOfferID;
@@ -118,7 +115,7 @@ static CUtlVector< X360MarketPlaceQuery * > g_arrMarketPlaceQueries;
 
 static void GoToMarketplaceForOffer()
 {
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	// Stop installing to the hard drive, otherwise STFC fragmentation hazard, as multiple non sequential HDD writes will occur.
 	// This needs to be done before the DLC might be downloaded to the HDD, otherwise it could be fragmented.
 	// We restart the installer on DLC download completion. We do not handle the cancel/abort case. The installer
@@ -154,7 +151,7 @@ static void GoToMarketplaceForOffer()
 
 static void ShowMarketplaceUiForOffer()
 {
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	// Stop installing to the hard drive, otherwise STFC fragmentation hazard, as multiple non sequential HDD writes will occur.
 	// This needs to be done before the DLC might be downloaded to the HDD, otherwise it could be fragmented.
 	// We restart the installer on DLC download completion. We do not handle the cancel/abort case. The installer
@@ -171,7 +168,7 @@ static void ShowMarketplaceUiForOffer()
 #endif
 }
 
-#ifdef _GAMECONSOLE
+#ifdef _X360
 CON_COMMAND( x360_marketplace_offer, "Get a known offer from x360 marketplace" )
 {
 	if ( args.ArgC() != 4 )
@@ -204,7 +201,7 @@ bool CUIGameData::m_bModuleShutDown = false;
 
 //=============================================================================
 CUIGameData::CUIGameData() :
-#if !defined( _GAMECONSOLE ) && !defined( NO_STEAM )
+#if !defined( _X360 ) && !defined( NO_STEAM )
 	m_CallbackPersonaStateChanged( this, &CUIGameData::Steam_OnPersonaStateChanged ),
 #endif
 	m_CGameUIPostInit( false )
@@ -257,7 +254,7 @@ void CUIGameData::Shutdown()
 	}
 }
 
-#ifdef _GAMECONSOLE
+#ifdef _X360
 CON_COMMAND( ui_fake_connection_problem, "" )
 {
 	int numMilliSeconds = 1000;
@@ -348,7 +345,7 @@ void CUIGameData::OnSetStorageDeviceId( int iController, uint nDeviceId )
 		m_pSelectStorageClient->OnDeviceFail( ISelectStorageDeviceClient::FAIL_NOT_SELECTED );
 		m_pSelectStorageClient = NULL;
 	}
-	else if ( xboxsystem->DeviceCapacityAdequate( iController, nDeviceId, COM_GetModDirectory() ) == false )
+	else if ( xboxsystem->DeviceCapacityAdequate( iController, nDeviceId, engine->GetModDirectory() ) == false )
 	{
 		CloseWaitScreen( NULL, "ReportDeviceFull" );
 		m_pSelectStorageClient->OnDeviceFail( ISelectStorageDeviceClient::FAIL_FULL );
@@ -375,7 +372,7 @@ bool CUIGameData::CanPlayer2Join()
 	if ( demo_ui_enable.GetString()[0] )
 		return false;
 
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	if ( XBX_GetNumGameUsers() != 1 )
 		return false;
 
@@ -394,7 +391,7 @@ bool CUIGameData::CanPlayer2Join()
 //=============================================================================
 void CUIGameData::OpenFriendRequestPanel(int index, uint64 playerXuid)
 {
-#ifdef _GAMECONSOLE 
+#ifdef _X360 
 	XShowFriendRequestUI(index, playerXuid);
 #endif
 }
@@ -402,7 +399,7 @@ void CUIGameData::OpenFriendRequestPanel(int index, uint64 playerXuid)
 //=============================================================================
 void CUIGameData::OpenInviteUI( char const *szInviteUiType )
 {
-#ifdef _GAMECONSOLE 
+#ifdef _X360 
 	int iSlot = CBaseModPanel::GetSingleton().GetLastActiveUserId();
 	int iCtrlr = XBX_GetUserIsGuest( iSlot ) ? XBX_GetPrimaryUserId() : XBX_GetUserId( iSlot );
 	
@@ -430,7 +427,7 @@ void CUIGameData::OpenInviteUI( char const *szInviteUiType )
 
 void CUIGameData::ExecuteOverlayCommand( char const *szCommand )
 {
-#if !defined( _GAMECONSOLE ) && !defined( NO_STEAM )
+#if !defined( _X360 ) && !defined( NO_STEAM )
 	if ( steamapicontext && steamapicontext->SteamFriends() &&
 		 steamapicontext->SteamUtils() && steamapicontext->SteamUtils()->IsOverlayEnabled() )
 	{
@@ -449,7 +446,7 @@ void CUIGameData::ExecuteOverlayCommand( char const *szCommand )
 //=============================================================================
 bool CUIGameData::SignedInToLive()
 {
-#ifdef _GAMECONSOLE
+#ifdef _X360
 
 	if ( XBX_GetNumGameUsers() <= 0 ||
 		 XBX_GetPrimaryUserIsGuest() )
@@ -471,7 +468,7 @@ bool CUIGameData::SignedInToLive()
 
 bool CUIGameData::AnyUserSignedInToLiveWithMultiplayerDisabled()
 {
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	if ( XBX_GetNumGameUsers() <= 0 ||
 		XBX_GetPrimaryUserIsGuest() )
 		return false;
@@ -490,7 +487,7 @@ bool CUIGameData::AnyUserSignedInToLiveWithMultiplayerDisabled()
 
 bool CUIGameData::CheckAndDisplayErrorIfOffline( CBaseModFrame *pCallerFrame, char const *szMsg )
 {
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	bool bOnlineFound = false;
 	if ( XBX_GetNumGameUsers() > 0 &&
 		!XBX_GetPrimaryUserIsGuest() )
@@ -516,7 +513,7 @@ bool CUIGameData::CheckAndDisplayErrorIfOffline( CBaseModFrame *pCallerFrame, ch
 
 bool CUIGameData::CheckAndDisplayErrorIfNotSignedInToLive( CBaseModFrame *pCallerFrame )
 {
-	if ( !IsGameConsole() )
+	if ( !IsX360() )
 		return false;
 
 	if ( SignedInToLive() )
@@ -528,7 +525,7 @@ bool CUIGameData::CheckAndDisplayErrorIfNotSignedInToLive( CBaseModFrame *pCalle
 	{
 		szMsg = "#L4D360UI_MsgBx_NeedLiveNonGoldMsg";
 
-#ifdef _GAMECONSOLE
+#ifdef _X360
 		// Show the splitscreen version if there are 2 non-guest accounts
 		if ( XBX_GetNumGameUsers() > 1 && XBX_GetUserIsGuest( 0 ) == false && XBX_GetUserIsGuest( 1 ) == false )
 		{
@@ -540,7 +537,7 @@ bool CUIGameData::CheckAndDisplayErrorIfNotSignedInToLive( CBaseModFrame *pCalle
 	{
 		szMsg = "#L4D360UI_MsgBx_NeedLiveSinglescreenMsg";
 
-#ifdef _GAMECONSOLE
+#ifdef _X360
 		// Show the splitscreen version if there are 2 non-guest accounts
 		if ( XBX_GetNumGameUsers() > 1 && XBX_GetUserIsGuest( 0 ) == false && XBX_GetUserIsGuest( 1 ) == false )
 		{
@@ -615,7 +612,7 @@ bool CUIGameData::IsXUIOpen()
 	return m_bXUIOpen;
 }
 
-void CUIGameData::OpenWaitScreen( const char * messageText, float minDisplayTime, KeyValues *pSettings )
+void CUIGameData::OpenWaitScreen( const char * messageText, float minDisplayTime, KeyValues *pSettings, float maxDisplayTime )
 {
 	if ( UI_IsDebug() )
 	{
@@ -642,6 +639,7 @@ void CUIGameData::OpenWaitScreen( const char * messageText, float minDisplayTime
 		waitScreen->SetNavBack( backFrame );
 		waitScreen->ClearData();
 		waitScreen->AddMessageText( messageText, minDisplayTime );
+		waitScreen->SetMaxDisplayTime( maxDisplayTime );
 	}
 }
 
@@ -742,7 +740,7 @@ void CUIGameData::FinishPasswordUI( bool bOk )
 
 IImage *CUIGameData::GetAvatarImage( XUID playerID )
 {
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	return NULL;
 #else
 	if ( !playerID )
@@ -772,7 +770,7 @@ IImage *CUIGameData::GetAvatarImage( XUID playerID )
 	}
 
 	return pImage;
-#endif // !_GAMECONSOLE
+#endif // !_X360
 }
 
 char const * CUIGameData::GetPlayerName( XUID playerID, char const *szPlayerNameSpeculative )
@@ -781,7 +779,7 @@ char const * CUIGameData::GetPlayerName( XUID playerID, char const *szPlayerName
 	if ( cl_names_debug.GetInt() )
 		return "WWWWWWWWWWWWWWW";
 
-#if !defined( _GAMECONSOLE ) && !defined( NO_STEAM )
+#if !defined( _X360 ) && !defined( NO_STEAM )
 	if ( steamapicontext && steamapicontext->SteamUtils() &&
 		steamapicontext->SteamFriends() && steamapicontext->SteamUser() )
 	{
@@ -803,7 +801,7 @@ char const * CUIGameData::GetPlayerName( XUID playerID, char const *szPlayerName
 	return szPlayerNameSpeculative;
 }
 
-#if !defined( _GAMECONSOLE ) && !defined( NO_STEAM )
+#if !defined( _X360 ) && !defined( NO_STEAM )
 void CUIGameData::Steam_OnPersonaStateChanged( PersonaStateChange_t *pParam )
 {
 	if ( !pParam->m_ulSteamID )
@@ -916,7 +914,7 @@ void CUIGameData::OnEvent( KeyValues *pEvent )
 	}
 	else if ( !Q_stricmp( "OnProfileUnavailable", szEvent ) )
 	{
-#if defined( _DEMO ) && defined( _GAMECONSOLE )
+#if defined( _DEMO ) && defined( _X360 )
 		return;
 #endif
 		// Activate game ui to see the dialog
@@ -1013,7 +1011,7 @@ void CUIGameData::OnEvent( KeyValues *pEvent )
 	}
 	else if ( !Q_stricmp( "OnSysStorageDevicesChanged", szEvent ) )
 	{
-#if defined( _DEMO ) && defined( _GAMECONSOLE )
+#if defined( _DEMO ) && defined( _X360 )
 		return;
 #endif
 
@@ -1131,7 +1129,7 @@ void CUIGameData::OnEvent( KeyValues *pEvent )
 
 			confirmation->SetUsageData(data);
 
-#ifdef _GAMECONSOLE
+#ifdef _X360
 			// When a confirmation shows up it prevents attract screen from opening, so reset user slots here:
 			XBX_ResetUserIdSlots();
 			XBX_SetPrimaryUserId( XBX_INVALID_USER_ID );
@@ -1160,7 +1158,7 @@ void CUIGameData::OnEvent( KeyValues *pEvent )
 			{ "Kicked and banned", "#SessionError_Kicked", RemapText_t::MATCH_SUBSTR },
 			{ "You have been voted off", "#SessionError_Kicked", RemapText_t::MATCH_SUBSTR },
 			{ "All players idle", "#L4D_ServerShutdownIdle", RemapText_t::MATCH_SUBSTR },
-#ifdef _GAMECONSOLE
+#ifdef _X360
 			{ "", "#DisconnectReason_Unknown", RemapText_t::MATCH_START },	// Catch all cases for X360
 #endif
 			{ NULL, NULL, RemapText_t::MATCH_FULL }
@@ -1330,7 +1328,8 @@ void CUIGameData::OnEvent( KeyValues *pEvent )
 
 bool GameModeHasDifficulty( char const *szGameMode )
 {
-	return !Q_stricmp( szGameMode, "coop" ) || !Q_stricmp( szGameMode, "realism" );
+	return true;	// all alien swarm game modes have difficulty
+	//return !Q_stricmp( szGameMode, "campaign" ) || !Q_stricmp( szGameMode, "single_mission" );
 }
 
 char const * GameModeGetDefaultDifficulty( char const *szGameMode )

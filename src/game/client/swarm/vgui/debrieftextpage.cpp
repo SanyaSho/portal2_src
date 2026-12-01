@@ -6,6 +6,7 @@
 #include "asw_gamerules.h"
 #include "WrappedLabel.h"
 #include "c_asw_debrief_stats.h"
+#include "nb_island.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include <tier0/memdbgon.h>
@@ -14,28 +15,24 @@ DebriefTextPage::DebriefTextPage(vgui::Panel *parent, const char *name) : vgui::
 {	
 	m_bMissionSuccess = ( ASWGameRules() ? ASWGameRules()->GetMissionSuccess() : false );
 
+	m_pBackground = new CNB_Island( this, "BackgroundIsland" );
+	m_pBackground->m_pTitle->SetText( m_bMissionSuccess ? "#asw_debrief_complete" : "#asw_debrief_failed" );
+
 	for (int i=0;i<ASW_NUM_DEBRIEF_PARAS;i++)
 	{
 		m_pPara[i] = new vgui::WrappedLabel(this, "DebriefLabel", "");
-	}
-
-	m_pTitle = new vgui::Label(this, "DebriefTitleLabel", m_bMissionSuccess ? "#asw_debrief_complete" : "#asw_debrief_failed" );
+		m_pPara[i]->SetZPos( 5 );
+	}	
 
 	m_hDebriefStats = NULL;
-	m_fNextStringUpdateTime = 0;
+	m_bStringUpdated = false;
 }
 
 void DebriefTextPage::ApplySchemeSettings(vgui::IScheme *pScheme)
 {
 	BaseClass::ApplySchemeSettings(pScheme);
 
-	SetBgColor(pScheme->GetColor("DarkBlueTrans", Color(0,0,0,64)));
-	SetPaintBackgroundEnabled(true);
-	SetPaintBackgroundType(0);
-
-	m_pTitle->SetContentAlignment(vgui::Label::a_north);
-	m_pTitle->SetFont( pScheme->GetFont( "DefaultLarge", IsProportional() ) );
-	m_pTitle->SetFgColor(pScheme->GetColor("White", Color(255,255,255,255)));	
+	SetPaintBackgroundEnabled( false );
 
 	for (int i=0;i<ASW_NUM_DEBRIEF_PARAS;i++)
 	{
@@ -48,6 +45,8 @@ void DebriefTextPage::ApplySchemeSettings(vgui::IScheme *pScheme)
 void DebriefTextPage::PerformLayout()
 {
 	BaseClass::PerformLayout();
+
+	m_pBackground->SetBounds( 0, 0, GetWide(), GetTall() );
 
 	LayoutStrings();	
 }
@@ -73,13 +72,13 @@ void DebriefTextPage::OnThink()
 		if (pTemp)
 		{
 			m_hDebriefStats = pTemp;
-			m_fNextStringUpdateTime = 0;
+			m_bStringUpdated = false;
 		}
 	}
-	else if (gpGlobals->curtime > m_fNextStringUpdateTime)
+	else if ( !m_bStringUpdated )
 	{
 		UpdateStrings();
-		m_fNextStringUpdateTime = gpGlobals->curtime + 1.0f;
+		m_bStringUpdated = true;
 	}
 }
 
@@ -120,11 +119,8 @@ void DebriefTextPage::LayoutStrings()
 	int ypos = padding;
 	int text_wide = GetWide() - padding * 2;
 
-	m_pTitle->SetBounds(left_edge, ypos, text_wide, ScreenHeight());
-	m_pTitle->InvalidateLayout(true);
 	int w, t;
-	m_pTitle->GetTextImage()->GetContentSize(w, t);
-	ypos += t + ScreenHeight() * 0.03f;
+	ypos += YRES( 25 );
 
 	for (int i=0;i<ASW_NUM_DEBRIEF_PARAS;i++)
 	{

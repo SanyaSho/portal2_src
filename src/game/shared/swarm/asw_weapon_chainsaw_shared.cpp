@@ -13,6 +13,7 @@
 #include "c_asw_marine.h"
 #include "ivieweffects.h"
 #include "c_te_effect_dispatch.h"
+#include "prediction.h"
 #include "fx.h"
 #define CASW_Player C_ASW_Player
 #define CASW_Marine C_ASW_Marine
@@ -32,6 +33,7 @@
 #include "engine/IEngineSound.h"
 #include "IEffects.h"
 
+#include "asw_marine_skills.h"
 #include "shake.h"
 #include "asw_util_shared.h"
 #include "asw_weapon_chainsaw_shared.h"
@@ -56,27 +58,26 @@ END_NETWORK_TABLE()
 #if defined( CLIENT_DLL )
 BEGIN_PREDICTION_DATA( CASW_Weapon_Chainsaw )
 	DEFINE_FIELD( m_fireState, FIELD_INTEGER ),
-	DEFINE_FIELD( m_flAmmoUseTime, FIELD_TIME ),
-	DEFINE_FIELD( m_flShakeTime, FIELD_TIME ),
-	DEFINE_FIELD( m_flStartFireTime, FIELD_TIME ),
-	DEFINE_FIELD( m_flDmgTime, FIELD_TIME ),
-	DEFINE_FIELD( m_flFireAnimTime, FIELD_TIME ),
-	DEFINE_FIELD( m_flLastHitTime, FIELD_TIME ),
+	DEFINE_FIELD( m_flAmmoUseTime, FIELD_FLOAT ),
+	DEFINE_FIELD( m_flShakeTime, FIELD_FLOAT ),
+	DEFINE_FIELD( m_flStartFireTime, FIELD_FLOAT ),
+	DEFINE_FIELD( m_flDmgTime, FIELD_FLOAT ),
+	DEFINE_FIELD( m_flFireAnimTime, FIELD_FLOAT ),
+	DEFINE_FIELD( m_flLastHitTime, FIELD_FLOAT ),
 END_PREDICTION_DATA()
 #endif
 
-LINK_ENTITY_TO_CLASS( asw_weapon_chainsaw, CASW_Weapon_Chainsaw );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_weapon_chainsaw, ASW_Weapon_Chainsaw );
 PRECACHE_WEAPON_REGISTER( asw_weapon_chainsaw );
 
 #ifndef CLIENT_DLL
 BEGIN_DATADESC( CASW_Weapon_Chainsaw )
 	DEFINE_FIELD( m_fireState, FIELD_INTEGER ),
-	DEFINE_FIELD( m_flAmmoUseTime, FIELD_TIME ),
-	DEFINE_FIELD( m_flShakeTime, FIELD_TIME ),
-	DEFINE_FIELD( m_flStartFireTime, FIELD_TIME ),
-	DEFINE_FIELD( m_flDmgTime, FIELD_TIME ),
-	DEFINE_FIELD( m_flFireAnimTime, FIELD_TIME ),
-	DEFINE_FIELD( m_hSprite, FIELD_EHANDLE ),
+	DEFINE_FIELD( m_flAmmoUseTime, FIELD_FLOAT ),
+	DEFINE_FIELD( m_flShakeTime, FIELD_FLOAT ),
+	DEFINE_FIELD( m_flStartFireTime, FIELD_FLOAT ),
+	DEFINE_FIELD( m_flDmgTime, FIELD_FLOAT ),
+	DEFINE_FIELD( m_flFireAnimTime, FIELD_FLOAT ),
 	DEFINE_FIELD( m_hBeam, FIELD_EHANDLE ),
 	DEFINE_FIELD( m_hNoise, FIELD_EHANDLE ),
 END_DATADESC()
@@ -125,14 +126,13 @@ CASW_Weapon_Chainsaw::~CASW_Weapon_Chainsaw()
 void CASW_Weapon_Chainsaw::Precache( void )
 {
     PrecacheScriptSound( "ASW_Chainsaw.Start" );
-	//PrecacheScriptSound( "ASW_Chainsaw.IdleLoop" );
 	PrecacheScriptSound( "ASW_Chainsaw.Stop" );
 	PrecacheScriptSound( "ASW_Chainsaw.attackOn" );
-	//PrecacheScriptSound( "ASW_Chainsaw.AttackLoop" );
 	PrecacheScriptSound( "ASW_Chainsaw.attackOff" );
 
 	PrecacheModel( ASW_CHAINSAW_BEAM_SPRITE );
 	PrecacheModel( ASW_CHAINSAW_FLARE_SPRITE );
+	PrecacheParticleSystem( "mining_laser_exhaust" );
 
 	BaseClass::Precache();
 }
@@ -231,9 +231,6 @@ void CASW_Weapon_Chainsaw::PrimaryAttack( void )
 
 			m_flAmmoUseTime = gpGlobals->curtime;// start using ammo ASAP.
 
-            StopAttackOffSound();
-			StartChainsawSound();
-
 			SendWeaponAnim( ACT_VM_PRIMARYATTACK );
 						
 			m_flShakeTime = 0;
@@ -249,6 +246,9 @@ void CASW_Weapon_Chainsaw::PrimaryAttack( void )
 		case FIRE_STARTUP:
 		{
 			Fire( vecSrc, vecAiming );
+#ifndef CLIENT_DLL
+			pMarine->OnWeaponFired( this, 1 );
+#endif
 		
 			if ( gpGlobals->curtime >= ( m_flStartFireTime + ASW_CHAINSAW_CHARGE_UP_TIME ) )
 			{
@@ -269,6 +269,9 @@ void CASW_Weapon_Chainsaw::PrimaryAttack( void )
 		case FIRE_CHARGE:
 		{
 			Fire( vecSrc, vecAiming );
+#ifndef CLIENT_DLL
+			pMarine->OnWeaponFired( this, 1 );
+#endif
 		
 			if ( !HasAmmo() )
 			{
@@ -289,17 +292,8 @@ void CASW_Weapon_Chainsaw::Fire( const Vector &vecOrigSrc, const Vector &vecDir 
 		return;
 	}
 
-	//CSoundEnt::InsertSound( SOUND_COMBAT, GetAbsOrigin(), 450, 0.1 );
-    //WeaponSound( SINGLE );
-
-	Vector vecDest	= vecOrigSrc + (vecDir * ASW_CHAINSAW_RANGE);
-
-	trace_t	tr;
-	//UTIL_TraceLine( vecOrigSrc, vecDest, MASK_SHOT, pMarine, COLLISION_GROUP_NONE, &tr );
-	UTIL_TraceHull( vecOrigSrc, vecDest, Vector( -5, -5, -5 ), Vector( 5, 5, 5 ), MASK_SHOT, pMarine, COLLISION_GROUP_NONE, &tr);
-
-	//if ( tr.allsolid )
-		//return;
+	StopAttackOffSound();
+	StartChainsawSound();
 
 	if ( m_flFireAnimTime < gpGlobals->curtime )
 	{
@@ -308,106 +302,125 @@ void CASW_Weapon_Chainsaw::Fire( const Vector &vecOrigSrc, const Vector &vecDir 
 		m_flFireAnimTime = gpGlobals->curtime + 0.1f;
 	}
 
-	CBaseEntity *pEntity = tr.m_pEnt;
-	if ( pEntity == NULL )
-		return;
+	Vector vecDest = vecOrigSrc + (vecDir * ASW_CHAINSAW_RANGE);
 
-	if ( g_pGameRules->IsMultiplayer() )
+	bool bDamageTime = m_flDmgTime < gpGlobals->curtime;
+	bool bHit = false;
+
+	Ray_t ray;
+	ray.Init( vecOrigSrc, vecDest, Vector( -5, -5, -5 ), Vector( 5, 5, 25 ) );
+
+	CBaseEntity *(pEntities[ 8 ]);
+
+	CHurtableEntitiesEnum hurtableEntities( pEntities, 8 );
+	partition->EnumerateElementsAlongRay( PARTITION_ENGINE_NON_STATIC_EDICTS | PARTITION_ENGINE_SOLID_EDICTS, ray, false, &hurtableEntities );
+
+	trace_t	tr;
+
+	for ( int i = 0; i < hurtableEntities.GetCount(); ++i )
 	{
-		if ( m_hSprite )
+		CBaseEntity *pEntity = pEntities[ i ];
+		if ( pEntity == NULL || pEntity == pMarine )
+			continue;
+
+		bHit = true;
+
+		if ( bDamageTime )
 		{
+			// wide mode does damage to the ent, and radius damage
 			if ( pEntity->m_takedamage != DAMAGE_NO )
 			{
-				//m_hSprite->TurnOn();	// temp comment
+				CTraceFilterOnlyHitThis filter( pEntity );
+				UTIL_TraceHull( vecOrigSrc, vecDest, Vector( -5, -5, -2 ), Vector( 5, 5, 25 ), MASK_SHOT, &filter, &tr );
+
+				ClearMultiDamage();
+				float fDamage = 0.5f * GetWeaponInfo()->m_flBaseDamage + MarineSkills()->GetSkillBasedValueByMarine( pMarine, ASW_MARINE_SKILL_MELEE, ASW_MARINE_SUBSKILL_MELEE_DMG );
+				CTakeDamageInfo info( this, pMarine, fDamage * g_pGameRules->GetDamageMultiplier(), DMG_SLASH );
+				info.SetWeapon( this );
+				CalculateMeleeDamageForce( &info, vecDir, tr.endpos );
+				pEntity->DispatchTraceAttack( info, vecDir, &tr );
+				ApplyMultiDamage();
 			}
-			else
-			{
-				m_hSprite->TurnOff();
-			}
+
+			// radius damage a little more potent in multiplayer.
+#ifndef CLIENT_DLL
+			//RadiusDamage( CTakeDamageInfo( this, pMarine, sk_plr_dmg_asw_ml.GetFloat() * g_pGameRules->GetDamageMultiplier() / 4, DMG_ENERGYBEAM | DMG_BLAST | DMG_ALWAYSGIB ), tr.endpos, 128, CLASS_NONE, NULL );
+#endif		
 		}
 	}
 
-	if ( m_flDmgTime < gpGlobals->curtime )
+	if ( bHit )
 	{
-		m_bIsFiring = true;
-
-		m_flLastHitTime = gpGlobals->curtime;
-		m_flTargetChainsawPitch = 0.0f;
-
-		// wide mode does damage to the ent, and radius damage
-		if ( pEntity->m_takedamage != DAMAGE_NO )
+		if ( bDamageTime )
 		{
-			ClearMultiDamage();
-			CTakeDamageInfo info( this, pMarine, GetWeaponInfo()->m_flBaseDamage * g_pGameRules->GetDamageMultiplier(), DMG_SLASH );
-			CalculateMeleeDamageForce( &info, vecDir, tr.endpos );
-			pEntity->DispatchTraceAttack( info, vecDir, &tr );
-			ApplyMultiDamage();
-		}
+			m_bIsFiring = true;
 
-		// radius damage a little more potent in multiplayer.
+			m_flLastHitTime = gpGlobals->curtime;
+			m_flTargetChainsawPitch = 0.0f;
+
 #ifndef CLIENT_DLL
-		//RadiusDamage( CTakeDamageInfo( this, pMarine, sk_plr_dmg_asw_ml.GetFloat() * g_pGameRules->GetDamageMultiplier() / 4, DMG_ENERGYBEAM | DMG_BLAST | DMG_ALWAYSGIB ), tr.endpos, 128, CLASS_NONE, NULL );
-#endif		
+			pMarine->OnWeaponFired( this, 1 );
+#endif
 
-		if ( !pMarine->IsAlive() )
-			return;
+			if ( !pMarine->IsAlive() )
+				return;
 
-		// uses 5 ammo/second
-		if ( gpGlobals->curtime >= m_flAmmoUseTime )
-		{
-			// chainsaw no longer uses ammo
-
-			m_flAmmoUseTime = gpGlobals->curtime + 0.2;
-
-			/*
-			// decrement ammo
-			//m_iClip1 -= 1;	
-			
-#ifdef GAME_DLL
-			CASW_Marine *pMarine = GetMarine();
-			if (pMarine && m_iClip1 <= 0 && pMarine->GetAmmoCount(m_iPrimaryAmmoType) <= 0 )
+			// uses 5 ammo/second
+			if ( gpGlobals->curtime >= m_flAmmoUseTime )
 			{
+				// chainsaw no longer uses ammo
+
+				m_flAmmoUseTime = gpGlobals->curtime + 0.2;
+
+				/*
+				// decrement ammo
+				//m_iClip1 -= 1;	
+
+				#ifdef GAME_DLL
+				CASW_Marine *pMarine = GetMarine();
+				if (pMarine && m_iClip1 <= 0 && pMarine->GetAmmoCount(m_iPrimaryAmmoType) <= 0 )
+				{
 				// check he doesn't have ammo in an ammo bay
 				CASW_Weapon_Ammo_Bag* pAmmoBag = dynamic_cast<CASW_Weapon_Ammo_Bag*>(pMarine->GetASWWeapon(0));
 				if (!pAmmoBag)
-					pAmmoBag = dynamic_cast<CASW_Weapon_Ammo_Bag*>(pMarine->GetASWWeapon(1));
+				pAmmoBag = dynamic_cast<CASW_Weapon_Ammo_Bag*>(pMarine->GetASWWeapon(1));
 				if (!pAmmoBag || !pAmmoBag->CanGiveAmmoToWeapon(this))
-					pMarine->GetMarineSpeech()->Chatter(CHATTER_NO_AMMO);
+				pMarine->GetMarineSpeech()->Chatter(CHATTER_NO_AMMO);
+				}
+				#endif
+				*/
 			}
-#endif
-			*/
-		}
-		
 
-		m_flDmgTime = gpGlobals->curtime + ASW_CHAINSAW_DISCHARGE_INTERVAL;
-		if ( m_flShakeTime < gpGlobals->curtime )
-		{
-			CASW_Player *pPlayer = pMarine->GetCommander();
-			if (pPlayer && pMarine->IsInhabited())
+			m_flDmgTime = gpGlobals->curtime + ASW_CHAINSAW_DISCHARGE_INTERVAL;
+			if ( m_flShakeTime < gpGlobals->curtime )
 			{
-// #ifndef CLIENT_DLL
-// 				if (gpGlobals->maxClients == 1)	// only shake the screen from the server in singleplayer (in multi it'll be predicted)
-// 				{
-// 					ASW_TransmitShakeEvent( pPlayer, 5.0f, 100.0f, 1.75f, SHAKE_START );
-// 				}				
-// #else
-// 				ASW_TransmitShakeEvent( pPlayer, 5.0f, 100.0f, 1.75f, SHAKE_START );
-// #endif
+				CASW_Player *pPlayer = pMarine->GetCommander();
+				if (pPlayer && pMarine->IsInhabited())
+				{
+					// #ifndef CLIENT_DLL
+					// 				if (gpGlobals->maxClients == 1)	// only shake the screen from the server in singleplayer (in multi it'll be predicted)
+					// 				{
+					// 					ASW_TransmitShakeEvent( pPlayer, 5.0f, 100.0f, 1.75f, SHAKE_START );
+					// 				}				
+					// #else
+					// 				ASW_TransmitShakeEvent( pPlayer, 5.0f, 100.0f, 1.75f, SHAKE_START );
+					// #endif
+				}
+
+				m_flShakeTime = gpGlobals->curtime + 0.5;
 			}
-						
-			m_flShakeTime = gpGlobals->curtime + 0.5;
 		}
+
+		Vector vecUp, vecRight;
+		QAngle angDir;
+
+		VectorAngles( vecDir, angDir );
+		AngleVectors( angDir, NULL, &vecRight, &vecUp );
+
+		Vector tmpSrc = vecOrigSrc + (vecUp * -8) + (vecRight * 3);
+		//UTIL_ImpactTrace( &tr, DMG_SLASH );
+		UpdateEffect( tmpSrc, tr.endpos );
 	}
-
-	Vector vecUp, vecRight;
-	QAngle angDir;
-
-	VectorAngles( vecDir, angDir );
-	AngleVectors( angDir, NULL, &vecRight, &vecUp );
-
-	Vector tmpSrc = vecOrigSrc + (vecUp * -8) + (vecRight * 3);
-	//UTIL_ImpactTrace( &tr, DMG_SLASH );
-	UpdateEffect( tmpSrc, tr.endpos );
 }
 
 void CASW_Weapon_Chainsaw::UpdateEffect( const Vector &startPoint, const Vector &endPoint )
@@ -449,17 +462,6 @@ void CASW_Weapon_Chainsaw::UpdateEffect( const Vector &startPoint, const Vector 
 	FX_Sparks( endPoint, 1, 2, vecNormal, 5, 32, 160 );
 #endif
 
-	// temp comment:
-/*
-	if ( m_hSprite )
-	{
-		m_hSprite->SetAbsOrigin( endPoint );
-
-		m_hSprite->m_flFrame += 8 * gpGlobals->frametime;
-		if ( m_hSprite->m_flFrame > m_hSprite->Frames() )
-			m_hSprite->m_flFrame = 0;
-	}
-*/
 	if ( m_hNoise )
 	{
 		m_hNoise->SetStartPos( endPoint );
@@ -497,13 +499,6 @@ void CASW_Weapon_Chainsaw::CreateEffect( void )
 	m_hNoise->SetBrightness( 200 );
 	m_hNoise->SetColor( 255, 255, 255 );
 	m_hNoise->SetNoise( 0.8 );
-
-	// temp comment
-	//m_hSprite = CSprite::SpriteCreate( ASW_CHAINSAW_FLARE_SPRITE, GetAbsOrigin(), false );
-	//m_hSprite->SetScale( 1.0 );
-	//m_hSprite->SetTransparency( kRenderGlow, 255, 255, 255, 255, kRenderFxNoDissipation );
-	//m_hSprite->AddSpawnFlags( SF_SPRITE_TEMPORARY );
-	//m_hSprite->SetOwnerEntity( pMarine );
 #endif    
 }
 
@@ -521,12 +516,6 @@ void CASW_Weapon_Chainsaw::DestroyEffect( void )
 		UTIL_Remove( m_hNoise );
 		m_hNoise = NULL;
 	}
-	// temp comment:
-	//if ( m_hSprite )
-	//{
-		//m_hSprite->Expand( 10, 500 );
-		//m_hSprite = NULL;
-	//}
 #endif
 }
 
@@ -538,27 +527,8 @@ void CASW_Weapon_Chainsaw::EndAttack( void )
 	{
 		StartAttackOffSound();
 
-		Vector vecEjectPos, vecEjectPos2;
-		QAngle angEject, angEject2;
-		int iAttachment = LookupAttachment( "eject1" );
-		GetAttachment( iAttachment, vecEjectPos, angEject );
-
-		unsigned char color[3];
-		color[0] = 50;
-		color[1] = 128;
-		color[2] = 50;		
-
-		iAttachment = LookupAttachment( "eject2" );
-		GetAttachment( iAttachment, vecEjectPos2, angEject2 );
-
-
 #ifdef CLIENT_DLL
-		//FX_Smoke( vecEjectPos, angEject, 0.5, 5, &color[0], 192 );
-		//FX_Smoke( vecEjectPos2, angEject2, 0.5, 5, &color[0], 192 );
-#else
-		//CPVSFilter filter( vecEjectPos );
-		//te->Smoke( filter, 0.0, &vecEjectPos, g_sModelIndexSmoke, 0.5f, 10 );
-		//te->Smoke( filter, 0.0, &vecEjectPos2, g_sModelIndexSmoke, 0.5f, 10 );
+		DispatchParticleEffect( "mining_laser_exhaust", PATTACH_POINT_FOLLOW, this, "eject1" );
 #endif
 	}
 
@@ -581,13 +551,11 @@ void CASW_Weapon_Chainsaw::Drop( const Vector &vecVelocity )
 	{
 		EndAttack();
 	}
-	else
-	{
-		StopChainsawSound();
-		StopAttackOffSound();
-		StopSound( "ASW_Chainsaw.Start" );
-		EmitSound( "ASW_Chainsaw.Stop" );
-	}
+
+	StopChainsawSound( true );
+	StopAttackOffSound();
+	StopSound( "ASW_Chainsaw.Start" );
+	EmitSound( "ASW_Chainsaw.Stop" );
 
 	BaseClass::Drop( vecVelocity );
 }
@@ -598,13 +566,11 @@ bool CASW_Weapon_Chainsaw::Holster( CBaseCombatWeapon *pSwitchingTo )
 	{
 		EndAttack();
 	}
-	else
-	{
-		StopChainsawSound();
-		StopAttackOffSound();
-		StopSound( "ASW_Chainsaw.Start" );
-		EmitSound( "ASW_Chainsaw.Stop" );
-	}
+
+	StopChainsawSound( true );
+	StopAttackOffSound();
+	StopSound( "ASW_Chainsaw.Start" );
+	EmitSound( "ASW_Chainsaw.Stop" );
 
 	return BaseClass::Holster( pSwitchingTo );
 }
@@ -696,14 +662,18 @@ void CASW_Weapon_Chainsaw::ItemPostFrame()
 	BaseClass::ItemPostFrame();
 
 	AdjustChainsawPitch();
+	if ( m_fireState == FIRE_OFF )
+	{
+		StopChainsawSound();
+	}
 }
 
 ConVar asw_chainsaw_pitch_bite_rate( "asw_chainsaw_pitch_bite_rate", "50.0", FCVAR_CHEAT | FCVAR_REPLICATED, "How quickly the chainsaw pitch changes when attack hits somethings" );
 ConVar asw_chainsaw_pitch_return_rate( "asw_chainsaw_pitch_return_rate", "50.0", FCVAR_CHEAT | FCVAR_REPLICATED, "How quickly the pitch returns to normal when attacking chainsaw doesn't hit anything" );
-ConVar asw_chainsaw_pitch_return_delay( "asw_chainsaw_pitch_return_delay", "0.5", FCVAR_CHEAT | FCVAR_REPLICATED, "How long after attacking something before the chainsaw pitch returns to normal" );
-ConVar asw_chainsaw_pitch_target( "asw_chainsaw_pitch_target", "85.0", FCVAR_CHEAT | FCVAR_REPLICATED, "Target pitch when chainsaw starts to attack something" );
-ConVar asw_chainsaw_pitch_range( "asw_chainsaw_pitch_range", "10.0", FCVAR_CHEAT | FCVAR_REPLICATED, "Random variation applied above and below target pitch" );
-ConVar asw_chainsaw_attack_fade_time( "asw_chainsaw_attack_fade_time", "0.25", FCVAR_CHEAT | FCVAR_REPLICATED, "Time for chainsaw attack sound to fade out" );
+ConVar asw_chainsaw_pitch_return_delay( "asw_chainsaw_pitch_return_delay", "1.0", FCVAR_CHEAT | FCVAR_REPLICATED, "How long after attacking something before the chainsaw pitch returns to normal" );
+ConVar asw_chainsaw_pitch_target( "asw_chainsaw_pitch_target", "95.0", FCVAR_CHEAT | FCVAR_REPLICATED, "Target pitch when chainsaw starts to attack something" );
+ConVar asw_chainsaw_pitch_range( "asw_chainsaw_pitch_range", "5.0", FCVAR_CHEAT | FCVAR_REPLICATED, "Random variation applied above and below target pitch" );
+ConVar asw_chainsaw_attack_fade_time( "asw_chainsaw_attack_fade_time", "0.5", FCVAR_CHEAT | FCVAR_REPLICATED, "Time for chainsaw attack sound to fade out" );
 
 ConVar asw_chainsaw_shake_amplitude( "asw_chainsaw_shake_amplitude", "12.5", FCVAR_CHEAT | FCVAR_REPLICATED );
 ConVar asw_chainsaw_shake_frequency( "asw_chainsaw_shake_frequency", "100.0", FCVAR_CHEAT | FCVAR_REPLICATED );
@@ -749,64 +719,83 @@ void CASW_Weapon_Chainsaw::AdjustChainsawPitch()
 		flTransitionRate = asw_chainsaw_pitch_bite_rate.GetFloat();
 
 #ifdef CLIENT_DLL
-		// move this somewhere else....
-		ScreenShake_t shake;
-		shake.command = SHAKE_STOP;
-		shake.amplitude = 0;
+		if ( !( prediction && prediction->InPrediction() && !prediction->IsFirstTimePredicted() ) )
+		{
+			// move this somewhere else....
+			ScreenShake_t shake;
+			shake.command = SHAKE_STOP;
+			shake.amplitude = 0;
 
-		HACK_GETLOCALPLAYER_GUARD( "ASW_AdjustChainsawPitch" );
-		GetViewEffects()->Shake( shake );
+			HACK_GETLOCALPLAYER_GUARD( "ASW_AdjustChainsawPitch" );
+			GetViewEffects()->Shake( shake );
 
-		shake.command	= SHAKE_START;
-		shake.amplitude = asw_chainsaw_shake_amplitude.GetFloat();
-		shake.frequency = asw_chainsaw_shake_frequency.GetFloat();
-		shake.duration	= asw_chainsaw_shake_duration.GetFloat();
+			shake.command	= SHAKE_START;
+			shake.amplitude = asw_chainsaw_shake_amplitude.GetFloat();
+			shake.frequency = asw_chainsaw_shake_frequency.GetFloat();
+			shake.duration	= asw_chainsaw_shake_duration.GetFloat();
 
-		GetViewEffects()->Shake( shake );
+			GetViewEffects()->Shake( shake );
+		}
 #endif
 	}
 
-	if ( asw_chainsaw_debug.GetBool() )
-	{
-		Msg( "Changing chainsaw pitch to %f transition rate %f\n", m_flTargetChainsawPitch, flTransitionRate );
-	}
-
 	float flCurPitch = CSoundEnvelopeController::GetController().SoundGetPitch( m_pChainsawAttackSound );
-	if ( flCurPitch < m_flTargetChainsawPitch )
+	if ( flCurPitch != m_flTargetChainsawPitch )
 	{
-		flCurPitch = MIN( flCurPitch + flTransitionRate * gpGlobals->curtime, m_flTargetChainsawPitch );
+		if ( asw_chainsaw_debug.GetBool() )
+		{
+			Msg( "Changing chainsaw pitch to %f transition rate %f\n", m_flTargetChainsawPitch, flTransitionRate );
+		}
+
+		flCurPitch = Approach( m_flTargetChainsawPitch, flCurPitch, flTransitionRate * gpGlobals->curtime );
+		CSoundEnvelopeController::GetController().SoundChangePitch( m_pChainsawAttackSound, flCurPitch, 0.0f );
 	}
-	else if ( flCurPitch > m_flTargetChainsawPitch )
-	{
-		flCurPitch = MAX( flCurPitch - flTransitionRate * gpGlobals->curtime, m_flTargetChainsawPitch );
-	}
-	else
-	{
-		// already at the right pitch
-		return;
-	}
-	
-	CSoundEnvelopeController::GetController().SoundChangePitch( m_pChainsawAttackSound, flCurPitch, 0.0f );
 }
 
 void CASW_Weapon_Chainsaw::StartChainsawSound()
 {
 	if ( !m_pChainsawAttackSound )
 	{
+		if ( asw_chainsaw_debug.GetBool() )
+		{
+			DevMsg( "Start Chainsaw Attach Sound\n" );
+		}
+
 		StopSound( "ASW_Chainsaw.Start" );
 
 		CPASAttenuationFilter filter( this );
 		m_pChainsawAttackSound = CSoundEnvelopeController::GetController().SoundCreate( filter, entindex(), "ASW_Chainsaw.attackOn" );
 		CSoundEnvelopeController::GetController().Play( m_pChainsawAttackSound, 1.0, 100 );
 	}
+	else
+	{
+		float fVolume = CSoundEnvelopeController::GetController().SoundGetVolume( m_pChainsawAttackSound );
+		if ( fVolume < 1.0f )
+		{
+			CSoundEnvelopeController::GetController().SoundChangeVolume( m_pChainsawAttackSound, Approach( 1.0f, fVolume, ( 1.0f / asw_chainsaw_attack_fade_time.GetFloat() ) * gpGlobals->frametime ), 0.0f );
+		}
+	}
 }
 
-void CASW_Weapon_Chainsaw::StopChainsawSound()
+void CASW_Weapon_Chainsaw::StopChainsawSound( bool bForce /*= false*/ )
 {
 	if ( m_pChainsawAttackSound )
 	{
-		CSoundEnvelopeController::GetController().SoundFadeOut( m_pChainsawAttackSound, asw_chainsaw_attack_fade_time.GetFloat(), true );
-		m_pChainsawAttackSound = NULL;
+		if ( asw_chainsaw_debug.GetBool() )
+		{
+			DevMsg( "Stop Chainsaw Attach Sound\n" );
+		}
+
+		float fVolume = bForce ? 0.0f : CSoundEnvelopeController::GetController().SoundGetVolume( m_pChainsawAttackSound );
+		if ( fVolume == 0.0f )
+		{
+			CSoundEnvelopeController::GetController().SoundDestroy( m_pChainsawAttackSound ); 
+			m_pChainsawAttackSound = NULL;
+		}
+		else
+		{
+			CSoundEnvelopeController::GetController().SoundChangeVolume( m_pChainsawAttackSound, Approach( 0.0f, fVolume, ( 1.0f / asw_chainsaw_attack_fade_time.GetFloat() ) * gpGlobals->frametime ), 0.0f );
+		}
 	}
 }
 
@@ -816,6 +805,11 @@ void CASW_Weapon_Chainsaw::StartAttackOffSound()
 	
 	if ( m_pChainsawAttackSound )
 	{
+		if ( asw_chainsaw_debug.GetBool() )
+		{
+			DevMsg( "Start Chainsaw Off Sound\n" );
+		}
+
 		flCurPitch = CSoundEnvelopeController::GetController().SoundGetPitch( m_pChainsawAttackSound );
 	}
 
@@ -834,6 +828,11 @@ void CASW_Weapon_Chainsaw::StopAttackOffSound()
 {
 	if ( m_pChainsawAttackOffSound )
 	{
+		if ( asw_chainsaw_debug.GetBool() )
+		{
+			DevMsg( "Stop Chainsaw Off Sound\n" );
+		}
+
 		CSoundEnvelopeController::GetController().SoundDestroy( m_pChainsawAttackOffSound );
 		m_pChainsawAttackOffSound = NULL;
 	}
@@ -843,6 +842,9 @@ void CASW_Weapon_Chainsaw::StopAttackOffSound()
 
 bool CASW_Weapon_Chainsaw::CheckSyncKill( byte &forced_action, short &sync_kill_ent )
 {
+	// sync kills disabled
+	return false;
+	/*
 	// If not firing, don't do anything
 	if ( !IsFiring() ) //m_fireState <= FIRE_OFF
 		return false;
@@ -871,4 +873,5 @@ bool CASW_Weapon_Chainsaw::CheckSyncKill( byte &forced_action, short &sync_kill_
 	}
 
 	return false;
+	*/
 }

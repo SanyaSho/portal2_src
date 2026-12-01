@@ -13,6 +13,7 @@
 	#include "c_baseplayer.h"	
 	#include "c_asw_fx.h"
 	#include "prediction.h"
+	#include "igameevents.h"
 	#define CASW_Marine_Resource C_ASW_Marine_Resource
 	#define CRecipientFilter C_RecipientFilter
 #else
@@ -24,12 +25,14 @@
 	#include "asw_marine_speech.h"
 	#include "asw_gamestats.h"
 	#include "ammodef.h"
+	#include "asw_achievements.h"
 #endif
 #include "asw_equipment_list.h"
 #include "asw_weapon_parse.h"
 #include "asw_marine_skills.h"
 #include "asw_weapon_ammo_bag_shared.h"
 #include "asw_gamerules.h"
+#include "asw_melee_system.h"
 #include "SoundEmitterSystem/isoundemittersystembase.h"
 #include "particle_parse.h"
 
@@ -38,7 +41,7 @@
 
 ConVar asw_weapon_max_shooting_distance( "asw_weapon_max_shooting_distance", "1500", FCVAR_REPLICATED, "Maximum distance of the hitscan weapons." );
 ConVar asw_weapon_force_scale("asw_weapon_force_scale", "1.0f", FCVAR_REPLICATED, "Force of weapon shots");
-ConVar asw_active_reload_enabled( "asw_active_reload_enabled", "1", FCVAR_CHEAT | FCVAR_REPLICATED, "Use active reload mechanic?" );
+ConVar asw_fast_reload_enabled( "asw_fast_reload_enabled", "1", FCVAR_CHEAT | FCVAR_REPLICATED, "Use fast reload mechanic?" );
 
 #ifndef CLIENT_DLL
 extern ConVar asw_debug_marine_damage;
@@ -69,6 +72,8 @@ void CASW_Weapon::Spawn()
 	BaseClass::Spawn();
 
 	SetModel( GetWorldModel() );
+
+	m_nSkin					= GetWeaponInfo()->m_iPlayerModelSkin;
 }
 
 // get the player owner of this weapon (either the marine's commander if the weapon is
@@ -140,7 +145,7 @@ void CASW_Weapon::ItemBusyFrame( void )
 		ClearIsFiring();
 	}
 
-	if ( (bReload && !bOldReload) && UsesClipsForAmmo1() && asw_active_reload_enabled.GetBool() )
+	if ( (bReload && !bOldReload) && UsesClipsForAmmo1() && asw_fast_reload_enabled.GetBool() )
 	{
 		if ( m_bInReload ) 
 		{
@@ -164,47 +169,77 @@ void CASW_Weapon::ItemBusyFrame( void )
 				//pMarine->DoAnimationEvent( PLAYERANIMEVENT_RELOAD_SUCCEED );
 
 				DispatchParticleEffect( "fast_reload", PATTACH_POINT_FOLLOW, this, "muzzle" );
+				pMarine->m_flPreventLaserSightTime = gpGlobals->curtime + 2.5f;
 
-				/*
-				int iCrit = 0;
-				CALL_ATTRIB_HOOK_INT( iCrit, mod_crit_reload_normal );
-				if ( iCrit )
-					AddStoredCrit( ASW_ATT_DMG_CRIT );
+#ifdef GAME_DLL
+				pMarine->m_nFastReloadsInARow++;
 
-				iCrit = 0;
-				CALL_ATTRIB_HOOK_INT( iCrit, mod_crit_reload_fire );
-				if ( iCrit )
-					AddStoredCrit( ASW_ATT_DMG_FIRE );
+				IGameEvent * event = gameeventmanager->CreateEvent( "fast_reload" );
+				if ( event )
+				{
+					event->SetInt( "marine", pMarine->entindex() );
+					event->SetInt( "reloads", pMarine->m_nFastReloadsInARow );
+					gameeventmanager->FireEvent( event );
+				}
 
-				iCrit = 0;
-				CALL_ATTRIB_HOOK_INT( iCrit, mod_crit_reload_chem );
-				if ( iCrit )
-					AddStoredCrit( ASW_ATT_DMG_CHEM );
+				if ( pMarine->m_nFastReloadsInARow >= 4 && pMarine->IsInhabited() )
+				{
+					if ( pMarine->GetMarineResource() )
+					{
+						pMarine->GetMarineResource()->m_bDidFastReloadsInARow = true;
+					}
 
-				iCrit = 0;
-				CALL_ATTRIB_HOOK_INT( iCrit, mod_crit_reload_shock );
-				if ( iCrit )
-					AddStoredCrit( ASW_ATT_DMG_ELECTRIC );
+					//if ( pMarine->GetCommander() )
+					//{
+					//	pMarine->GetCommander()->AwardAchievement( ACHIEVEMENT_ASW_FAST_RELOADS_IN_A_ROW );
+					//}
+				}
+#endif
+				CSoundParameters params;
+				if ( !GetParametersForSound( "FastReload.Success", params, NULL ) )
+					return;
 
-				iCrit = 0;
-				CALL_ATTRIB_HOOK_INT( iCrit, mod_crit_reload_freeze );
-				if ( iCrit )
-					AddStoredCrit( ASW_ATT_DMG_FREEZE );
+				EmitSound_t playparams(params);
+				playparams.m_nPitch = params.pitch;
 
-				*/
-
-				EmitSound( "ActiveReload.Success" );	
+				CASW_Player *pPlayer = GetCommander();
+				if ( pPlayer )
+				{
+					CSingleUserRecipientFilter filter( pMarine->GetCommander() );
+					if ( IsPredicted() && CBaseEntity::GetPredictionPlayer() )
+					{
+						filter.UsePredictionRules();
+					}
+					EmitSound(filter, entindex(), playparams);
+				}
+				
 				//Msg("%f RELOAD SUCCESS! - bAttack1 = %d, bOldAttack1 = %d\n", gpGlobals->curtime, bAttack1, bOldAttack1 );
 				//Msg( "S: %f - %f - %f RELOAD SUCCESS! -- Progress = %f\n", gpGlobals->curtime, fFastStart, fFastEnd, flProgress );
 #ifdef GAME_DLL				
 				pMarine->GetMarineSpeech()->PersonalChatter(CHATTER_SELECTION);
 #endif
-				m_bActiveReloadSuccess = true;
-				m_bActiveReloadFailure = false;
+				m_bFastReloadSuccess = true;
+				m_bFastReloadFailure = false;
 			}
 			else if (m_fFastReloadStart != 0)
 			{
-				EmitSound( "ActiveReload.Miss" );	
+				CSoundParameters params;
+				if ( !GetParametersForSound( "FastReload.Miss", params, NULL ) )
+					return;
+
+				EmitSound_t playparams(params);
+				playparams.m_nPitch = params.pitch;
+
+				CASW_Player *pPlayer = GetCommander();
+				if ( pPlayer )
+				{
+					CSingleUserRecipientFilter filter( pMarine->GetCommander() );
+					if ( IsPredicted() && CBaseEntity::GetPredictionPlayer() )
+					{
+						filter.UsePredictionRules();
+					}
+					EmitSound(filter, entindex(), playparams);
+				}
 				//Msg("%f RELOAD MISSED! - bAttack1 = %d, bOldAttack1 = %d\n", gpGlobals->curtime, bAttack1, bOldAttack1 );
 				//Msg( "S: %f - %f - %f RELOAD MISSED! -- Progress = %f\n", gpGlobals->curtime, fFastStart, fFastEnd, flProgress );
 				m_fFastReloadEnd = 0;
@@ -222,13 +257,17 @@ void CASW_Weapon::ItemBusyFrame( void )
 				// TODO: hook up anim
 				//pMarine->DoAnimationEvent( PLAYERANIMEVENT_RELOAD_FAIL );
 
+#ifdef GAME_DLL
+				pMarine->m_nFastReloadsInARow = 0;
+#endif
+
 				DispatchParticleEffect( "reload_fail", PATTACH_POINT_FOLLOW, this, "muzzle" );
 
 #ifdef GAME_DLL	
 				pMarine->GetMarineSpeech()->PersonalChatter(CHATTER_PAIN_SMALL);
 #endif
-				m_bActiveReloadSuccess = false;
-				m_bActiveReloadFailure = true;
+				m_bFastReloadSuccess = false;
+				m_bFastReloadFailure = true;
 
 			}
 		}
@@ -266,6 +305,11 @@ void CASW_Weapon::ItemPostFrame( void )
 	bool bAttack1, bAttack2, bReload, bOldReload, bOldAttack1;
 	GetButtons(bAttack1, bAttack2, bReload, bOldReload, bOldAttack1 );
 
+	if ( pOwner->IsHacking() )
+	{
+		bThisActive = bAttack1 = bAttack2 = bReload = false;
+	}
+
 	// check for clearing our weapon switching bool
 	if (m_bSwitchingWeapons && gpGlobals->curtime > m_flNextPrimaryAttack)
 	{
@@ -298,7 +342,33 @@ void CASW_Weapon::ItemPostFrame( void )
 
 		if (bAttack2 && (m_flNextSecondaryAttack <= gpGlobals->curtime) && gpGlobals->curtime > pOwner->m_fFFGuardTime)
 		{
-			if ( UsesSecondaryAmmo() &&  
+			if ( SecondaryAttackUsesPrimaryAmmo() )
+			{
+				if ( !IsMeleeWeapon() &&  
+					(( UsesClipsForAmmo1() && !(this->PrimaryAmmoLoaded())) || ( !UsesClipsForAmmo1() && pOwner->GetAmmoCount(m_iPrimaryAmmoType)<=0 )) )
+				{
+					HandleFireOnEmpty();
+				}
+				else
+				{
+					bFired = true;
+					SecondaryAttack();
+
+#ifndef CLIENT_DLL
+					if ( pOwner->IsInhabited() )
+					{
+						IGameEvent * event = gameeventmanager->CreateEvent( "player_alt_fire" );
+						if ( event )
+						{
+							CASW_Player *pPlayer = pOwner->GetCommander();
+							event->SetInt( "userid", ( pPlayer ? pPlayer->GetUserID() : 0 ) );
+							gameeventmanager->FireEvent( event );
+						}
+					}
+#endif
+				}
+			}
+			else if ( UsesSecondaryAmmo() &&  
 				 ( ( UsesClipsForAmmo2() && m_iClip2 <= 0 ) ||
 				   ( !UsesClipsForAmmo2() && pOwner->GetAmmoCount( m_iSecondaryAmmoType ) <= 0 ) ) )
 			{
@@ -623,7 +693,7 @@ void CASW_Weapon::PrimaryAttack( void )
 	if (pMarine && pMarine->GetMarineResource())
 	{
 		pMarine->GetMarineResource()->UsedWeapon(this, info.m_iShots);
-		pMarine->OnWeaponFired( this );
+		pMarine->OnWeaponFired( this, info.m_iShots );
 	}
 #endif
 }
@@ -693,7 +763,7 @@ bool CASW_Weapon::ASWReload( int iClipSize1, int iClipSize2, int iActivity )
 	}
 
 	CASW_Marine *pMarine = GetMarine();
-	if ( !pMarine )
+	if ( !pMarine || !ASWGameRules() )
 		return false;
 
 	bool bReload = false;
@@ -751,8 +821,8 @@ bool CASW_Weapon::ASWReload( int iClipSize1, int iClipSize2, int iActivity )
 	if ( !bReload )
 		return false;
 
-	m_bActiveReloadSuccess = false;
-	m_bActiveReloadFailure = false;
+	m_bFastReloadSuccess = false;
+	m_bFastReloadFailure = false;
 
 #ifndef CLIENT_DLL
 	if ( GetMaxClip1() > 1 )
@@ -803,9 +873,26 @@ bool CASW_Weapon::ASWReload( int iClipSize1, int iClipSize2, int iActivity )
 	//  assuming 2.8 base reload time
 	//    ~0.29 
 	RandomSeed( CBaseEntity::GetPredictionRandomSeed() & 255 );	
+
+	float flStartFraction = random->RandomFloat( 0.29f, 0.35f );
+
+	// set width by difficulty
+	float flFastReloadWidth = 0.12f;
+	switch( ASWGameRules()->GetSkillLevel() )
+	{
+		default:
+		case 1: 
+		case 2: flFastReloadWidth = random->RandomFloat( 0.10f, 0.1f ); break;		// easy/normal
+		case 3: flFastReloadWidth = random->RandomFloat( 0.08f, 0.12f ); break;		// hard
+		case 4: flFastReloadWidth = random->RandomFloat( 0.06f, 0.10f ); break;		// insane
+		case 5: flFastReloadWidth = random->RandomFloat( 0.055f, 0.09f ); break;		// imba
+	}
+	// scale by marine skills
+	flFastReloadWidth *= MarineSkills()->GetSkillBasedValueByMarine( pMarine, ASW_MARINE_SKILL_RELOADING, ASW_MARINE_SUBSKILL_RELOADING_FAST_WIDTH_SCALE );
+	
 	m_fReloadStart = gpGlobals->curtime;
-	m_fFastReloadStart = gpGlobals->curtime + random->RandomFloat(0.29f, 0.35f) * fReloadTime;
-	m_fFastReloadEnd = m_fFastReloadStart + random->RandomFloat(0.10f, 0.14f) * fReloadTime;
+	m_fFastReloadStart = gpGlobals->curtime + flStartFraction * fReloadTime;
+	m_fFastReloadEnd = m_fFastReloadStart + flFastReloadWidth * fReloadTime;
 
 	SendReloadEvents();
 
@@ -889,8 +976,9 @@ void CASW_Weapon::GetButtons(bool& bAttack1, bool& bAttack2, bool& bReload, bool
 		return;
 	}
 
-	if (pMarine->IsControllingTurret() || (pMarine->GetFlags() & FL_FROZEN)
-			|| (gpGlobals->curtime < pMarine->GetStopTime()) )	// don't allow firing when frozen/stopped from a pickup/kick
+	// don't allow firing when frozen/stopped from a pickup/kick
+	if ( pMarine->IsControllingTurret() || ( pMarine->GetFlags() & FL_FROZEN )
+			|| ( gpGlobals->curtime < pMarine->GetStopTime() ) || pMarine->GetCurrentMeleeAttack() )	
 	{
 		bAttack1 = false;
 		bAttack2 = false;
@@ -961,13 +1049,13 @@ bool CASW_Weapon::Holster( CBaseCombatWeapon *pSwitchingTo )
 
 	return BaseClass::Holster( pSwitchingTo );	
 
-	m_bActiveReloadSuccess = false;
-	m_bActiveReloadFailure = false;
+	m_bFastReloadSuccess = false;
+	m_bFastReloadFailure = false;
 }
 
 void CASW_Weapon::FinishReload( void )
 {
-	CBaseCombatCharacter *pOwner = GetOwner();
+	CASW_Marine *pOwner = GetMarine();
 
 	if (pOwner)
 	{
@@ -994,8 +1082,14 @@ void CASW_Weapon::FinishReload( void )
 			m_bInReload = false;
 		}
 
-		m_bActiveReloadSuccess = false;
-		m_bActiveReloadFailure = false;
+#ifdef GAME_DLL
+		if ( !m_bFastReloadSuccess )
+		{
+			pOwner->m_nFastReloadsInARow = 0;
+		}
+#endif
+		m_bFastReloadSuccess = false;
+		m_bFastReloadFailure = false;
 	}
 }
 
@@ -1055,16 +1149,29 @@ void CASW_Weapon::Precache()
 	PrecacheScriptSound("ASW_Rifle.ReloadA");
 	PrecacheScriptSound("ASW_Rifle.ReloadB");
 	PrecacheScriptSound("ASW_Rifle.ReloadC");
-	PrecacheScriptSound("ActiveReload.Success");
-	PrecacheScriptSound("ActiveReload.Miss");
+	PrecacheScriptSound("FastReload.Success");
+	PrecacheScriptSound("FastReload.Miss");
 
-	// find equipment list index
-	if (ASWEquipmentList())
+	const CASW_WeaponInfo* pWeaponInfo = GetWeaponInfo();
+
+	if ( pWeaponInfo )
 	{
-		if (GetWeaponInfo()->m_bExtra)
-			m_iEquipmentListIndex = ASWEquipmentList()->GetExtraIndex(GetClassname());	
-		else
-			m_iEquipmentListIndex = ASWEquipmentList()->GetRegularIndex(GetClassname());
+		// find equipment list index
+		if ( ASWEquipmentList() )
+		{
+			if ( pWeaponInfo->m_bExtra )
+				m_iEquipmentListIndex = ASWEquipmentList()->GetExtraIndex(GetClassname());	
+			else
+				m_iEquipmentListIndex = ASWEquipmentList()->GetRegularIndex(GetClassname());
+		}
+		if ( pWeaponInfo->szDisplayModel && pWeaponInfo->szDisplayModel[0] )
+		{
+			CBaseEntity::PrecacheModel( pWeaponInfo->szDisplayModel );
+		}
+		if ( pWeaponInfo->szDisplayModel2 && pWeaponInfo->szDisplayModel2[0] )
+		{
+			CBaseEntity::PrecacheModel( pWeaponInfo->szDisplayModel2 );
+		}
 	}
 }
 
@@ -1128,11 +1235,12 @@ float CASW_Weapon::GetMovementScale()
 
 float CASW_Weapon::GetWeaponDamage()
 {
-	//float flDamage = 7.0f;
 	float flDamage = GetWeaponInfo()->m_flBaseDamage;
 
-	if (GetMarine())
-		flDamage = MarineSkills()->GetSkillBasedValueByMarine(GetMarine(), ASW_MARINE_SKILL_ACCURACY, ASW_MARINE_SUBSKILL_ACCURACY_RIFLE_DMG);
+	if ( GetMarine() )
+	{
+		flDamage += MarineSkills()->GetSkillBasedValueByMarine(GetMarine(), ASW_MARINE_SKILL_ACCURACY, ASW_MARINE_SUBSKILL_ACCURACY_RIFLE_DMG);
+	}
 
 	//CALL_ATTRIB_HOOK_FLOAT( flDamage, mod_damage_done );
 
@@ -1371,6 +1479,9 @@ bool CASW_Weapon::AllowedToPickup(CASW_Marine *pMarine)
 
 	// first check if the gamerules will allow it
 	bool bAllowed = ASWGameRules()->MarineCanPickup(pMarine->GetMarineResource(), GetClassname(), szSwappingClass);
+#ifdef CLIENT_DLL
+	m_bSwappingWeapon = ( pWeapon != NULL );
+#endif
 
 	return bAllowed;
 }
@@ -1389,4 +1500,16 @@ int CASW_Weapon::LookupAttachment( const char *pAttachmentName )
 void CASW_Weapon::OnStoppedFiring()
 {
 	// used by child classes
+}
+
+// marine has started doing a diving roll
+void CASW_Weapon::OnStartedRoll()
+{
+	if ( m_bFastReloadSuccess )
+		return;
+
+	// cancel reloading
+	m_bFastReloadSuccess = false;
+	m_bFastReloadFailure = false;
+	m_bInReload = false; 
 }

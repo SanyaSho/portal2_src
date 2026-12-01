@@ -67,9 +67,7 @@ REGISTER_SEND_PROXY_NON_MODIFIED_POINTER( SendProxy_SendASWActiveLocalWeaponData
 LINK_ENTITY_TO_CLASS( asw_weapon, CASW_Weapon );
 
 BEGIN_NETWORK_TABLE_NOBASE( CASW_Weapon, DT_ASWLocalWeaponData )
-	SendPropIntWithMinusOneFlag( SENDINFO(m_iClip1 ), 8 ),
 	SendPropIntWithMinusOneFlag( SENDINFO(m_iClip2 ), 8 ),
-	SendPropInt( SENDINFO(m_iPrimaryAmmoType ), 8 ),
 	SendPropInt( SENDINFO(m_iSecondaryAmmoType ), 8 ),
 
 	SendPropFloat(SENDINFO(m_fReloadStart)),
@@ -98,9 +96,11 @@ IMPLEMENT_SERVERCLASS_ST(CASW_Weapon, DT_ASW_Weapon)
 	SendPropExclude( "DT_BaseCombatWeapon", "LocalActiveWeaponData" ),
 	SendPropDataTable("ASWLocalWeaponData", 0, &REFERENCE_SEND_TABLE(DT_ASWLocalWeaponData), SendProxy_SendASWLocalWeaponDataTable ),
 	SendPropDataTable("ASWActiveLocalWeaponData", 0, &REFERENCE_SEND_TABLE(DT_ASWActiveLocalWeaponData), SendProxy_SendASWActiveLocalWeaponDataTable ),
-	SendPropBool(SENDINFO(m_bActiveReloadSuccess)),
-	SendPropBool(SENDINFO(m_bActiveReloadFailure)),
+	SendPropBool(SENDINFO(m_bFastReloadSuccess)),
+	SendPropBool(SENDINFO(m_bFastReloadFailure)),
 	SendPropBool(SENDINFO(m_bPoweredUp)),
+	SendPropIntWithMinusOneFlag( SENDINFO(m_iClip1 ), 8 ),
+	SendPropInt( SENDINFO(m_iPrimaryAmmoType ), 8 ),
 END_SEND_TABLE()
 
 //---------------------------------------------------------
@@ -134,8 +134,8 @@ CASW_Weapon::CASW_Weapon()
 	m_flDelayedFire = 0;
 	m_fReloadClearFiringTime = 0;
 	m_flReloadFailTime = 1.0;
-	m_bActiveReloadSuccess = false;
-	m_bActiveReloadFailure = false;
+	m_bFastReloadSuccess = false;
+	m_bFastReloadFailure = false;
 
 	m_bPoweredUp = false;
 }
@@ -359,8 +359,11 @@ void CASW_Weapon::Drop( const Vector &vecVelocity )
 
 
 // player has used this item
-void CASW_Weapon::ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton )
+void CASW_Weapon::ActivateUseIcon( CASW_Marine* pMarine, int nHoldType )
 {
+	if ( nHoldType == ASW_USE_HOLD_START )
+		return;
+
 	pMarine->TakeWeaponPickup(this);
 }
 
@@ -375,9 +378,11 @@ bool CASW_Weapon::IsBeingCarried() const
 //-----------------------------------------------------------------------------
 bool CASW_Weapon::IsCarriedByLocalPlayer()
 {
-	if ( engine->IsDedicatedServer() )
-		return false;
+	if ( gpGlobals->maxClients <= 1 && !engine->IsDedicatedServer() )
+	{
+		CASW_Marine *pMarine = dynamic_cast<CASW_Marine*>( GetOwner() );
+		return ( pMarine && pMarine->IsInhabited() && pMarine->GetCommander() == UTIL_GetListenServerHost() );
+	}
 
-	CASW_Marine *pMarine = dynamic_cast<CASW_Marine*>( GetOwner() );
-	return ( pMarine && pMarine->IsInhabited() && pMarine->GetCommander() == UTIL_GetListenServerHost() );
+	return false;
 }

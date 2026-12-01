@@ -25,9 +25,6 @@ public:
 public:
 	void Initialize();
 	void DebugPrint();
-	
-	void ParseMissionFromFile( char const *szFile, bool bBuiltIn );
-	void MakeGameModeCopy( char const *szGameMode, char const *szCopyName );
 
 public:
 	CMatchExtSwarm();

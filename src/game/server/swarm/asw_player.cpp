@@ -49,6 +49,8 @@
 #include "ai_node.h"
 #include "datacache/imdlcache.h"
 #include "asw_spawn_manager.h"
+#include "asw_campaign_info.h"
+#include "sendprop_priorities.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -197,9 +199,9 @@ IMPLEMENT_SERVERCLASS_ST( CASW_Player, DT_ASW_Player )
 	SendPropExclude( "DT_AnimTimeMustBeFirst" , "m_flAnimTime" ),
 
 	//SendPropInt		(SENDINFO(m_iHealth), 10 ),
-	SendPropVector( SENDINFO( m_angEyeAngles ), -1, SPROP_COORD | SPROP_CHANGES_OFTEN ),
-	SendPropFloat( SENDINFO( m_fCursorPosX ) ),
-	SendPropFloat( SENDINFO( m_fCursorPosY ) ),
+	SendPropAngle( SENDINFO_VECTORELEM(m_angEyeAngles, 0), 10, 0, SendProxy_AngleToFloat, SENDPROP_PLAYER_EYE_ANGLES_PRIORITY ),
+	SendPropAngle( SENDINFO_VECTORELEM(m_angEyeAngles, 1), 10, 0, SendProxy_AngleToFloat, SENDPROP_PLAYER_EYE_ANGLES_PRIORITY ),
+	SendPropAngle( SENDINFO_VECTORELEM(m_angEyeAngles, 2), 10, 0, SendProxy_AngleToFloat, SENDPROP_PLAYER_EYE_ANGLES_PRIORITY ),
 	SendPropEHandle( SENDINFO ( m_hMarine ) ),
 	SendPropEHandle( SENDINFO( m_hSpectatingMarine ) ),
 	SendPropEHandle( SENDINFO( m_hOrderingMarine ) ),
@@ -212,6 +214,10 @@ IMPLEMENT_SERVERCLASS_ST( CASW_Player, DT_ASW_Player )
 
 	SendPropTime( SENDINFO( m_flUseKeyDownTime ) ),
 	SendPropEHandle( SENDINFO ( m_hUseKeyDownEnt ) ),
+	SendPropInt		(SENDINFO(m_nChangingSlot)),
+	SendPropInt	(SENDINFO( m_iMapVoted ) ),
+	SendPropInt		(SENDINFO( m_iNetworkedXP ) ),
+	SendPropInt		(SENDINFO( m_iNetworkedPromotion ) ),
 END_SEND_TABLE()
 
 BEGIN_DATADESC( CASW_Player )
@@ -227,8 +233,6 @@ BEGIN_DATADESC( CASW_Player )
 	DEFINE_AUTO_ARRAY( m_hUseEntities, FIELD_EHANDLE ),
 	DEFINE_FIELD( m_fBlendAmount, FIELD_FLOAT ),
 	DEFINE_FIELD( m_angEyeAngles, FIELD_VECTOR ),
-	DEFINE_FIELD( m_fCursorPosX, FIELD_FLOAT ),
-	DEFINE_FIELD( m_fCursorPosY, FIELD_FLOAT ),
 	DEFINE_FIELD( m_iLeaderVoteIndex, FIELD_INTEGER ),
 	DEFINE_FIELD( m_iKickVoteIndex, FIELD_INTEGER ),	
 	DEFINE_FIELD( m_hVotingMissions, FIELD_EHANDLE ),
@@ -295,7 +299,7 @@ void ASW_DrawAwakeAI()
 	int iVEfficient = 0;
 	int iSEfficient = 0;
 	int iNormal = 0;
-	int nprintIndex = 0;
+	int nprintIndex = 18;
 	engine->Con_NPrintf( nprintIndex, "AI (awake/asleep) (normal/efficient/very efficient/super efficient/dormant)");
 	nprintIndex++;
 	engine->Con_NPrintf( nprintIndex, "================================");
@@ -339,6 +343,9 @@ CASW_Player::CASW_Player()
 	m_bPendingSteamStats = false;
 	m_flPendingSteamStatsStart = 0.0f;
 	m_bHasAwardedXP = false;
+	m_bSentPromotedMessage = false;
+
+	m_nChangingSlot = 0;
 
 	if (ASWGameRules())
 	{
@@ -396,9 +403,6 @@ void CASW_Player::PostThink()
 
     m_PlayerAnimState->Update( m_angEyeAngles[YAW], m_angEyeAngles[PITCH] );
 
-	m_fCursorPosX = m_vecCrosshairTracePos.x;
-	m_fCursorPosY = m_vecCrosshairTracePos.y;
-
 	// find nearby usable items
 	FindUseEntities();
 
@@ -444,24 +448,21 @@ CBaseEntity* CASW_Player::GetUseEntity(int i)
 void CASW_Player::Precache()
 {
 	PrecacheModel( ASW_PLAYER_MODEL );
-	//PrecacheModel( "models/swarm/civilianz/civilianz.mdl" );
-	PrecacheModel( "models/swarm/colonist/male/malecolonist.mdl" );
-	PrecacheModel( "models/swarmprops/miscdeco/rotatingfanmesh2_animated.mdl" );
 	PrecacheModel( "models/swarm/OrderArrow/OrderArrow.mdl" );
 	// ASWTODO - precache the actual model set in asw_client_corpse.cpp rather than assuming this one
 	PrecacheModel( "models/swarm/colonist/male/malecolonist.mdl" );
 
 	PrecacheScriptSound( "noslow.BulletTimeIn" );
 	PrecacheScriptSound( "noslow.BulletTimeOut" );
-	PrecacheScriptSound( "noslow.StimTheme" );
 	PrecacheScriptSound( "noslow.SingleBreath" );
 	PrecacheScriptSound( "Game.ObjectiveComplete" );
 	PrecacheScriptSound( "Game.MissionWon" );
 	PrecacheScriptSound( "Game.MissionLost" );
 	PrecacheScriptSound( "asw_song.stims" );
-	PrecacheScriptSound( "Holdout.GetReadySlam" );
-	PrecacheScriptSound( "Holdout.GetReadySlide" );
-	PrecacheScriptSound( "Holdout.GetReadySlam" );
+	//PrecacheScriptSound( "Holdout.GetReadySlide" );
+	//PrecacheScriptSound( "Holdout.GetReadySlam" );
+	PrecacheScriptSound( "asw_song.statsSuccess" );
+	PrecacheScriptSound( "asw_song.statsFail" );
 
 	if (MarineProfileList())
 	{
@@ -538,155 +539,680 @@ bool CASW_Player::ASWAnim_CanMove()
 bool CASW_Player::ClientCommand( const CCommand &args )
 {
 	const char *pcmd = args[0];
-	if ( FStrEq( pcmd, "cl_selectm" ) )			// selecting a marine from the roster
+
+	switch ( ASWGameRules()->GetGameState() )
 	{
-		CASW_Game_Resource *pGameResource = ASWGameResource();
-		if (!pGameResource)
-			return true;
-
-		if ( args.ArgC() < 3 )
+		case ASW_GS_BRIEFING:
 		{
-			Warning( "Player sent bad cl_selectm command\n" );
-		}
-
-		int iRosterIndex = clamp(atoi( args[1] ), 0, ASW_NUM_MARINE_PROFILES-1);
-		int nPreferredSlot = atoi( args[2] );
-		if (ASWGameRules()->RosterSelect( this, iRosterIndex, nPreferredSlot ) )
-		{
-			// did they specify a previous inventory selection too?
-			if ( args.ArgC() == 6 )
+			if ( FStrEq( pcmd, "cl_selectm" ) )			// selecting a marine from the roster
 			{
-				int iMarineResource = -1;
-				for (int i=0;i<pGameResource->GetMaxMarineResources();i++)
-				{
-					CASW_Marine_Resource *pMR = pGameResource->GetMarineResource(i);
-					if (pMR && pMR->GetProfileIndex() == iRosterIndex)
-					{
-						iMarineResource = i;
-						break;
-					}
-				}
-				if (iMarineResource == -1)
+				CASW_Game_Resource *pGameResource = ASWGameResource();
+				if (!pGameResource)
 					return true;
 
-				m_bRequestedSpectator = false;
-				int primary = atoi( args[3] );
-				int secondary = atoi( args[4] );
-				int extra = atoi( args[5] );
-				
-				if (primary != -1)
-					ASWGameRules()->LoadoutSelect(this, iRosterIndex, 0, primary);
-				if (secondary != -1)
-					ASWGameRules()->LoadoutSelect(this, iRosterIndex, 1, secondary);
-				if (extra != -1)
-					ASWGameRules()->LoadoutSelect(this, iRosterIndex, 2, extra);
+				if ( args.ArgC() < 3 )
+				{
+					Warning( "Player sent bad cl_selectm command\n" );
+				}
+
+				int iRosterIndex = clamp(atoi( args[1] ), 0, ASW_NUM_MARINE_PROFILES-1);
+				int nPreferredSlot = atoi( args[2] );
+				if (ASWGameRules()->RosterSelect( this, iRosterIndex, nPreferredSlot ) )
+				{
+					// did they specify a previous inventory selection too?
+					if ( args.ArgC() == 6 )
+					{
+						int iMarineResource = -1;
+						for (int i=0;i<pGameResource->GetMaxMarineResources();i++)
+						{
+							CASW_Marine_Resource *pMR = pGameResource->GetMarineResource(i);
+							if (pMR && pMR->GetProfileIndex() == iRosterIndex)
+							{
+								iMarineResource = i;
+								break;
+							}
+						}
+						if (iMarineResource == -1)
+							return true;
+
+						m_bRequestedSpectator = false;
+						int primary = atoi( args[3] );
+						int secondary = atoi( args[4] );
+						int extra = atoi( args[5] );
+
+						if (primary != -1)
+							ASWGameRules()->LoadoutSelect(this, iRosterIndex, 0, primary);
+						if (secondary != -1)
+							ASWGameRules()->LoadoutSelect(this, iRosterIndex, 1, secondary);
+						if (extra != -1)
+							ASWGameRules()->LoadoutSelect(this, iRosterIndex, 2, extra);
+					}
+				}
+
+				return true;
 			}
-		}
-		
-		return true;
-	}
-	else if ( FStrEq( pcmd, "cl_dselectm" ) )			// selecting a marine from the roster
-	{
-		if ( args.ArgC() < 2 )
-		{
-			Warning( "Player sent bad cl_dselectm command\n" );
-			return true;
-		}
+			else if ( FStrEq( pcmd, "cl_dselectm" ) )			// selecting a marine from the roster
+			{
+				if ( args.ArgC() < 2 )
+				{
+					Warning( "Player sent bad cl_dselectm command\n" );
+					return true;
+				}
 
-		if (!ASWGameRules())
-			return true;
+				if (!ASWGameRules())
+					return true;
 
-		int iRosterIndex = clamp(atoi( args[1] ), 0, ASW_NUM_MARINE_PROFILES-1);
-		ASWGameRules()->RosterDeselect(this, iRosterIndex);
-		
-		return true;
-	}
-	if ( FStrEq( pcmd, "cl_selectsinglem" ) )			// selecting a marine from the roster, deselecting our current
-	{
-		CASW_Game_Resource *pGameResource = ASWGameResource();
-		if (!pGameResource)
-			return true;
+				int iRosterIndex = clamp(atoi( args[1] ), 0, ASW_NUM_MARINE_PROFILES-1);
+				ASWGameRules()->RosterDeselect(this, iRosterIndex);
 
-		if ( args.ArgC() < 2 )
-		{
-			Warning( "Player sent bad cl_selectsinglem command\n" );
-		}
+				return true;
+			}
+			if ( FStrEq( pcmd, "cl_selectsinglem" ) )			// selecting a marine from the roster, deselecting our current
+			{
+				CASW_Game_Resource *pGameResource = ASWGameResource();
+				if (!pGameResource)
+					return true;
 
-		// deselect any current marines
-		for ( int i = 0; i < ASWGameResource()->GetMaxMarineResources(); i++ )
-		{
-			CASW_Marine_Resource *pMR = ASWGameResource()->GetMarineResource( i );
-			if ( !pMR )
-				break;
+				if ( args.ArgC() < 2 )
+				{
+					Warning( "Player sent bad cl_selectsinglem command\n" );
+				}
 
-			if ( pMR && pMR->GetCommander() == this )
+				// deselect any current marines
+				for ( int i = 0; i < ASWGameResource()->GetMaxMarineResources(); i++ )
+				{
+					CASW_Marine_Resource *pMR = ASWGameResource()->GetMarineResource( i );
+					if ( !pMR )
+						break;
+
+					if ( pMR && pMR->GetCommander() == this )
+					{	
+						ASWGameRules()->RosterDeselect( this, pMR->GetProfileIndex() );
+					}
+				}
+
+				// now select the new marine
+				int iRosterIndex = clamp(atoi( args[1] ), 0, ASW_NUM_MARINE_PROFILES-1);
+				if (ASWGameRules()->RosterSelect(this, iRosterIndex))
+				{
+
+					// did they specify a previous inventory selection too?
+					if (args.ArgC() == 5)
+					{
+						int iMarineResource = -1;
+						for (int i=0;i<pGameResource->GetMaxMarineResources();i++)
+						{
+							CASW_Marine_Resource *pMR = pGameResource->GetMarineResource(i);
+							if (pMR && pMR->GetProfileIndex() == iRosterIndex)
+							{
+								iMarineResource = i;
+								break;
+							}
+						}
+						if (iMarineResource == -1)
+							return true;
+
+						m_bRequestedSpectator = false;
+						int primary = atoi( args[2] );
+						int secondary = atoi( args[3] );
+						int extra = atoi( args[4] );
+
+						if (primary != -1)
+							ASWGameRules()->LoadoutSelect(this, iRosterIndex, 0, primary);
+						if (secondary != -1)
+							ASWGameRules()->LoadoutSelect(this, iRosterIndex, 1, secondary);
+						if (extra != -1)
+							ASWGameRules()->LoadoutSelect(this, iRosterIndex, 2, extra);
+					}
+				}
+
+				return true;
+			}
+			else if ( FStrEq( pcmd, "cl_revive" ) )			// revive all dead marines, leader only
+			{
+				if (ASWGameResource() && ASWGameResource()->m_iLeaderIndex == entindex() && ASWGameRules())
+				{
+					ASWGameRules()->ReviveDeadMarines();
+				}
+
+				return true;
+			}
+			else if ( FStrEq( pcmd, "cl_wants_start" ) )			// print a message telling the other players that you want to start
+			{
+				if (ASWGameResource() && ASWGameResource()->m_iLeaderIndex == entindex() && ASWGameRules())
+				{
+					if (ASWGameRules()->GetGameState() == ASW_GS_BRIEFING)
+					{
+						if (!m_bPrintedWantStartMessage)
+						{
+							UTIL_ClientPrintAll( ASW_HUD_PRINTTALKANDCONSOLE, "#asw_wants_start", GetPlayerName() );
+							m_bPrintedWantStartMessage = true;
+						}
+					}
+				}
+				return true;
+			}
+			else if ( FStrEq( pcmd, "cl_loadout" ) )			// selecting equipment
+			{
+				if ( args.ArgC() < 4 )
+				{
+					Warning( "Player sent bad loadout command\n" );
+				}
+
+				int iProfileIndex = clamp(atoi( args[1] ), 0, ASW_NUM_MARINE_PROFILES-1);
+				int iInvSlot = atoi( args[2] );
+				int iEquipIndex = atoi( args[3] );
+
+				ASWGameRules()->LoadoutSelect(this, iProfileIndex, iInvSlot, iEquipIndex);
+
+				return true;
+
+			}
+			else if ( FStrEq( pcmd, "cl_loadouta" ) )			// selecting equipment
+			{
+				if ( args.ArgC() < 5 )
+				{
+					Warning( "Player sent bad loadouta command\n" );
+				}
+
+				int iProfileIndex = clamp(atoi( args[1] ), 0, ASW_NUM_MARINE_PROFILES-1);
+				int iPrimary = atoi( args[2] );
+				int iSecondary = atoi( args[3] );
+				int iExtra = atoi( args[4] );
+
+				if (iPrimary >=0)
+					ASWGameRules()->LoadoutSelect(this, iProfileIndex, 0, iPrimary);
+				if (iSecondary >=0)
+					ASWGameRules()->LoadoutSelect(this, iProfileIndex, 1, iSecondary);
+				if (iExtra >=0)
+					ASWGameRules()->LoadoutSelect(this, iProfileIndex, 2, iExtra);
+
+				return true;
+
+			}
+			else if ( FStrEq( pcmd, "cl_start" ) )			// done selecting, go ingame
+			{
+				// check if all players are ready, etc
+				BecomeNonSolid();
+				// send a message to client telling him to close the briefing
+				if (ASWGameRules())
+				{			
+					ASWGameRules()->RequestStartMission(this);
+				}		
+
+				return true;
+			}
+			else if ( FStrEq( pcmd, "cl_spendskill") )
 			{	
-				ASWGameRules()->RosterDeselect( this, pMR->GetProfileIndex() );
-			}
-		}
-
-		// now select the new marine
-		int iRosterIndex = clamp(atoi( args[1] ), 0, ASW_NUM_MARINE_PROFILES-1);
-		if (ASWGameRules()->RosterSelect(this, iRosterIndex))
-		{
-
-			// did they specify a previous inventory selection too?
-			if (args.ArgC() == 5)
-			{
-				int iMarineResource = -1;
-				for (int i=0;i<pGameResource->GetMaxMarineResources();i++)
+				if ( args.ArgC() < 3 )
 				{
-					CASW_Marine_Resource *pMR = pGameResource->GetMarineResource(i);
-					if (pMR && pMR->GetProfileIndex() == iRosterIndex)
+					Warning("Player sent a bad cl_spendskill command\n");
+					return false;
+				}
+
+				int iProfileIndex = atoi(args[1]);
+				int nSkillSlot = atoi(args[2]);
+
+				if (iProfileIndex < 0 || iProfileIndex >= ASW_NUM_MARINE_PROFILES )
+					return false;
+
+				if (nSkillSlot < 0 || nSkillSlot >= ASW_SKILL_SLOT_SPARE )
+					return false;
+
+				if (ASWGameRules() && ASWGameRules()->CanSpendPoint(this, iProfileIndex, nSkillSlot))
+					ASWGameRules()->SpendSkill(iProfileIndex, nSkillSlot);
+				return true;
+			}
+			else if ( FStrEq( pcmd, "cl_undoskill" ) )
+			{
+				if ( args.ArgC() < 2 )
+				{
+					Warning("Player sent a bad cl_undoskill command\n");
+					return false;
+				}
+				int iProfileIndex = atoi(args[1]);
+				if (iProfileIndex < 0 || iProfileIndex >= ASW_NUM_MARINE_PROFILES )
+					return false;
+				if (ASWGameRules())
+					ASWGameRules()->SkillsUndo(this, iProfileIndex);
+				return true;
+			}
+			else if ( FStrEq( pcmd, "cl_skill_up") )
+			{
+				if (ASWGameRules())
+					ASWGameRules()->RequestSkillUp(this);
+				return true;
+			}
+			else if ( FStrEq( pcmd, "cl_skill_down") )
+			{
+				if (ASWGameRules())
+					ASWGameRules()->RequestSkillDown(this);
+				return true;
+			}
+			else if ( FStrEq( pcmd, "cl_hardcore_ff") )
+			{
+				if ( args.ArgC() < 2 )
+				{
+					Warning("Player sent a bad cl_hardcore_ff command\n");
+					return false;
+				}
+
+				if ( ASWGameResource() && ASWGameResource()->GetLeader() == this )
+				{
+					bool bOldHardcoreMode = CAlienSwarm::IsHardcoreFF();
+					int nHardcore = atoi( args[1] );
+					nHardcore = clamp<int>( nHardcore, 0, 1 );
+
+					extern ConVar asw_sentry_friendly_fire_scale;
+					extern ConVar asw_marine_ff_absorption;
+					asw_sentry_friendly_fire_scale.SetValue( nHardcore );
+					asw_marine_ff_absorption.SetValue( 1 - nHardcore );
+
+					if ( CAlienSwarm::IsHardcoreFF() != bOldHardcoreMode )
 					{
-						iMarineResource = i;
-						break;
+						CReliableBroadcastRecipientFilter filter;
+						filter.RemoveRecipient( this );		// notify everyone except the player changing the setting
+						if ( nHardcore > 0 )
+						{
+							UTIL_ClientPrintFilter( filter, ASW_HUD_PRINTTALKANDCONSOLE, "#asw_enabled_hardcoreff", GetPlayerName() );
+						}
+						else
+						{
+							UTIL_ClientPrintFilter( filter, ASW_HUD_PRINTTALKANDCONSOLE, "#asw_disabled_hardcoreff", GetPlayerName() );
+						}
 					}
 				}
-				if (iMarineResource == -1)
-					return true;
-
-				m_bRequestedSpectator = false;
-				int primary = atoi( args[2] );
-				int secondary = atoi( args[3] );
-				int extra = atoi( args[4] );
-
-				if (primary != -1)
-					ASWGameRules()->LoadoutSelect(this, iRosterIndex, 0, primary);
-				if (secondary != -1)
-					ASWGameRules()->LoadoutSelect(this, iRosterIndex, 1, secondary);
-				if (extra != -1)
-					ASWGameRules()->LoadoutSelect(this, iRosterIndex, 2, extra);
+				return true;
 			}
-		}
-
-		return true;
-	}
-	else if ( FStrEq( pcmd, "cl_revive" ) )			// revive all dead marines, leader only
-	{
-		if (ASWGameResource() && ASWGameResource()->m_iLeaderIndex == entindex() && ASWGameRules())
-		{
-			ASWGameRules()->ReviveDeadMarines();
-		}
-		
-		return true;
-	}
-	else if ( FStrEq( pcmd, "cl_wants_start" ) )			// print a message telling the other players that you want to start
-	{
-		if (ASWGameResource() && ASWGameResource()->m_iLeaderIndex == entindex() && ASWGameRules())
-		{
-			if (ASWGameRules()->GetGameState() == ASW_GS_BRIEFING)
+			else if ( FStrEq( pcmd, "cl_onslaught") )
 			{
-				if (!m_bPrintedWantStartMessage)
+				if ( args.ArgC() < 2 )
 				{
-					UTIL_ClientPrintAll( ASW_HUD_PRINTTALKANDCONSOLE, "#asw_wants_start", GetPlayerName() );
-					m_bPrintedWantStartMessage = true;
+					Warning("Player sent a bad cl_onslaught command\n");
+					return false;
 				}
+
+				if ( ASWGameResource() && ASWGameResource()->GetLeader() == this )
+				{
+					bool bOldOnslaughtMode = CAlienSwarm::IsOnslaught();
+					int nOnslaught = atoi( args[1] );
+					nOnslaught = clamp<int>( nOnslaught, 0, 1 );
+
+					extern ConVar asw_horde_override;
+					extern ConVar asw_wanderer_override;
+					asw_horde_override.SetValue( nOnslaught );
+					asw_wanderer_override.SetValue( nOnslaught );
+
+					if ( CAlienSwarm::IsOnslaught() != bOldOnslaughtMode )
+					{
+						CReliableBroadcastRecipientFilter filter;
+						filter.RemoveRecipient( this );		// notify everyone except the player changing the setting
+						if ( nOnslaught > 0 )
+						{
+							UTIL_ClientPrintFilter( filter, ASW_HUD_PRINTTALKANDCONSOLE, "#asw_enabled_onslaught", GetPlayerName() );
+						}
+						else
+						{
+							UTIL_ClientPrintFilter( filter, ASW_HUD_PRINTTALKANDCONSOLE, "#asw_disabled_onslaught", GetPlayerName() );
+						}
+					}
+				}
+				return true;
 			}
+			else if ( FStrEq( pcmd, "cl_fixedskills") )
+			{
+				/*
+				if ( args.ArgC() < 2 )
+				{
+					Warning("Player sent a bad cl_fixedskills command\n");
+					return false;
+				}
+				if ( ASWGameRules() && ASWGameRules()->IsCampaignGame() && ASWGameRules()->GetGameState() == ASW_GS_BRIEFING
+					&& ASWGameResource()->m_Leader.Get() == this && ASWGameResource() && ASWGameRules()->GetCampaignSave() )
+				{
+					ASWGameRules()->GetCampaignSave()->m_bFixedSkillPoints = ( atoi( args[1] ) == 1 );
+					ASWGameResource()->UpdateMarineSkills( ASWGameRules()->GetCampaignSave() );
+					ASWGameRules()->GetCampaignSave()->SaveGameToFile();
+				}
+				*/
+				return true;
+			}
+			else if ( FStrEq( pcmd, "cl_carnage") )
+			{
+				if ( args.ArgC() < 2 )
+				{
+					Warning("Player sent a bad cl_carnage command\n");
+					return false;
+				}		
+				if (ASWGameRules() && ASWGameResource() && ASWGameResource()->m_Leader.Get() == this)
+					ASWGameRules()->SetCarnageMode(atoi(args[1]) == 1);
+				return true;
+			}
+			else if ( FStrEq( pcmd, "cl_uber") )
+			{
+				if ( args.ArgC() < 2 )
+				{
+					Warning("Player sent a bad cl_uber command\n");
+					return false;
+				}		
+				if (ASWGameRules() && ASWGameResource() && ASWGameResource()->m_Leader.Get() == this)
+					ASWGameRules()->SetUberMode(atoi(args[1]) == 1);
+				return true;
+			}
+			else if ( FStrEq( pcmd, "cl_hardcore") )
+			{
+				if ( args.ArgC() < 2 )
+				{
+					Warning("Player sent a bad cl_hardcore command\n");
+					return false;
+				}		
+				if (ASWGameRules() && ASWGameResource() && ASWGameResource()->m_Leader.Get() == this)
+					ASWGameRules()->SetHardcoreMode(atoi(args[1]) == 1);
+				return true;
+			}
+			else if ( FStrEq( pcmd, "cl_needtech") )
+			{
+				if (ASWGameResource()->GetLeader() != this)
+					return true;
+				if (ASWGameRules() && ASWGameRules()->GetGameState() == ASW_GS_BRIEFING)
+					UTIL_ClientPrintAll( ASW_HUD_PRINTTALKANDCONSOLE, "#asw_need_tech" );
+				return true;
+			}
+			else if ( FStrEq( pcmd, "cl_needequip") )
+			{
+				if (ASWGameResource()->GetLeader() != this)
+					return true;
+				if (ASWGameRules() && ASWGameRules()->GetGameState() == ASW_GS_BRIEFING)
+					ASWGameRules()->ReportMissingEquipment();
+				return true;
+			}
+			else if ( FStrEq( pcmd, "cl_needtwoplayers") )
+			{
+				if (ASWGameRules() && ASWGameRules()->GetGameState() == ASW_GS_BRIEFING)
+					ASWGameRules()->ReportNeedTwoPlayers();
+				return true;
+			}
+			else if ( FStrEq( pcmd, "cl_editing_slot") )
+			{
+				if ( args.ArgC() < 2 )
+				{
+					Warning("Player sent a bad cl_editing_slot command\n");
+					return false;
+				}
+				m_nChangingSlot = atoi( args[1] );
+
+				return true;
+			}
+			else if ( FStrEq( pcmd, "cl_promoted" ) )
+			{
+				if ( args.ArgC() < 2 )
+				{
+					Warning("Player sent a bad cl_promoted command\n");
+					return false;
+				}
+				if ( !m_bSentPromotedMessage )
+				{
+					m_bSentPromotedMessage = true;
+					int nPromote = atoi( args[1] );
+					switch ( nPromote )
+					{
+						case 1: UTIL_ClientPrintAll( ASW_HUD_PRINTTALKANDCONSOLE, "#asw_player_promoted_1", GetPlayerName() ); break;
+						case 2: UTIL_ClientPrintAll( ASW_HUD_PRINTTALKANDCONSOLE, "#asw_player_promoted_2", GetPlayerName() ); break;
+						case 3: UTIL_ClientPrintAll( ASW_HUD_PRINTTALKANDCONSOLE, "#asw_player_promoted_3", GetPlayerName() ); break;
+					}
+				}
+				return true;
+			}
+
+			break;
 		}
-		return true;
+
+		case ASW_GS_INGAME:
+		{
+			if ( FStrEq( pcmd, "cl_marineface" ) )			// ordering a marine to a certain spot + yaw
+			{
+				if ( args.ArgC() < 6 )
+				{
+					Warning( "Player sent bad marine face command\n" );
+				}
+
+				int iMarineEntIndex = atoi( args[1] );		
+				float fYaw = atof( args[2] );
+				float x = atof(args[3]);
+				float y = atof(args[4]);
+				float z = atof(args[5]);
+				//Msg("cl_marineface %f, %f, %f\n", x, y, z);
+				Vector vecOrderPos(x, y, z);
+
+				OrderMarineFace(iMarineEntIndex, fYaw, vecOrderPos);
+
+				return true;
+
+			}
+			else if ( FStrEq( pcmd, "cl_orderfollow" ) )			// ordering a marine to a follow your current marine
+			{
+				if ( args.ArgC() < 1 )
+				{
+					Warning( "Player sent bad cl_orderfollow command\n" );
+				}
+
+				OrderNearbyMarines(this, ASW_ORDER_FOLLOW);
+
+				return true;
+			}
+			else if ( FStrEq( pcmd, "cl_orderhold" ) )
+			{
+				if ( args.ArgC() < 1 )
+				{
+					Warning( "Player sent bad cl_orderhold command\n" );
+				}
+
+				OrderNearbyMarines(this, ASW_ORDER_HOLD_POSITION);
+
+				return true;
+			}
+			else if ( FStrEq( pcmd, "cl_mread" ) )			// telling the server you've read an info message
+			{
+				if ( args.ArgC() < 2 )
+				{
+					Warning( "Player sent bad cl_mread command\n" );
+				}
+
+				int iMessageEntIndex = atoi( args[1] );
+				CASW_Info_Message *pMessage = dynamic_cast<CASW_Info_Message*>(CBaseEntity::Instance(iMessageEntIndex));
+				if (pMessage)
+				{
+					pMessage->OnMessageRead(this);
+				}
+
+				return true;
+
+			}
+			else if ( FStrEq( pcmd, "cl_emote" ) )			// activating special speech+icon emote
+			{
+				if ( args.ArgC() < 2 )
+				{
+					Warning("Player sent a bad cl_emote command\n");
+					return false;
+				}
+				int iEmote = atoi( args[1] );
+				CASW_Marine* pMarine = GetMarine();
+				if (pMarine && pMarine->GetHealth() > 0)
+				{
+					pMarine->DoEmote(iEmote);
+				}
+				return true;
+			}
+			else if ( FStrEq( pcmd, "cl_chatter" ) )			// activate a specific chatter
+			{
+				if ( args.ArgC() < 2 )
+				{
+					Warning("Player sent a bad cl_chatter command\n");
+					return false;
+				}
+				int iChatter = atoi( args[1] );
+				int iSubChatter = -1;
+				if (args.ArgC() == 3)
+				{
+					iSubChatter = atoi( args[2] );
+				}
+				CASW_Marine* pMarine = GetMarine();
+				if (pMarine && pMarine->GetMarineSpeech())
+				{
+					pMarine->GetMarineSpeech()->ClientRequestChatter(iChatter, iSubChatter);
+				}
+				return true;
+			}
+			else if ( FStrEq( pcmd, "cl_freecam") )		// player is telling server where his freecam is
+			{
+				if ( args.ArgC() < 4 )
+				{
+					Warning("Player sent a bad cl_freecam command\n");
+					return false;
+				}
+
+				m_bUsedFreeCam = true;
+				m_vecFreeCamOrigin.x = atoi( args[1] );
+				m_vecFreeCamOrigin.y = atoi( args[2] );
+				m_vecFreeCamOrigin.z = atoi( args[3] );
+
+				return true;
+			}
+			else if ( FStrEq( pcmd, "cl_selecthack") )
+			{
+				if ( args.ArgC() < 2 )
+				{
+					Warning("Player sent a bad cl_selecthack command\n");
+					return false;
+				}
+
+				int iHackOption = atoi(args[1]);
+				if (GetMarine() && GetMarine()->m_hCurrentHack.Get())
+				{
+					CASW_Hack *pHack = dynamic_cast<CASW_Hack*>(GetMarine()->m_hCurrentHack.Get());
+					if (pHack)
+					{
+						pHack->SelectHackOption(iHackOption);				
+						return true;
+					}
+				}
+				return false;
+			}
+			else if ( FStrEq( pcmd, "cl_stopusing") )
+			{
+				if (GetMarine() && GetMarine()->m_hUsingEntity.Get())
+					GetMarine()->StopUsing();
+				return true;
+			}
+			else if ( FStrEq( pcmd, "cl_blipspeech") )
+			{
+				if ( args.ArgC() < 2 )
+				{
+					Warning("Player sent a bad cl_blipspeech command\n");
+					return false;
+				}
+				int iTargetMarine = atoi( args[1] );
+				if (ASWGameRules())
+					ASWGameRules()->BlipSpeech(iTargetMarine);
+				return true;
+			}
+			else if ( FStrEq( pcmd, "cl_viewmail") )
+			{
+				if ( args.ArgC() < 2 )
+				{
+					Warning("Player sent a bad cl_viewmail command\n");
+					return false;
+				}		
+				if (GetMarine() && GetMarine()->m_hUsingEntity.Get())
+				{
+					CASW_Computer_Area *pComputer = dynamic_cast<CASW_Computer_Area*>(GetMarine()->m_hUsingEntity.Get());
+					if (pComputer)
+					{
+						int iMail = clamp(atoi(args[1]), 0, 3);
+						pComputer->OnViewMail(GetMarine(), iMail);
+					}			
+				}
+				return true;
+			}
+			else if ( FStrEq( pcmd, "cl_offhand") )
+			{			
+				if ( args.ArgC() < 2 )
+				{
+					Warning("Player sent a bad cl_offhand command\n");
+					return false;
+				}
+				int slot = clamp(atoi(args[1]), 0, 2);
+				CASW_Marine* pMarine = GetMarine();
+				if (pMarine && pMarine->GetHealth()>0 && !(pMarine->GetFlags() & FL_FROZEN))
+				{
+
+					// check we have an item in that slot
+					CASW_Weapon* pWeapon = pMarine->GetASWWeapon(slot);
+					if (pWeapon && pWeapon->GetWeaponInfo() && pWeapon->GetWeaponInfo()->m_bOffhandActivate)				
+					{				
+						pWeapon->OffhandActivate();				
+					}
+				}
+				return true;
+			}
+			else if ( FStrEq( pcmd, "cl_ai_offhand") )
+			{			
+				if ( args.ArgC() < 3 )
+				{
+					Warning("Player sent a bad cl_ai_offhand command\n");
+					return false;
+				}
+				int slot = clamp( atoi( args[1] ), 0, 2 );
+				int marine_index = atoi( args[2] );
+				CASW_Marine *pMarine = dynamic_cast<CASW_Marine*>( CBaseEntity::Instance( marine_index ) );
+				if ( pMarine && pMarine->GetCommander() == this )
+				{
+					pMarine->OrderUseOffhandItem( slot, GetCrosshairTracePos() );
+				}
+				return true;
+			}
+
+			break;
+		}
+
+		case ASW_GS_DEBRIEF:
+		{
+			if ( FStrEq( pcmd, "cl_wants_continue" ) )			// print a message telling the other players that you want to start
+			{
+				if (ASWGameResource() && ASWGameResource()->m_iLeaderIndex == entindex() && ASWGameRules())
+				{
+					if (ASWGameRules()->GetGameState() == ASW_GS_DEBRIEF)
+					{
+						if (!m_bPrintedWantsContinueMessage)
+						{
+							UTIL_ClientPrintAll( ASW_HUD_PRINTTALKANDCONSOLE, "#asw_wants_continue", GetPlayerName() );
+							m_bPrintedWantsContinueMessage = true;
+						}
+					}
+				}
+				return true;
+			}
+			else if ( FStrEq( pcmd, "cl_wants_returnmap" ) )			// print a message telling the other players that you want to start
+			{
+				if (ASWGameResource() && ASWGameResource()->m_iLeaderIndex == entindex() && ASWGameRules())
+				{
+					if (ASWGameRules()->GetGameState() == ASW_GS_DEBRIEF)
+					{
+						if (!m_bPrintedWantsContinueMessage)
+						{
+							UTIL_ClientPrintAll( ASW_HUD_PRINTTALKANDCONSOLE, "#asw_wants_returnmap", GetPlayerName() );
+							m_bPrintedWantsContinueMessage = true;
+						}
+					}
+				}
+				return true;
+			}
+
+			break;
+		}
 	}
-	else if ( FStrEq( pcmd, "cl_wants_restart" ) )			// print a message telling the other players that you want to start
+	
+	if ( FStrEq( pcmd, "cl_wants_restart" ) )			// print a message telling the other players that you want to start
 	{
 		if (ASWGameResource() && ASWGameResource()->m_iLeaderIndex == entindex() && ASWGameRules())
 		{
@@ -701,158 +1227,6 @@ bool CASW_Player::ClientCommand( const CCommand &args )
 		}
 		return true;
 	}
-	else if ( FStrEq( pcmd, "cl_wants_continue" ) )			// print a message telling the other players that you want to start
-	{
-		if (ASWGameResource() && ASWGameResource()->m_iLeaderIndex == entindex() && ASWGameRules())
-		{
-			if (ASWGameRules()->GetGameState() == ASW_GS_DEBRIEF)
-			{
-				if (!m_bPrintedWantsContinueMessage)
-				{
-					UTIL_ClientPrintAll( ASW_HUD_PRINTTALKANDCONSOLE, "#asw_wants_continue", GetPlayerName() );
-					m_bPrintedWantsContinueMessage = true;
-				}
-			}
-		}
-		return true;
-	}
-	else if ( FStrEq( pcmd, "cl_wants_returnmap" ) )			// print a message telling the other players that you want to start
-	{
-		if (ASWGameResource() && ASWGameResource()->m_iLeaderIndex == entindex() && ASWGameRules())
-		{
-			if (ASWGameRules()->GetGameState() == ASW_GS_DEBRIEF)
-			{
-				if (!m_bPrintedWantsContinueMessage)
-				{
-					UTIL_ClientPrintAll( ASW_HUD_PRINTTALKANDCONSOLE, "#asw_wants_returnmap", GetPlayerName() );
-					m_bPrintedWantsContinueMessage = true;
-				}
-			}
-		}
-		return true;
-	}
-	else if ( FStrEq( pcmd, "cl_loadout" ) )			// selecting equipment
-	{
-		if ( args.ArgC() < 4 )
-		{
-			Warning( "Player sent bad loadout command\n" );
-		}
-
-		int iProfileIndex = clamp(atoi( args[1] ), 0, ASW_NUM_MARINE_PROFILES-1);
-		int iInvSlot = atoi( args[2] );
-		int iEquipIndex = atoi( args[3] );
-
-		ASWGameRules()->LoadoutSelect(this, iProfileIndex, iInvSlot, iEquipIndex);
-		
-		return true;
-
-	}
-	else if ( FStrEq( pcmd, "cl_loadouta" ) )			// selecting equipment
-	{
-		if ( args.ArgC() < 5 )
-		{
-			Warning( "Player sent bad loadouta command\n" );
-		}
-
-		int iProfileIndex = clamp(atoi( args[1] ), 0, ASW_NUM_MARINE_PROFILES-1);
-		int iPrimary = atoi( args[2] );
-		int iSecondary = atoi( args[3] );
-		int iExtra = atoi( args[4] );
-
-		if (iPrimary >=0)
-			ASWGameRules()->LoadoutSelect(this, iProfileIndex, 0, iPrimary);
-		if (iSecondary >=0)
-			ASWGameRules()->LoadoutSelect(this, iProfileIndex, 1, iSecondary);
-		if (iExtra >=0)
-			ASWGameRules()->LoadoutSelect(this, iProfileIndex, 2, iExtra);
-		
-		return true;
-
-	}
-	else if ( FStrEq( pcmd, "cl_start" ) )			// done selecting, go ingame
-	{
-		// check if all players are ready, etc
-		BecomeNonSolid();
-		// send a message to client telling him to close the briefing
-		if (ASWGameRules())
-		{			
-			ASWGameRules()->RequestStartMission(this);
-		}		
-
-		return true;
-	}
-	else if ( FStrEq( pcmd, "cl_switchm" ) )			// selecting a marine from the roster
-	{
-		if ( args.ArgC() < 2 )
-		{
-			Warning( "Player sent bad switch marine command\n" );
-		}
-
-		int iMarineIndex = atoi( args[1] ) - 1;
-		SwitchMarine(iMarineIndex);
-		
-		return true;
-
-	}
-	else if ( FStrEq( pcmd, "cl_marineface" ) )			// ordering a marine to a certain spot + yaw
-	{
-		if ( args.ArgC() < 6 )
-		{
-			Warning( "Player sent bad marine face command\n" );
-		}
-
-		int iMarineEntIndex = atoi( args[1] );		
-		float fYaw = atof( args[2] );
-		float x = atof(args[3]);
-		float y = atof(args[4]);
-		float z = atof(args[5]);
-		//Msg("cl_marineface %f, %f, %f\n", x, y, z);
-		Vector vecOrderPos(x, y, z);
-
-		OrderMarineFace(iMarineEntIndex, fYaw, vecOrderPos);
-		
-		return true;
-
-	}
-	else if ( FStrEq( pcmd, "cl_orderfollow" ) )			// ordering a marine to a follow your current marine
-	{
-		if ( args.ArgC() < 1 )
-		{
-			Warning( "Player sent bad cl_orderfollow command\n" );
-		}
-
-		OrderNearbyMarines(this, ASW_ORDER_FOLLOW);
-		
-		return true;
-	}
-	else if ( FStrEq( pcmd, "cl_orderhold" ) )
-	{
-		if ( args.ArgC() < 1 )
-		{
-			Warning( "Player sent bad cl_orderhold command\n" );
-		}
-
-		OrderNearbyMarines(this, ASW_ORDER_HOLD_POSITION);
-		
-		return true;
-	}
-	else if ( FStrEq( pcmd, "cl_mread" ) )			// telling the server you've read an info message
-	{
-		if ( args.ArgC() < 2 )
-		{
-			Warning( "Player sent bad cl_mread command\n" );
-		}
-
-		int iMessageEntIndex = atoi( args[1] );
-		CASW_Info_Message *pMessage = dynamic_cast<CASW_Info_Message*>(CBaseEntity::Instance(iMessageEntIndex));
-		if (pMessage)
-		{
-			pMessage->OnMessageRead(this);
-		}
-		
-		return true;
-
-	}
 	else if ( FStrEq( pcmd, "cl_autoreload" ) )			// telling the server you've read an info message
 	{
 		if ( args.ArgC() < 2 )
@@ -864,40 +1238,18 @@ bool CASW_Player::ClientCommand( const CCommand &args )
 		return true;
 
 	}
-	else if ( FStrEq( pcmd, "cl_emote" ) )			// activating special speech+icon emote
+	else if ( FStrEq( pcmd, "cl_switchm" ) )			// selecting a marine from the roster
 	{
 		if ( args.ArgC() < 2 )
 		{
-			Warning("Player sent a bad cl_emote command\n");
-			return false;
+			Warning( "Player sent bad switch marine command\n" );
 		}
-		int iEmote = atoi( args[1] );
-		CASW_Marine* pMarine = GetMarine();
-		if (pMarine && pMarine->GetHealth() > 0)
-		{
-			pMarine->DoEmote(iEmote);
-		}
+
+		int iMarineIndex = atoi( args[1] ) - 1;
+		SwitchMarine(iMarineIndex);
+
 		return true;
-	}
-	else if ( FStrEq( pcmd, "cl_chatter" ) )			// activate a specific chatter
-	{
-		if ( args.ArgC() < 2 )
-		{
-			Warning("Player sent a bad cl_chatter command\n");
-			return false;
-		}
-		int iChatter = atoi( args[1] );
-		int iSubChatter = -1;
-		if (args.ArgC() == 3)
-		{
-			iSubChatter = atoi( args[2] );
-		}
-		CASW_Marine* pMarine = GetMarine();
-		if (pMarine && pMarine->GetMarineSpeech())
-		{
-			pMarine->GetMarineSpeech()->ClientRequestChatter(iChatter, iSubChatter);
-		}
-		return true;
+
 	}
 	else if ( FStrEq( pcmd, "cl_mapline") )		// player is drawing a line on the minimap
 	{
@@ -916,58 +1268,6 @@ bool CASW_Player::ClientCommand( const CCommand &args )
 			ASWGameRules()->BroadcastMapLine(this, linetype, world_x, world_y);
 		return true;
 	}
-	else if ( FStrEq( pcmd, "cl_freecam") )		// player is telling server where his freecam is
-	{
-		if ( args.ArgC() < 4 )
-		{
-			Warning("Player sent a bad cl_freecam command\n");
-			return false;
-		}
-		
-		m_bUsedFreeCam = true;
-		m_vecFreeCamOrigin.x = atoi( args[1] );
-		m_vecFreeCamOrigin.y = atoi( args[2] );
-		m_vecFreeCamOrigin.z = atoi( args[3] );
-		
-		return true;
-	}
-	else if ( FStrEq( pcmd, "cl_place_alien") )		// player is spawning an alien
-	{		
-		if (!sv_cheats->GetBool())
-		{
-			Msg("Rejecting cl_place_alien as cheats are off\n");
-			return false;
-		}
-
-		if ( args.ArgC() < 5 )
-		{
-			Warning("Player sent a bad cl_place_alien command\n");
-			return false;
-		}
-		
-		Vector vecSpawnPos;
-		vecSpawnPos.x = atoi( args[2] );
-		vecSpawnPos.y = atoi( args[3] );
-		vecSpawnPos.z = atoi( args[4] );
-
-		// make the alien face the nearest marine
-		float dist = 0;
-		QAngle facing(0,0,0);
-		CBaseEntity *pEnt = UTIL_ASW_NearestMarine( vecSpawnPos, dist );
-		if (pEnt)
-		{
-			Vector diff = pEnt->GetAbsOrigin() - vecSpawnPos;
-			VectorAngles( diff, facing);
-		}
-		Msg("trying to spawn alien %s at: %s\n", args[1], VecToString(vecSpawnPos));
-
-		if ( ASWSpawnManager() )
-		{
-			ASWSpawnManager()->SpawnAlienAt(args[1], vecSpawnPos, facing);
-		}
-		
-		return true;
-	}	
 	else if ( FStrEq( pcmd, "cl_campaignnext") )
 	{
 		if ( args.ArgC() < 2 )
@@ -975,10 +1275,32 @@ bool CASW_Player::ClientCommand( const CCommand &args )
 			Warning("Player sent a bad cl_campaignnext command\n");
 			return false;
 		}
-		int iTargetMission = atoi( args[1] );
-		if (ASWGameRules() && ASWGameRules()->GetCampaignSave())
+		// make sure we're leader
+		if ( ASWGameResource() && ASWGameResource()->m_iLeaderIndex == entindex() )
 		{
-			ASWGameRules()->GetCampaignSave()->PlayerVote(this, iTargetMission);				
+			int iTargetMission = atoi( args[1] );
+			CASW_Campaign_Info *pCampaign = ASWGameRules()->GetCampaignInfo();
+			if ( pCampaign && pCampaign->GetMission( iTargetMission ) )
+			{
+				ASWGameResource()->m_iNextCampaignMission = iTargetMission;
+			}
+// 			if (ASWGameRules() && ASWGameRules()->GetCampaignSave())
+// 			{
+// 				ASWGameRules()->GetCampaignSave()->PlayerVote(this, iTargetMission);
+// 			}
+		}
+		return true;
+	}
+	else if ( FStrEq( pcmd, "cl_skill") )
+	{
+		if ( args.ArgC() < 2 )
+		{
+			Warning("Player sent a bad cl_skill command\n");
+			return false;
+		}
+		if ( ASWGameRules() )
+		{
+			ASWGameRules()->RequestSkill( this, atoi(args[1]) );
 		}
 		return true;
 	}
@@ -989,7 +1311,8 @@ bool CASW_Player::ClientCommand( const CCommand &args )
 		{
 			if (ASWGameRules() && ASWGameRules()->GetCampaignSave())
 			{
-				ASWGameRules()->GetCampaignSave()->ForceNextMissionLaunch();
+				ASWGameRules()->RequestCampaignMove( ASWGameResource()->m_iNextCampaignMission.Get() );
+				//ASWGameRules()->GetCampaignSave()->ForceNextMissionLaunch();
 			}
 		}
 		return true;
@@ -1001,19 +1324,6 @@ bool CASW_Player::ClientCommand( const CCommand &args )
 		{
 			ASWGameRules()->CampaignSaveAndShowCampaignMap(this, false);
 		}
-		return true;
-	}
-	
-	else if ( FStrEq( pcmd, "cl_blipspeech") )
-	{
-		if ( args.ArgC() < 2 )
-		{
-			Warning("Player sent a bad cl_blipspeech command\n");
-			return false;
-		}
-		int iTargetMarine = atoi( args[1] );
-		if (ASWGameRules())
-			ASWGameRules()->BlipSpeech(iTargetMarine);
 		return true;
 	}
 	else if ( FStrEq( pcmd, "cl_forceready") )
@@ -1036,41 +1346,6 @@ bool CASW_Player::ClientCommand( const CCommand &args )
 		// check we're leader and request the restart
 		if (ASWGameResource() && ASWGameResource()->GetLeader() == this && ASWGameRules())
 			ASWGameRules()->RestartMission(this);
-		return true;
-	}
-	else if ( FStrEq( pcmd, "cl_spendskill") )
-	{	
-		if ( args.ArgC() < 3 )
-		{
-			Warning("Player sent a bad cl_spendskill command\n");
-			return false;
-		}
-
-		int iProfileIndex = atoi(args[1]);
-		int iSkillIndex = atoi(args[2]);
-
-		if (iProfileIndex < 0 || iProfileIndex >= ASW_NUM_MARINE_PROFILES )
-			return false;
-
-		if (iSkillIndex < 0 || iSkillIndex >= ASW_NUM_MARINE_SKILLS - 1)		// -1 since the last skill is 'spare' points
-			return false;
-
-		if (ASWGameRules() && ASWGameRules()->CanSpendPoint(this, iProfileIndex, iSkillIndex))
-			ASWGameRules()->SpendSkill(iProfileIndex, iSkillIndex);
-		return true;
-	}
-	else if ( FStrEq( pcmd, "cl_undoskill" ) )
-	{
-		if ( args.ArgC() < 2 )
-		{
-			Warning("Player sent a bad cl_undoskill command\n");
-			return false;
-		}
-		int iProfileIndex = atoi(args[1]);
-		if (iProfileIndex < 0 || iProfileIndex >= ASW_NUM_MARINE_PROFILES )
-			return false;
-		if (ASWGameRules())
-			ASWGameRules()->SkillsUndo(this, iProfileIndex);
 		return true;
 	}
 	else if ( FStrEq( pcmd, "cl_ready") )
@@ -1170,44 +1445,6 @@ bool CASW_Player::ClientCommand( const CCommand &args )
 		Msg("  cl_spectating returning true\n");		
 		return true;
 	}
-	else if ( FStrEq( pcmd, "cl_selecthack") )
-	{
-		if ( args.ArgC() < 2 )
-		{
-			Warning("Player sent a bad cl_selecthack command\n");
-			return false;
-		}
-
-		int iHackOption = atoi(args[1]);
-		if (GetMarine() && GetMarine()->m_hCurrentHack.Get())
-		{
-			CASW_Hack *pHack = dynamic_cast<CASW_Hack*>(GetMarine()->m_hCurrentHack.Get());
-			if (pHack)
-			{
-				pHack->SelectHackOption(iHackOption);				
-				return true;
-			}
-		}
-		return false;
-	}
-	else if ( FStrEq( pcmd, "cl_stopusing") )
-	{
-		if (GetMarine() && GetMarine()->m_hUsingEntity.Get())
-			GetMarine()->StopUsing();
-		return true;
-	}
-	else if ( FStrEq( pcmd, "cl_skill_up") )
-	{
-		if (ASWGameRules())
-			ASWGameRules()->RequestSkillUp(this);
-		return true;
-	}
-	else if ( FStrEq( pcmd, "cl_skill_down") )
-	{
-		if (ASWGameRules())
-			ASWGameRules()->RequestSkillDown(this);
-		return true;
-	}
 	else if ( FStrEq( pcmd, "cl_leadervote") )
 	{
 		if ( args.ArgC() < 2 )
@@ -1241,6 +1478,22 @@ bool CASW_Player::ClientCommand( const CCommand &args )
 		if (nMissionOffset < 0)
 			nMissionOffset = 0;
 		VoteMissionList(nMissionOffset, ASW_MISSIONS_PER_PAGE);
+		return true;
+	}
+	else if ( FStrEq( pcmd, "cl_vcampmaplist") )
+	{
+		if ( args.ArgC() < 3 )
+		{
+			Warning("Player sent a bad cl_vcampmaplist command\n");
+			return false;
+		}
+		int nCampaignIndex = atoi(args[1]);
+		if (nCampaignIndex < 0)
+			nCampaignIndex = 0;
+		int nMissionOffset = atoi(args[2]);
+		if (nMissionOffset < 0)
+			nMissionOffset = 0;
+		VoteCampaignMissionList(nCampaignIndex, nMissionOffset, ASW_MISSIONS_PER_PAGE);
 		return true;
 	}
 	else if ( FStrEq( pcmd, "cl_vcamplist") )
@@ -1283,13 +1536,14 @@ bool CASW_Player::ClientCommand( const CCommand &args )
 	}
 	else if ( FStrEq( pcmd, "asw_vote_campaign") )
 	{
-		if ( args.ArgC() < 2 )
+		if ( args.ArgC() < 3 )
 		{
 			Warning("Player sent a bad asw_vote_campaign command\n");
 			return false;
-		}		
+		}	
+		int nCampaignIndex = atoi( args[1] );
 		if (ASWGameRules())
-			ASWGameRules()->StartVote(this, ASW_VOTE_CAMPAIGN, args[1]);
+			ASWGameRules()->StartVote(this, ASW_VOTE_CHANGE_MISSION, args[2], nCampaignIndex );
 		return true;
 	}
 	else if ( FStrEq( pcmd, "asw_vote_mission") )
@@ -1300,7 +1554,7 @@ bool CASW_Player::ClientCommand( const CCommand &args )
 			return false;
 		}		
 		if (ASWGameRules())
-			ASWGameRules()->StartVote(this, ASW_VOTE_SINGLE_MISSION, args[1]);
+			ASWGameRules()->StartVote(this, ASW_VOTE_CHANGE_MISSION, args[1]);
 		return true;
 	}
 	else if ( FStrEq( pcmd, "vote_yes") )
@@ -1315,57 +1569,6 @@ bool CASW_Player::ClientCommand( const CCommand &args )
 			ASWGameRules()->CastVote(this, false);
 		return true;
 	}
-	else if ( FStrEq( pcmd, "cl_carnage") )
-	{
-		if ( args.ArgC() < 2 )
-		{
-			Warning("Player sent a bad cl_carnage command\n");
-			return false;
-		}		
-		if (ASWGameRules() && ASWGameResource() && ASWGameResource()->m_Leader.Get() == this)
-			ASWGameRules()->SetCarnageMode(atoi(args[1]) == 1);
-		return true;
-	}
-	else if ( FStrEq( pcmd, "cl_uber") )
-	{
-		if ( args.ArgC() < 2 )
-		{
-			Warning("Player sent a bad cl_uber command\n");
-			return false;
-		}		
-		if (ASWGameRules() && ASWGameResource() && ASWGameResource()->m_Leader.Get() == this)
-			ASWGameRules()->SetUberMode(atoi(args[1]) == 1);
-		return true;
-	}
-	else if ( FStrEq( pcmd, "cl_hardcore") )
-	{
-		if ( args.ArgC() < 2 )
-		{
-			Warning("Player sent a bad cl_hardcore command\n");
-			return false;
-		}		
-		if (ASWGameRules() && ASWGameResource() && ASWGameResource()->m_Leader.Get() == this)
-			ASWGameRules()->SetHardcoreMode(atoi(args[1]) == 1);
-		return true;
-	}
-	else if ( FStrEq( pcmd, "cl_viewmail") )
-	{
-		if ( args.ArgC() < 2 )
-		{
-			Warning("Player sent a bad cl_viewmail command\n");
-			return false;
-		}		
-		if (GetMarine() && GetMarine()->m_hUsingEntity.Get())
-		{
-			CASW_Computer_Area *pComputer = dynamic_cast<CASW_Computer_Area*>(GetMarine()->m_hUsingEntity.Get());
-			if (pComputer)
-			{
-				int iMail = clamp(atoi(args[1]), 0, 3);
-				pComputer->OnViewMail(GetMarine(), iMail);
-			}			
-		}
-		return true;
-	}
 	else if ( FStrEq( pcmd, "cl_ccounts") )
 	{
 		if ( args.ArgC() < 4 )
@@ -1376,59 +1579,6 @@ bool CASW_Player::ClientCommand( const CCommand &args )
 		m_iClientMissionsCompleted = atoi(args[1]);
 		m_iClientCampaignsCompleted = atoi(args[2]);
 		m_iClientKills = atoi(args[3]);
-		return true;
-	}
-	else if ( FStrEq( pcmd, "cl_needtech") )
-	{
-		if (ASWGameResource()->GetLeader() != this)
-			return true;
-		if (ASWGameRules() && ASWGameRules()->GetGameState() == ASW_GS_BRIEFING)
-			UTIL_ClientPrintAll( ASW_HUD_PRINTTALKANDCONSOLE, "#asw_need_tech" );
-		return true;
-	}
-	else if ( FStrEq( pcmd, "cl_needequip") )
-	{
-		if (ASWGameResource()->GetLeader() != this)
-			return true;
-		if (ASWGameRules() && ASWGameRules()->GetGameState() == ASW_GS_BRIEFING)
-			ASWGameRules()->ReportMissingEquipment();
-		return true;
-	}
-	else if ( FStrEq( pcmd, "cl_offhand") )
-	{			
-		if ( args.ArgC() < 2 )
-		{
-			Warning("Player sent a bad cl_offhand command\n");
-			return false;
-		}
-		int slot = clamp(atoi(args[1]), 0, 2);
-		CASW_Marine* pMarine = GetMarine();
-		if (pMarine && pMarine->GetHealth()>0 && !(pMarine->GetFlags() & FL_FROZEN))
-		{
-
-			// check we have an item in that slot
-			CASW_Weapon* pWeapon = pMarine->GetASWWeapon(slot);
-			if (pWeapon && pWeapon->GetWeaponInfo() && pWeapon->GetWeaponInfo()->m_bOffhandActivate)				
-			{				
-				pWeapon->OffhandActivate();				
-			}
-		}
-		return true;
-	}
-	else if ( FStrEq( pcmd, "cl_ai_offhand") )
-	{			
-		if ( args.ArgC() < 3 )
-		{
-			Warning("Player sent a bad cl_ai_offhand command\n");
-			return false;
-		}
-		int slot = clamp( atoi( args[1] ), 0, 2 );
-		int marine_index = atoi( args[2] );
-		CASW_Marine *pMarine = dynamic_cast<CASW_Marine*>( CBaseEntity::Instance( marine_index ) );
-		if ( pMarine && pMarine->GetCommander() == this )
-		{
-			pMarine->OrderUseOffhandItem( slot, GetCrosshairTracePos() );
-		}
 		return true;
 	}
 	else if ( FStrEq( pcmd, "cl_skip_intro") )
@@ -1479,6 +1629,8 @@ bool CASW_Player::ClientCommand( const CCommand &args )
 					UTIL_ClientPrintAll(ASW_HUD_PRINTTALKANDCONSOLE, "#asw_player_made_leader", GetPlayerName());
 					Msg("Network ID=%s LastLeaderNetworkID=%s\n", GetASWNetworkID(), ASWGameResource()->GetLastLeaderNetworkID());
 				}
+
+				UTIL_RestartAmbientSounds();
 			}
 			m_bSentJoinedMessage = true;
 		}
@@ -1817,17 +1969,20 @@ void CASW_Player::SwitchMarine(int num)
 				num--;
 				if (num < 0 && pMR->GetMarineEntity() )
 				{
+					CASW_Marine *pOldMarine = GetMarine();
+					CASW_Marine *pNewMarine = pMR->GetMarineEntity();
+
 					// abort if we're trying to switch to a dead marine
-					if (pMR->GetMarineEntity()->GetHealth() <= 0)
+					if (pNewMarine->GetHealth() <= 0)
 					{
 						return;
 					}
 
-					if (GetMarine())
+					if ( pOldMarine )
 					{
-						if (pMR->GetMarineEntity() == GetMarine())
+						if ( pNewMarine == pOldMarine )
 							return;
-						GetMarine()->UninhabitedBy(this);
+						pOldMarine->UninhabitedBy(this);
 					}
 
 					if (asw_rts_controls.GetBool())
@@ -1842,11 +1997,34 @@ void CASW_Player::SwitchMarine(int num)
 
 					m_ASWLocal.m_hAutoAimTarget.Set(NULL);
 
-					SetMarine(pMR->GetMarineEntity());
+					SetMarine( pNewMarine );
 					SetSpectatingMarine(NULL);
-					pMR->GetMarineEntity()->SetCommander(this);
-					pMR->GetMarineEntity()->InhabitedBy(this);
-					pMR->GetMarineEntity()->GetMarineSpeech()->Chatter(CHATTER_SELECTION);
+					pNewMarine->SetCommander(this);
+					pNewMarine->InhabitedBy(this);
+
+					if ( gpGlobals->curtime > ASWGameRules()->m_fMissionStartedTime + 5.0f )
+					{
+						// If it's not the very beginning of the level... go ahead and say it
+						pNewMarine->GetMarineSpeech()->Chatter(CHATTER_SELECTION);
+					}
+
+					CASW_SquadFormation *pSquad = pNewMarine->GetSquadFormation();
+					if ( pSquad )
+					{
+						pSquad->ChangeLeader( pNewMarine, false );
+					}
+
+					if ( pOldMarine )
+					{
+						if ( pOldMarine->GetASWOrders() == ASW_ORDER_HOLD_POSITION )
+						{
+							pOldMarine->OrdersFromPlayer( this, ASW_ORDER_HOLD_POSITION, pNewMarine, false, GetLocalAngles().y );
+						}
+						else
+						{
+							pOldMarine->OrdersFromPlayer( this, ASW_ORDER_FOLLOW, pNewMarine, false );
+						}
+					}
 
 					if ( !m_bFirstInhabit )
 					{
@@ -1983,7 +2161,7 @@ void CASW_Player::LeaveMarines()
 void CASW_Player::ChangeName( const char *pszNewName )
 {
 	// make sure name is not too long
-	char trimmedName[14];	// MAX_PLAYER_NAME_LENGTH
+	char trimmedName[ASW_MAX_PLAYER_NAME_LENGTH];
 	Q_strncpy( trimmedName, pszNewName, sizeof( trimmedName ) );
 
 	const char *pszOldName = GetPlayerName();
@@ -2500,7 +2678,7 @@ void CASW_Player::RestoreMarinePosition()
 	pMarine->SetAbsOrigin(m_vecStoredPosition);
 }
 
-void CASW_Player::ActivateUseIcon( int iUseEntityIndex, bool bHeldButton )
+void CASW_Player::ActivateUseIcon( int iUseEntityIndex, int nHoldType )
 {	
 	// no using when you're dead
 	if (!GetMarine() || GetMarine()->GetHealth()<=0)
@@ -2532,7 +2710,7 @@ void CASW_Player::ActivateUseIcon( int iUseEntityIndex, bool bHeldButton )
 	if (!pUsable)
 		return;
 
-	pUsable->ActivateUseIcon( GetMarine(), bHeldButton );
+	pUsable->ActivateUseIcon( GetMarine(), nHoldType );
 }
 
 void CASW_Player::SetupVisibility( CBaseEntity *pViewEntity, unsigned char *pvs, int pvssize )
@@ -2679,6 +2857,19 @@ void CASW_Player::VoteMissionList(int nMissionOffset, int iNumSlots)
 		m_hVotingMissions = pVoting;
 	}
 	m_hVotingMissions->SetListType(this, 1, nMissionOffset, iNumSlots);		// 1 = missions	
+}
+
+void CASW_Player::VoteCampaignMissionList(int nCampaignIndex, int nMissionOffset, int iNumSlots)
+{
+	if (!m_hVotingMissions.Get())
+	{
+		CASW_Voting_Missions *pVoting = (CASW_Voting_Missions*) CreateEntityByName("asw_voting_missions");
+		if (!pVoting)
+			return;		
+		pVoting->Spawn();		
+		m_hVotingMissions = pVoting;
+	}
+	m_hVotingMissions->SetListType( this, 1, nMissionOffset, iNumSlots, nCampaignIndex );		// 1 = missions	
 }
 
 void CASW_Player::VoteCampaignList(int nCampaignOffset, int iNumSlots)

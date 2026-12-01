@@ -12,11 +12,15 @@
 class vgui::Label;
 class vgui::Panel;
 class vgui::Button;
-class CNB_Skill_Panel;
+class CNB_Skill_Panel_Spending;
 class vgui::ImagePanel;
 class CNB_Header_Footer;
 // == MANAGED_CLASS_DECLARATIONS_END ==
 class CNB_Select_Marine_Entry;
+class CNB_Button;
+class CNB_Gradient_Bar;
+class CBitmapButton;
+class SkillAnimPanel;
 
 #define NUM_SKILL_PANELS 5
 
@@ -33,23 +37,27 @@ public:
 	virtual void OnCommand( const char *command );
 
 	void Init();
-
-	const char *GetSkillTitle( ASW_Marine_Class nMarineClass, int nSkillIndex );
-	const char *GetSkillDescription( ASW_Marine_Class nMarineClass, int nSkillIndex );
+	void DoSpendPointAnimation( int nProfileIndex, int nSkillSlot );
 	
-	// == MANAGED_MEMBER_POINTERS_START: Do not edit by hand ==
 	CNB_Header_Footer	*m_pHeaderFooter;
+	// == MANAGED_MEMBER_POINTERS_START: Do not edit by hand ==
 	vgui::Label	*m_pMarineNameLabel;
 	vgui::Label	*m_pBioTitle;
 	vgui::Label	*m_pBioLabel;
 	vgui::Label	*m_pSkillTitle;
 	vgui::Label	*m_pSkillDescription;
 	vgui::Button	*m_pAcceptButton;
-	vgui::Button	*m_pBackButton;
 	vgui::ImagePanel *m_pSelectedMarine;
 	// == MANAGED_MEMBER_POINTERS_END ==
+	CNB_Button	*m_pBackButton;
+	CNB_Gradient_Bar *m_pSkillBackground;
+	CNB_Gradient_Bar *m_pMarineBackground;
+	vgui::Label *m_pSpareSkillPointsTitle;
+	vgui::Label *m_pSpareSkillPointsLabel;
+	CBitmapButton *m_pUndoButton;
+	SkillAnimPanel* m_pSkillAnimPanel;
 
-	CNB_Skill_Panel	*m_pSkillPanel[ NUM_SKILL_PANELS ];
+	CNB_Skill_Panel_Spending	*m_pSkillPanel[ NUM_SKILL_PANELS ];
 	int m_nProfileIndex;
 };
 

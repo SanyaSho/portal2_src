@@ -665,14 +665,14 @@ bool CVideoMode_Common::SetupStartupGraphic()
 		return false;
 	}
 
-	buf.Clear();
-	const char *pTitleName = "materials/vgui/portal2logo.vtf";
-	m_pTitleTexture = LoadVTF( buf, pTitleName );
-	if ( !m_pTitleTexture )
-	{
-		Error( "Can't find title image %s\n", pTitleName );
-		return false;
-	}
+	//buf.Clear();
+	//const char *pTitleName = "materials/vgui/portal2logo.vtf";
+	//m_pTitleTexture = LoadVTF( buf, pTitleName );
+	//if ( !m_pTitleTexture )
+	//{
+	//	Error( "Can't find title image %s\n", pTitleName );
+	//	return false;
+	//}
 
 	return true;
 }
@@ -822,13 +822,13 @@ void CVideoMode_Common::DrawStartupGraphic()
 		DrawScreenSpaceRectangle( pMaterial, 0, 0, w, h, 0, 0, tw-1, th-1, tw, th, NULL,1,1,depth );
 //		DrawScreenSpaceRectangle( pLoadingMaterial, w-lw, h-lh, lw, lh, 0, 0, lw-1, lh-1, lw, lh, NULL,1,1,depth );
 
-		// center align at bottom
-		int title_y = vgui::scheme()->GetProportionalScaledValue( 390 );
-		int title_w = vgui::scheme()->GetProportionalScaledValue( 240 );
-		int title_h = vgui::scheme()->GetProportionalScaledValue( 60 );
-		int title_x = (w/2 - title_w/2);
-
-		DrawScreenSpaceRectangle( pTitleMaterial, title_x, title_y, title_w, title_h, 0, 0, title_w-1, title_h-1, title_w, title_h, NULL,1,1,depth );
+		//// center align at bottom
+		//int title_y = vgui::scheme()->GetProportionalScaledValue( 390 );
+		//int title_w = vgui::scheme()->GetProportionalScaledValue( 240 );
+		//int title_h = vgui::scheme()->GetProportionalScaledValue( 60 );
+		//int title_x = (w/2 - title_w/2);
+        //
+		//DrawScreenSpaceRectangle( pTitleMaterial, title_x, title_y, title_w, title_h, 0, 0, title_w-1, title_h-1, title_w, title_h, NULL,1,1,depth );
 
 		g_pMaterialSystem->SwapBuffers();
 	}

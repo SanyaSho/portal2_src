@@ -34,6 +34,9 @@ public:
 	virtual void SecondaryAttack();
 	virtual void ItemPostFrame();
 
+	virtual const float GetAutoAimAmount() { return 0.26; }
+	virtual bool ShouldFlareAutoaim() { return true; }
+
 	// test
 	CASW_Bouncing_Pellet*  CreatePellet(Vector vecSrc, Vector newVel, CASW_Marine *pMarine);
 
@@ -41,6 +44,7 @@ public:
 		virtual const char* GetPickupClass() { return "asw_pickup_ricochet"; }
 		
 	#else
+		virtual bool HasSecondaryExplosive( void ) const { return false; }
 		virtual int DrawModel( int flags, const RenderableInstance_t &instance );
 		virtual void NotifyShouldTransmit( ShouldTransmitState_t state );
 

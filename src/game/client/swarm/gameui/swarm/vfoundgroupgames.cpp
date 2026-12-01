@@ -108,8 +108,18 @@ void FoundGroupGames::AddServersToList( void )
 
 		fi.mFriendXUID = item->GetOnlineId();
 
+		const char *szModDir = pGameDetails->GetString( "game/dir", "swarm" );
+		if ( Q_stricmp( szModDir, engine->GetModDirectory() ) )
+		{
+			Q_snprintf( fi.mchOtherTitle, sizeof( fi.mchOtherTitle ), szModDir );
+		}
+
 		// Check if this is actually a non-joinable game
-		if ( fi.IsDownloadable() )
+		if ( fi.IsOtherTitle() )
+		{
+			fi.mIsJoinable = false;
+		}
+		else if ( fi.IsDownloadable() )
 		{
 			fi.mIsJoinable = false;
 		}
@@ -152,7 +162,7 @@ bool FoundGroupGames::IsADuplicateServer( FoundGameListItem *item, FoundGameList
 	// Only check server address
 	FoundGameListItem::Info const &ii = item->GetFullInfo();
 	if ( ii.mFriendXUID == fi.mFriendXUID &&
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 		1
 #else
 		ii.mpGameDetails->GetUint64( "player/xuidOnline" ) == fi.mpGameDetails->GetUint64( "player/xuidOnline" )

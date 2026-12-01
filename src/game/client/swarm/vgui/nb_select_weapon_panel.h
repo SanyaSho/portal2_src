@@ -14,7 +14,9 @@ class vgui::Panel;
 class vgui::Button;
 class CNB_Weapon_Detail;
 class CASW_Model_Panel;
+class CNB_Header_Footer;
 // == MANAGED_CLASS_DECLARATIONS_END ==
+class CNB_Button;
 
 class CNB_Select_Weapon_Panel : public vgui::EditablePanel
 {
@@ -32,23 +34,23 @@ public:
 	void SelectWeapon( int nProfileIndex, int nInventorySlot ) { m_nProfileIndex = nProfileIndex; m_nInventorySlot = nInventorySlot; }
 	
 	// == MANAGED_MEMBER_POINTERS_START: Do not edit by hand ==
+	CNB_Header_Footer *m_pHeaderFooter;
 	vgui::Label	*m_pTitle;
 	CNB_Horiz_List	*m_pHorizList;
 	vgui::Label	*m_pWeaponLabel;
 	vgui::Label	*m_pDescriptionTitle;
 	vgui::Label	*m_pDescriptionLabel;
-	vgui::Panel	*m_pBottomBar;
-	vgui::Panel	*m_pBottomBarLine;
-	vgui::Button	*m_pAcceptButton;
-	vgui::Button	*m_pBackButton;
-	vgui::Panel	*m_pBackground;
 	CNB_Weapon_Detail	*m_pWeaponDetail0;
 	CNB_Weapon_Detail	*m_pWeaponDetail1;
 	CNB_Weapon_Detail	*m_pWeaponDetail2;
 	CNB_Weapon_Detail	*m_pWeaponDetail3;
 	CNB_Weapon_Detail	*m_pWeaponDetail4;
+	CNB_Weapon_Detail	*m_pWeaponDetail5;
+	CNB_Weapon_Detail	*m_pWeaponDetail6;
 	CASW_Model_Panel	*m_pItemModelPanel;
 	// == MANAGED_MEMBER_POINTERS_END ==
+	CNB_Button	*m_pAcceptButton;
+	CNB_Button	*m_pBackButton;
 
 	int m_nProfileIndex;
 	int m_nInventorySlot;

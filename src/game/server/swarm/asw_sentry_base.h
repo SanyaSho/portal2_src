@@ -32,7 +32,9 @@ public:
 	CNetworkVar(bool, m_bAssembled);
 	CNetworkVar(bool, m_bIsInUse);
 	CNetworkVar(float, m_fAssembleProgress);
+	CNetworkVar(float, m_fAssembleCompleteTime);
 	CNetworkVar(int, m_iAmmo);
+	CNetworkVar(int, m_iMaxAmmo);
 	CNetworkVar(bool, m_bSkillMarineHelping);
 	float m_fSkillMarineHelping;
 	float m_fDamageScale;
@@ -47,7 +49,7 @@ public:
 	virtual CBaseEntity* GetEntity() { return this; }
 	virtual bool IsUsable(CBaseEntity *pUser);
 	virtual bool RequirementsMet( CBaseEntity *pUser ) { return true; }
-	virtual void ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton );
+	virtual void ActivateUseIcon( CASW_Marine* pMarine, int nHoldType );
 	virtual void MarineUsing(CASW_Marine* pMarine, float deltatime);
 	virtual void MarineStartedUsing(CASW_Marine* pMarine);
 	virtual void MarineStoppedUsing(CASW_Marine* pMarine);
@@ -56,11 +58,13 @@ public:
 	virtual int OnTakeDamage( const CTakeDamageInfo &info );
 	virtual void Event_Killed( const CTakeDamageInfo &info );
 
+	virtual Class_T		Classify( void ) { return (Class_T) CLASS_ASW_SENTRY_BASE; }
+
 	/// Here are the different types of sentry gun we support.
 	/// This array must match the entries in sm_gunTypeToEntityName
 	enum GunType_t
 	{
-		kAUTOGUN,
+		kAUTOGUN = 0,
 		kCANNON,
 		kFLAME,
 		kICE,
@@ -77,7 +81,7 @@ public:
 
 protected:
 	
-	GunType_t m_nGunType;
+	CNetworkVar( int, m_nGunType );
 
 	// specifications for info about the sentry gun types
 	struct SentryGunTypeInfo_t 

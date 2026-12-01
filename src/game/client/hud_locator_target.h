@@ -14,6 +14,10 @@
 
 #include "vgui_controls/phandle.h"
 
+#ifdef SWARM_DLL
+#include "steam/isteamcontroller.h"
+#endif
+
 
 #define MAX_LOCATOR_BINDINGS_SHOWN	8
 #define MAX_LOCATOR_TARGETS			10

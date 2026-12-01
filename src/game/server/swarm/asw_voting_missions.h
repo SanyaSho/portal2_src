@@ -21,7 +21,7 @@ public:
 	CASW_Voting_Missions();
 
 	virtual void Spawn();
-	void SetListType(CASW_Player *pPlayer, int iListType, int nOffset, int iNumSlots);
+	void SetListType(CASW_Player *pPlayer, int iListType, int nOffset, int iNumSlots, int iCampaignIndex=-1);
 	void ScanThink();
 	int ShouldTransmit( const CCheckTransmitInfo *pInfo );
 
@@ -30,6 +30,7 @@ public:
 	CNetworkVar(int, m_iListType); // 0 = none, 1 = missions, 2 = campaigns, 3 = saved games
 	int m_nOffset;
 	int m_iNumSlots;
+	CNetworkVar(int, m_nCampaignIndex);
 
 	CNetworkVar(int, m_iNumMissions);
 	CNetworkVar(int, m_iNumOverviewMissions);

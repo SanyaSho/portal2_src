@@ -36,6 +36,8 @@ ConVar asw_harvester_max_critters( "asw_harvester_max_critters", "5",FCVAR_CHEAT
 ConVar asw_harvester_touch_damage( "asw_harvester_touch_damage", "5",FCVAR_CHEAT , "Damage caused by harvesters on touch" );
 ConVar asw_harverter_suppress_children( "asw_harverter_suppress_children", "0", FCVAR_CHEAT, "If set to 1, harvesters won't spawn harvesites");
 ConVar asw_harvester_new( "asw_harvester_new", "1", FCVAR_CHEAT, "If set to 1, use the new model");
+ConVar asw_harvester_spawn_height( "asw_harvester_spawn_height", "16", FCVAR_CHEAT, "Height above harvester origin to spawn harvesites at" );
+ConVar asw_harvester_spawn_interval( "asw_harvester_spawn_interval", "1.0", FCVAR_CHEAT, "Time between spawning a harvesite and starting to spawn another" );
 
 // Anim Events
 int AE_HARVESTER_SPAWN_CRITTER;
@@ -62,12 +64,14 @@ CASW_Harvester::~CASW_Harvester()
 
 void CASW_Harvester::Spawn( void )
 {
+	SetHullType(HULL_WIDE_SHORT);
+
 	BaseClass::Spawn();
 	
 	SetHullType(HULL_WIDE_SHORT);
 	UTIL_SetSize(this, Vector(-23,-23,0), Vector(23,23,69));
 				
-	m_iHealth	= ASWGameRules()->ModifyAlienHealthBySkillLevel(350);
+	m_iHealth = ASWGameRules()->ModifyAlienHealthBySkillLevel(200);
 
 	CapabilitiesAdd( bits_CAP_MOVE_GROUND | bits_CAP_INNATE_RANGE_ATTACK1 );
 
@@ -102,6 +106,9 @@ float CASW_Harvester::GetIdealAccel( ) const
 
 float CASW_Harvester::MaxYawSpeed( void )
 {
+	if ( m_bElectroStunned.Get() )
+		return 0.1f;
+
 	return 32.0f;
 
 	switch ( GetActivity() )
@@ -195,7 +202,7 @@ void CASW_Harvester::HandleAnimEvent( animevent_t *pEvent )
 	{
 		// The point in our laying animation where we should actually spawn the critter		
 		SpawnAlien();
-		float spawn_interval = 2.0f;
+		float spawn_interval = asw_harvester_spawn_interval.GetFloat();
 		m_flNextAttack = gpGlobals->curtime + spawn_interval;
 		return;
 	}
@@ -417,7 +424,7 @@ CAI_BaseNPC* CASW_Harvester::SpawnAlien()
 
 	pNPC->AddSpawnFlags( SF_NPC_FALL_TO_GROUND );
 	
-	pNPC->SetAbsOrigin( GetAbsOrigin() );
+	pNPC->SetAbsOrigin( GetAbsOrigin() + Vector( 0, 0, asw_harvester_spawn_height.GetFloat() ) );
 
 	// Strip pitch and roll from the spawner's angles. Pass only yaw to the spawned NPC.
 	QAngle angles = GetAbsAngles();
@@ -583,6 +590,78 @@ void CASW_Harvester::Event_Killed( const CTakeDamageInfo &info )
 {
 	BaseClass::Event_Killed(info);
 
+	// spawn a bunch of harvesites
+	int iNumParasites = 4 + RandomInt(0,2);
+	QAngle angParasiteFacing[6];
+	float fJumpDistance[6];
+	// for some reason if we calculate these inside the loop, the random numbers all come out the same.  Worrying.
+	angParasiteFacing[0] = GetAbsAngles(); angParasiteFacing[0].y = RandomFloat( -180.0f, 180.0f );
+	angParasiteFacing[1] = GetAbsAngles(); angParasiteFacing[1].y = RandomFloat( -180.0f, 180.0f );
+	angParasiteFacing[2] = GetAbsAngles(); angParasiteFacing[2].y = RandomFloat( -180.0f, 180.0f );
+	angParasiteFacing[3] = GetAbsAngles(); angParasiteFacing[3].y = RandomFloat( -180.0f, 180.0f );
+	angParasiteFacing[4] = GetAbsAngles(); angParasiteFacing[4].y = RandomFloat( -180.0f, 180.0f );
+	angParasiteFacing[5] = GetAbsAngles(); angParasiteFacing[5].y = RandomFloat( -180.0f, 180.0f );
+	fJumpDistance[0] = RandomFloat( 30.0f, 70.0f );
+	fJumpDistance[1] = RandomFloat( 30.0f, 70.0f );
+	fJumpDistance[2] = RandomFloat( 30.0f, 70.0f );
+	fJumpDistance[3] = RandomFloat( 30.0f, 70.0f );
+	fJumpDistance[4] = RandomFloat( 30.0f, 70.0f );
+	fJumpDistance[5] = RandomFloat( 30.0f, 70.0f );
+
+	for ( int i = 0; i < iNumParasites; i++ )
+	{
+		bool bBlocked = true;			
+		int k = 0;
+
+		Vector vecSpawnPos = GetAbsOrigin();
+		float fCircleDegree = ( static_cast< float >( i ) / iNumParasites ) * 2.0f * M_PI;
+		vecSpawnPos.x += sinf( fCircleDegree ) * RandomFloat( 3.0f, 20.0f );
+		vecSpawnPos.y += cosf( fCircleDegree ) * RandomFloat( 3.0f, 20.0f );
+		vecSpawnPos.z += RandomFloat( 20.0f, 40.0f );
+
+		while ( bBlocked && k < 6 )
+		{
+			if ( k > 0 )
+			{
+				// Scooch it up
+				vecSpawnPos.z += NAI_Hull::Maxs( HULL_TINY ).z - NAI_Hull::Mins( HULL_TINY ).z;
+			}
+
+			// check if there's room at this position
+			trace_t tr;
+			UTIL_TraceHull( vecSpawnPos, vecSpawnPos + Vector( 0.0f, 0.0f, 1.0f ), 
+				NAI_Hull::Mins(HULL_TINY) + Vector( -4.0f, -4.0f, -4.0f ),NAI_Hull::Maxs(HULL_TINY) + Vector( 4.0f, 4.0f, 4.0f ),
+				MASK_NPCSOLID, this, ASW_COLLISION_GROUP_PARASITE, &tr );	
+			
+			//NDebugOverlay::Box(vecSpawnPos[i], NAI_Hull::Mins(HULL_TINY),NAI_Hull::Maxs(HULL_TINY), 255,255,0,255,15.0f);
+			if ( tr.fraction == 1.0 )
+			{
+				bBlocked = false;
+			}
+
+			k++;				
+		}
+
+		if ( bBlocked )
+			continue;	// couldn't find room for parasites
+
+		CASW_Parasite *pParasite = dynamic_cast< CASW_Parasite* >( CreateNoSpawn("asw_parasite_defanged",
+			vecSpawnPos, angParasiteFacing[i], this));
+
+		if ( pParasite )
+		{
+			DispatchSpawn( pParasite );
+			pParasite->SetSleepState(AISS_WAITING_FOR_INPUT);
+			pParasite->SetJumpFromEgg(true, fJumpDistance[i]);
+			pParasite->Wake();
+
+			if ( IsOnFire() )
+			{
+				pParasite->ASW_Ignite( 30.0f, 0, info.GetAttacker(), info.GetWeapon() );
+			}
+		}
+	}
+
 	m_fGibTime = gpGlobals->curtime + random->RandomFloat(20.0f, 30.0f);
 }
 
@@ -664,6 +743,11 @@ bool CASW_Harvester::ShouldPlayIdleSound( void )
 	return true;
 }
 
+bool CASW_Harvester::CanBePushedAway()
+{
+	return ( ( gpGlobals->curtime - m_fLastLayTime ) > 2.0f ) && BaseClass::CanBePushedAway();
+}
+
 AI_BEGIN_CUSTOM_NPC( asw_harvester, CASW_Harvester )
 
 	// Tasks
@@ -685,7 +769,7 @@ AI_BEGIN_CUSTOM_NPC( asw_harvester, CASW_Harvester )
 		"		TASK_LAY_CRITTER		0"
 		""
 		"	Interrupts"
-		"		COND_HEAVY_DAMAGE"
+		//"		COND_HEAVY_DAMAGE"
 	)
 	
 AI_END_CUSTOM_NPC()

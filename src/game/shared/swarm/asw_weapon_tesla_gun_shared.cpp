@@ -5,6 +5,8 @@
 #include "takedamageinfo.h"
 #include "gamerules.h"
 #include "in_buttons.h"
+#include "asw_weapon_parse.h"
+#include "asw_marine_skills.h"
 
 #ifdef CLIENT_DLL
 #include "c_baseplayer.h"
@@ -69,7 +71,7 @@ SendPropVector( SENDINFO( m_vecShockPos ) ),
 #endif
 END_NETWORK_TABLE()    
 
-LINK_ENTITY_TO_CLASS( asw_weapon_tesla_gun, CASW_Weapon_Tesla_Gun );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_weapon_tesla_gun, ASW_Weapon_Tesla_Gun );
 PRECACHE_WEAPON_REGISTER( asw_weapon_tesla_gun );
 
 #if defined( CLIENT_DLL )
@@ -89,6 +91,8 @@ CASW_Weapon_Tesla_Gun::CASW_Weapon_Tesla_Gun( void )
 #ifdef GAME_DLL
 	m_fLastForcedFireTime = 0;	// last time we forced an AI marine to push its fire button
 #endif
+	m_flLastShockTime = 0.0f;
+	m_flLastDischargeTime = 0.0f;
 }
 
 //-----------------------------------------------------------------------------
@@ -96,13 +100,13 @@ CASW_Weapon_Tesla_Gun::CASW_Weapon_Tesla_Gun( void )
 //-----------------------------------------------------------------------------
 void CASW_Weapon_Tesla_Gun::Precache( void )
 {
-	PrecacheScriptSound("ASW_MininggLaser.ReloadA");
-	PrecacheScriptSound("ASW_MininggLaser.ReloadB");
-	PrecacheScriptSound("ASW_MininggLaser.ReloadC");
-	PrecacheScriptSound( "ASW_Tesla_Laser.ElectricityDischarging" );
+	PrecacheScriptSound("ASW_MiningLaser.ReloadA");
+	PrecacheScriptSound("ASW_MiningLaser.ReloadB");
+	PrecacheScriptSound("ASW_MiningLaser.ReloadC");
 	PrecacheScriptSound( "ASW_Tesla_Laser.Damage" );
 	PrecacheScriptSound( "ASW_Tesla_Laser.Loop" );
 	PrecacheScriptSound( "ASW_Tesla_Laser.Stop" );
+	PrecacheParticleSystem( "mining_laser_exhaust" );
 	BaseClass::Precache();
 }
 
@@ -180,8 +184,14 @@ void CASW_Weapon_Tesla_Gun::PrimaryAttack( void )
 						break;
 					}
 				}
-				
 			}
+
+			if ( gpGlobals->curtime > m_flLastDischargeTime + (GetFireRate()*3) )
+			{
+				m_iClip1 = MAX( 0, m_iClip1 - 1 );
+				m_flLastDischargeTime = gpGlobals->curtime;
+			}
+
 			m_flNextPrimaryAttack = gpGlobals->curtime;
 			break;
 		}
@@ -233,10 +243,11 @@ void CASW_Weapon_Tesla_Gun::PrimaryAttack( void )
 			}
 
 
-			if ( gpGlobals->curtime > m_flLastShockTime + GetFireRate() )
+			if ( gpGlobals->curtime >= m_flLastShockTime + GetFireRate() )
 			{
 				ShockEntity();
 				m_flLastShockTime = gpGlobals->curtime;
+				pMarine->OnWeaponFired( this, 1 );
 			}
 
 			//if (m_iClip1 > 0)		// only force the fire wait time if we have ammo for another shot
@@ -253,6 +264,18 @@ void CASW_Weapon_Tesla_Gun::PrimaryAttack( void )
 #endif
 
 	m_fSlowTime = gpGlobals->curtime + GetFireRate();
+}
+
+float CASW_Weapon_Tesla_Gun::GetWeaponDamage()
+{
+	float flDamage = GetWeaponInfo()->m_flBaseDamage;
+
+	if ( GetMarine() )
+	{
+		flDamage += MarineSkills()->GetSkillBasedValueByMarine(GetMarine(), ASW_MARINE_SKILL_ACCURACY, ASW_MARINE_SUBSKILL_ACCURACY_TESLA_CANNON_DMG);
+	}
+
+	return flDamage;
 }
 
 void CASW_Weapon_Tesla_Gun::ShockEntity()
@@ -290,7 +313,7 @@ void CASW_Weapon_Tesla_Gun::ShockEntity()
 #endif
 
 	// decrement ammo
-	m_iClip1 -= 1;
+	m_iClip1 = MAX( 0, m_iClip1 - 1 );
 
 	CPASFilter filter( hShockEntity->GetAbsOrigin() );
 	CBaseEntity::EmitSound( filter, SOUND_FROM_WORLD, "ASW_Tesla_Laser.Damage", &hShockEntity->GetAbsOrigin() );
@@ -496,6 +519,7 @@ bool CASW_Weapon_Tesla_Gun::Reload( void )
 
 void CASW_Weapon_Tesla_Gun::EndAttack( void )
 {
+	/*
 	Vector vecEjectPos, vecEjectPos2;
 	QAngle angEject, angEject2;
 	int iAttachment = LookupAttachment( "eject1" );
@@ -508,20 +532,20 @@ void CASW_Weapon_Tesla_Gun::EndAttack( void )
 
 	iAttachment = LookupAttachment( "eject2" );
 	GetAttachment( iAttachment, vecEjectPos2, angEject2 );
-
+	*/
 
 #ifdef CLIENT_DLL
-	FX_Smoke( vecEjectPos, angEject, 0.5, 5, &color[0], 192 );
-	FX_Smoke( vecEjectPos2, angEject2, 0.5, 5, &color[0], 192 );
+	//FX_Smoke( vecEjectPos, angEject, 0.5, 5, &color[0], 192 );
+	//FX_Smoke( vecEjectPos2, angEject2, 0.5, 5, &color[0], 192 );
 
 	if ( m_pDischargeEffect )
 	{
 		m_pDischargeEffect->StopEmission();
 	}
 #else
-	CPVSFilter filter( vecEjectPos );
-	te->Smoke( filter, 0.0, &vecEjectPos, g_sModelIndexSmoke, 0.5f, 10 );
-	te->Smoke( filter, 0.0, &vecEjectPos2, g_sModelIndexSmoke, 0.5f, 10 );
+	//CPVSFilter filter( vecEjectPos );
+	//te->Smoke( filter, 0.0, &vecEjectPos, g_sModelIndexSmoke, 0.5f, 10 );
+	//te->Smoke( filter, 0.0, &vecEjectPos2, g_sModelIndexSmoke, 0.5f, 10 );
 #endif
 
 	SetWeaponIdleTime( gpGlobals->curtime + 2.0 );
@@ -598,6 +622,7 @@ void CASW_Weapon_Tesla_Gun::UpdateEffects()
 			{
 				m_pDischargeEffect->StopEmission();
 				m_pDischargeEffect = NULL;
+				DispatchParticleEffect( "mining_laser_exhaust", PATTACH_POINT_FOLLOW, this, "eject1" );
 			}
 			break;
 		}
@@ -725,7 +750,8 @@ bool CASW_Weapon_Tesla_Gun::ShockAttach( CBaseEntity *pEntity )
 #ifdef CLIENT_DLL
 	return false;
 #else
-	if ( !pEntity || (pEntity->m_takedamage == DAMAGE_NO) || (pEntity->Classify() == CLASS_ASW_MARINE) ||
+	if ( !pEntity || (pEntity->m_takedamage == DAMAGE_NO) || 
+		(pEntity->Classify() == CLASS_ASW_MARINE) || (pEntity->Classify() == CLASS_ASW_SENTRY_BASE) ||
 		(pEntity == m_hShockEntity.Get()) || (pEntity->m_iHealth <= 0) ||
 		(pEntity == GetMarine()) ) 
 	{

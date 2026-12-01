@@ -55,7 +55,7 @@ public:
 	MESSAGE_FUNC_PARAMS( MsgNoValidMissionChapter, "NoValidMissionChapter", pSettings );
 	MESSAGE_FUNC( MsgChangeGameSettings, "ChangeGameSettings" );
 
-#if !defined( _GAMECONSOLE ) && !defined( NO_STEAM )
+#if !defined( _X360 ) && !defined( NO_STEAM )
 	STEAM_CALLBACK( GameLobby, Steam_OnPersonaStateChanged, PersonaStateChange_t, m_CallbackPersonaStateChanged );
 #endif
 

@@ -2845,9 +2845,13 @@ bool C_BaseAnimating::SetupBones( matrix3x4a_t *pBoneToWorldOut, int nMaxBones, 
 		if ( !m_BoneSetupLock.TryLock() )
 		{
 			// someone else is handling
+#ifdef SWARM_DLL
+			return false;
+#else
 			// bones are in some intermediate state, wait until the other thread is done.  
 			// If they've setup what bones we want, it'll early out down below
 			m_BoneSetupLock.Lock();
+#endif
 		}
 		// else, we have the lock
 	}
@@ -5321,7 +5325,14 @@ void C_BaseAnimating::OnDataChanged( DataUpdateType_t updateType )
 	{
 		if ( !cl_disable_ragdolls.GetBool() )
 		{
+#ifdef SWARM_DLL
+			if ( !BecomeRagdollOnClient() )
+			{
+				AddEffects( EF_NODRAW );
+			}
+#else
 			BecomeRagdollOnClient( );
+#endif
 		}
 	}
 

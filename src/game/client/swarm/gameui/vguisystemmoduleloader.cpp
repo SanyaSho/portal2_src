@@ -74,7 +74,7 @@ bool CVGuiSystemModuleLoader::IsPlatformReady()
 //-----------------------------------------------------------------------------
 bool CVGuiSystemModuleLoader::InitializeAllModules(CreateInterfaceFn *factorylist, int factorycount)
 {
-	if ( IsGameConsole() )
+	if ( IsX360() )
 	{
 		// not valid for 360
 		return false;
@@ -125,7 +125,7 @@ bool CVGuiSystemModuleLoader::InitializeAllModules(CreateInterfaceFn *factorylis
 //-----------------------------------------------------------------------------
 bool CVGuiSystemModuleLoader::LoadPlatformModules(CreateInterfaceFn *factorylist, int factorycount, bool useSteamModules)
 {
-	if ( IsGameConsole() )
+	if ( IsX360() )
 	{
 		// not valid for 360
 		return false;
@@ -192,7 +192,7 @@ bool CVGuiSystemModuleLoader::LoadPlatformModules(CreateInterfaceFn *factorylist
 //-----------------------------------------------------------------------------
 void CVGuiSystemModuleLoader::ShutdownPlatformModules()
 {
-	if ( IsGameConsole() )
+	if ( IsX360() )
 	{
 		// not valid for 360
 		return;

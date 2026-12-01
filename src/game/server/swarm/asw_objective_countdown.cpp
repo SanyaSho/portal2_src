@@ -27,6 +27,7 @@ BEGIN_DATADESC( CASW_Objective_Countdown )
 	DEFINE_THINKFUNC( FailMission ),	
 	DEFINE_INPUTFUNC( FIELD_VOID, "StartCountdown", InputStartCountdown ),
 	DEFINE_INPUTFUNC( FIELD_VOID, "CancelCountdown", InputCancelCountdown ),
+	DEFINE_OUTPUT( m_OnCountdownFailed,		"OnCountdownFailed" ),
 END_DATADESC()
 
 
@@ -49,6 +50,7 @@ void CASW_Objective_Countdown::Precache()
 	BaseClass::Precache();
 
 	PrecacheScriptSound("ASW.WarheadExplosion");
+	PrecacheScriptSound("ASW.WarheadExplosionLF");
 }
 
 CASW_Objective_Countdown::~CASW_Objective_Countdown()
@@ -80,6 +82,8 @@ void CASW_Objective_Countdown::InputCancelCountdown( inputdata_t &inputdata )
 
 void CASW_Objective_Countdown::ExplodeLevel()
 {
+	m_OnCountdownFailed.FireOutput(this, this);
+
 	// spawn clientside effect to make explosion sound + graphics
 	CEffectData	data;	
 	CReliableBroadcastRecipientFilter filter;

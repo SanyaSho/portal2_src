@@ -327,7 +327,7 @@ void CASW_VGUI_Computer_Menu::ApplySchemeSettings(vgui::IScheme *pScheme)
 	SetBgColor( Color(0,0,0,0) );
 	SetMouseInputEnabled(true);
 
-	vgui::HFont LabelFont = pScheme->GetFont( "Verdana", IsProportional() );
+	vgui::HFont LabelFont = pScheme->GetFont( "Default", IsProportional() );
 	// hide the menu at first
 	Color white(255,255,255,255);
 	Color blue(19,20,40, 255);
@@ -467,7 +467,7 @@ bool CASW_VGUI_Computer_Menu::MouseClick(int x, int y, bool bRightClick, bool bD
 	CASW_VGUI_Ingame_Panel *pIngame = dynamic_cast<CASW_VGUI_Ingame_Panel*>(m_hCurrentPage.Get());
 	if (pIngame != NULL || bDown)
 	{		
-		return true;
+		return false;
 	}
 
 	FindMouseOverOption();

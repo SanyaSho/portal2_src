@@ -41,6 +41,9 @@ public:
 	void	PrimaryAttack();
 	virtual int ASW_SelectWeaponActivity(int idealActivity);
 
+	virtual const float GetAutoAimAmount() { return 0.26; }
+	virtual bool ShouldFlareAutoaim() { return true; }
+
 	virtual const Vector& GetBulletSpread()
 	{
 		static Vector cone = VECTOR_CONE_20DEGREES;
@@ -73,6 +76,10 @@ public:
 		virtual const char* GetTracerEffectName() { return "tracer_shotgun"; }	// particle effect name
 		virtual const char* GetMuzzleEffectName() { return "muzzle_shotgun"; }	// particle effect name
 		virtual float GetLaserPointerRange( void ) { return 360; }
+		virtual void ClientThink();
+
+		float m_flEjectBrassTime;
+		int m_nEjectBrassCount;
 	#endif
 
 	const Vector& ApplySpread( const Vector& vecShotDirection, const Vector &vecSpread, float bias = 1.0f);

@@ -7,6 +7,7 @@
 #include "asw_marine_speech.h"
 #include "asw_marine.h"
 #include "asw_objective_escape.h"
+#include "game_timescale_shared.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -18,15 +19,35 @@ BEGIN_DATADESC( CASW_Mission_Manager )
 	
 END_DATADESC()
 
+ConVar asw_last_marine_dead_delay( "asw_last_marine_dead_delay", "0.6f", FCVAR_CHEAT, "How long to wait after the last marine has died before failing the mission" );
 
 CASW_Mission_Manager::CASW_Mission_Manager()
 {
 	m_bDoneLeavingChatter = false;
+	m_flLastMarineDeathTime = 0.0f;
+	m_bAllMarinesDead = false;
 }
 
 
 CASW_Mission_Manager::~CASW_Mission_Manager()
 {
+}
+
+void CASW_Mission_Manager::Spawn()
+{
+	BaseClass::Spawn();
+
+	SetThink( &CASW_Mission_Manager::ManagerThink );
+	SetNextThink( gpGlobals->curtime + 1.0f );
+}
+
+void CASW_Mission_Manager::ManagerThink()
+{
+	if ( m_bAllMarinesDead )	// once all marines are dead, we need to check for mission complete periodically to see if the marine_dead_delay time has passed
+	{
+		CheckMissionComplete();
+	}
+	SetNextThink( gpGlobals->curtime + 1.0f );
 }
 
 bool CASW_Mission_Manager::CheckMissionComplete()
@@ -42,7 +63,7 @@ bool CASW_Mission_Manager::CheckMissionComplete()
 	int iIncomplete = 0;
 	int iNumObjectives = 0;
 	bool bEscapeIncomplete = false;
-	for (int i=0;i<12;i++)
+	for (int i=0;i<ASW_MAX_OBJECTIVES;i++)
 	{
 		CASW_Objective* pObjective = ASWGameResource()->GetObjective(i);
 		if (pObjective)
@@ -67,8 +88,11 @@ bool CASW_Mission_Manager::CheckMissionComplete()
 		}
 	}
 
-	if (AllMarinesDead())
+	m_bAllMarinesDead = AllMarinesDead();
+	if ( m_bAllMarinesDead && ( gpGlobals->curtime > m_flLastMarineDeathTime + asw_last_marine_dead_delay.GetFloat() || GameTimescale()->GetCurrentTimescale() < 1.0f ) )
+	{
 		bFailed = true;
+	}
 	
 
 	if (bSuccess && bAtLeastOneObjective)
@@ -126,7 +150,7 @@ void CASW_Mission_Manager::AlienKilled(CBaseEntity* pAlien)
 	if ( !ASWGameResource() )
 		return;
 
-	for (int i=0;i<12;i++)
+	for (int i=0;i<ASW_MAX_OBJECTIVES;i++)
 	{
 		CASW_Objective* pObjective = ASWGameResource()->GetObjective(i);
 		if (pObjective)
@@ -136,11 +160,13 @@ void CASW_Mission_Manager::AlienKilled(CBaseEntity* pAlien)
 
 void CASW_Mission_Manager::MarineKilled(CASW_Marine* pMarine)
 {
+	m_flLastMarineDeathTime = gpGlobals->curtime;
+
 	// notify all objectives about this event
 	if ( !ASWGameResource() )
 		return;
 
-	for (int i=0;i<12;i++)
+	for (int i=0;i<ASW_MAX_OBJECTIVES;i++)
 	{
 		CASW_Objective* pObjective = ASWGameResource()->GetObjective(i);
 		if (pObjective)
@@ -157,7 +183,7 @@ void CASW_Mission_Manager::EggKilled(CASW_Egg* pEgg)
 	if ( !ASWGameResource() )
 		return;
 
-	for (int i=0;i<12;i++)
+	for (int i=0;i<ASW_MAX_OBJECTIVES;i++)
 	{
 		CASW_Objective* pObjective = ASWGameResource()->GetObjective(i);
 		if (pObjective)
@@ -173,7 +199,7 @@ void CASW_Mission_Manager::GooKilled(CASW_Alien_Goo* pGoo)
 
 	//Msg("Mission manager sees Alien Goo killed!\n");
 
-	for (int i=0;i<12;i++)
+	for (int i=0;i<ASW_MAX_OBJECTIVES;i++)
 	{
 		CASW_Objective* pObjective = ASWGameResource()->GetObjective(i);
 		if (pObjective)
@@ -187,7 +213,7 @@ void CASW_Mission_Manager::MissionStarted(void)
 	if ( !ASWGameResource() )
 		return;
 
-	for (int i=0;i<12;i++)
+	for (int i=0;i<ASW_MAX_OBJECTIVES;i++)
 	{
 		CASW_Objective* pObjective = ASWGameResource()->GetObjective(i);
 		if (pObjective)
@@ -203,7 +229,7 @@ void CASW_Mission_Manager::MissionFail(void)
 		|| ASWGameRules()->GetGameState() == ASW_GS_DEBRIEF)
 		return;
 
-	for (int i=0;i<12;i++)
+	for (int i=0;i<ASW_MAX_OBJECTIVES;i++)
 	{
 		CASW_Objective* pObjective = ASWGameResource()->GetObjective(i);
 		if (pObjective)
@@ -221,7 +247,7 @@ void CASW_Mission_Manager::MissionSuccess(void)
 		|| ASWGameRules()->GetGameState() == ASW_GS_DEBRIEF)
 		return;
 
-	for (int i=0;i<12;i++)
+	for (int i=0;i<ASW_MAX_OBJECTIVES;i++)
 	{
 		CASW_Objective* pObjective = ASWGameResource()->GetObjective(i);
 		if (pObjective)
@@ -260,7 +286,7 @@ void CASW_Mission_Manager::CheatCompleteMission()
 	if ( !ASWGameResource() )
 		return;
 
-	for (int i=0;i<12;i++)
+	for (int i=0;i<ASW_MAX_OBJECTIVES;i++)
 	{
 		CASW_Objective* pObjective = ASWGameResource()->GetObjective(i);
 		if (pObjective)
@@ -269,4 +295,21 @@ void CASW_Mission_Manager::CheatCompleteMission()
 		}
 	}
 	CheckMissionComplete();
+}
+
+CASW_Objective_Escape* CASW_Mission_Manager::GetEscapeObjective()
+{
+	if ( m_hEscapeObjective.Get() )
+		return m_hEscapeObjective.Get();
+
+	for ( int i=0; i < ASW_MAX_OBJECTIVES; i++ )  // 12 is max number of objectives 
+	{
+		CASW_Objective_Escape *pEscape = dynamic_cast<CASW_Objective_Escape*>( ASWGameResource()->GetObjective( i ) );
+		if ( pEscape )
+		{
+			m_hEscapeObjective = pEscape;
+			return pEscape;
+		}
+	}
+	return NULL;
 }

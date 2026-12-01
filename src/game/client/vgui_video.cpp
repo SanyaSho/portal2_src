@@ -13,7 +13,13 @@
 #include "vgui_video.h"
 #include "engine/ienginesound.h"
 #include "vgui/ilocalize.h"
+#ifdef PORTAL2
 #include "portal2/basemodui.h"
+#elif SWARM_DLL
+#include "swarm/basemodui.h"
+#else
+#error
+#endif
 #include "subtitlepanel.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -126,8 +132,10 @@ VideoPanel::VideoPanel( unsigned int nXPos, unsigned int nYPos, unsigned int nHe
 	m_nAllowInterruption( VIDEO_NO_INTERRUPT ),
 	m_bStarted( false ),
 	m_bIsTransitionVideo( false ),
-	m_bShouldPreload( false ),
-	m_bEnablePartnerUI( false )
+	m_bShouldPreload( false )
+#if defined ( PORTAL2 )
+	, m_bEnablePartnerUI( false )
+#endif
 {
 	m_flStartPlayTime = 0;
 	m_flFadeInTime = 0;
@@ -139,10 +147,12 @@ VideoPanel::VideoPanel( unsigned int nXPos, unsigned int nYPos, unsigned int nHe
 
 	m_bBlackBackground = true;
 
+#if defined ( PORTAL2 )
 	m_pWaitingForPlayers = NULL;
 	m_pPnlGamerPic = NULL;
 	m_pLblGamerTag = NULL;
 	m_pLblGamerTagStatus = NULL;
+#endif
 
 	m_pSubtitlePanel = NULL;
 
@@ -208,6 +218,7 @@ void VideoPanel::ApplySchemeSettings( vgui::IScheme *pScheme )
 
 	LoadLayout();
 
+#if defined ( PORTAL2 )
 	// partner overlay ui presentation
 	m_pWaitingForPlayers = dynamic_cast< vgui::Label* >( FindChildByName( "WaitingForPlayers" ) );
 	m_pPnlGamerPic = dynamic_cast< vgui::ImagePanel* >( FindChildByName( "PnlGamerPic" ) );
@@ -215,6 +226,7 @@ void VideoPanel::ApplySchemeSettings( vgui::IScheme *pScheme )
 	m_pLblGamerTagStatus = dynamic_cast< vgui::Label* >( FindChildByName( "LblGamerTagStatus" ) );
 	
 	SetupPartnerInScience( m_bEnablePartnerUI );
+#endif
 }
 
 //-----------------------------------------------------------------------------
@@ -243,6 +255,7 @@ void VideoPanel::OnTick( void )
 		}
 	}
 
+#if defined ( PORTAL2 )
 	bool bPartnerUIVisible = m_bEnablePartnerUI;
 	if ( engine->IsPaused() || enginevgui->IsGameUIVisible() )
 	{
@@ -253,6 +266,7 @@ void VideoPanel::OnTick( void )
 	{
 		SetupPartnerInScience( bPartnerUIVisible );
 	}
+#endif
 
 	BaseClass::OnTick(); 
 }
@@ -480,6 +494,7 @@ void VideoPanel::SetFadeOutTime( float flTime )
 	m_flFadeOutEndTime = gpGlobals->realtime + flTime; 
 }
 
+#if defined ( PORTAL2 )
 void VideoPanel::EnablePartnerUI( bool bEnablePartnerUI )
 {
 	m_bEnablePartnerUI = false;
@@ -501,6 +516,7 @@ void VideoPanel::EnablePartnerUI( bool bEnablePartnerUI )
 		}	
 	}
 }
+#endif
 
 //-----------------------------------------------------------------------------
 // Purpose: 
@@ -683,10 +699,14 @@ void VideoPanel::Paint()
 
 	float flAlpha = DrawMovieFrame();
 
+#if defined ( PORTAL2 )
 	if ( m_bEnablePartnerUI )
 	{
 		SetPartnerInScienceAlpha( flAlpha * 255.0f );
 	}
+#else
+	NOTE_UNUSED( flAlpha );
+#endif
 }
 
 void VideoPanel::PostChildPaint()
@@ -706,6 +726,7 @@ bool VideoPanel::IsPlaying()
 	return true;
 }
 
+#if defined ( PORTAL2 )
 void VideoPanel::SetupPartnerInScience( bool bEnable )
 {
 	if ( bEnable )
@@ -775,6 +796,7 @@ void VideoPanel::SetPartnerInScienceAlpha( int alpha )
 		m_pLblGamerTagStatus->SetAlpha( alpha );
 	}
 }
+#endif
 
 void VideoPanel::SetupCaptioning( const char *pFilename, int nPlaybackHeight )
 {
@@ -825,7 +847,9 @@ bool VideoPanel_Create( unsigned int nXPos, unsigned int nYPos,
 
 	pVideoPanel->SetLooping( bLoop );
 
+#if defined ( PORTAL2 )
 	pVideoPanel->EnablePartnerUI( bAddPartnerUI );
+#endif
 
 	// Start it going
 	if ( pVideoPanel->BeginPlayback( pVideoFilename ) == false )

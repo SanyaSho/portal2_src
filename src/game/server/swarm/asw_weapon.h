@@ -41,6 +41,7 @@ public:
 	virtual void WeaponSound( WeaponSound_t sound_type, float soundtime = 0.0f );
 	virtual void PrimaryAttack(void);
 	virtual void SecondaryAttack();
+	virtual bool SecondaryAttackUsesPrimaryAmmo() { return false; }
 	virtual bool IsPredicted( void ) const;
 	void PlaySoundDirectlyToOwner( const char *szSoundName );
 	void PlaySoundToOthers( const char *szSoundName );
@@ -55,6 +56,7 @@ public:
 	virtual float GetTurnRateModifier();
 	virtual float GetMadFiringBias() { return 1.0f; }	// scales the rate at which the mad firing counter goes up when we shoot aliens with this weapon
 	virtual void OnStoppedFiring();
+	virtual void OnStartedRoll();
 	virtual bool IsFiring();// const;
 	virtual void ClearIsFiring();
 	virtual void GetButtons(bool& bAttack1, bool& bAttack2, bool& bReload, bool& bOldReload, bool& bOldAttack1 );
@@ -86,6 +88,7 @@ public:
 	virtual bool			AllowsAutoSwitchFrom( void ) const;
 	virtual bool WeaponLOSCondition( const Vector &ownerPos, const Vector &targetPos, bool bSetConditions );
 	virtual bool CanDoForcedAction( int iForcedAction ) { return true; }		// check if we're allowed to perform a forced action (certain abilities limit this)
+	virtual float GetPassiveMeleeDamageScale() { return 1.0f; }
 
 	CNetworkVar(bool, m_bIsFiring);	
 
@@ -118,8 +121,8 @@ public:
 	CNetworkVar(float, m_fReloadStart);
 	CNetworkVar(float, m_fFastReloadStart);
 	CNetworkVar(float, m_fFastReloadEnd);
-	CNetworkVar(bool, m_bActiveReloadSuccess);	
-	CNetworkVar(bool, m_bActiveReloadFailure);	
+	CNetworkVar(bool, m_bFastReloadSuccess);	
+	CNetworkVar(bool, m_bFastReloadFailure);	
 
 	IMPLEMENT_NETWORK_VAR_FOR_DERIVED( m_iClip1 );
 	IMPLEMENT_NETWORK_VAR_FOR_DERIVED( m_iClip2 );
@@ -149,7 +152,7 @@ public:
 	virtual CBaseEntity* GetEntity() { return this; }
 	virtual bool IsUsable(CBaseEntity *pUser);
 	virtual bool RequirementsMet( CBaseEntity *pUser ) { return true; }
-	virtual void ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton );
+	virtual void ActivateUseIcon( CASW_Marine* pMarine, int nHoldType );
 	virtual void MarineUsing(CASW_Marine* pMarine, float deltatime) { }
 	virtual void MarineStartedUsing(CASW_Marine* pMarine) { }
 	virtual void MarineStoppedUsing(CASW_Marine* pMarine) { }

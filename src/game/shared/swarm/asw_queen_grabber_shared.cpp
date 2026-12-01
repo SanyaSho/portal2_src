@@ -115,8 +115,8 @@ void CASW_Queen_Grabber::Precache()
 {
 	PrecacheModel( ASW_QUEEN_GRABBER_MODEL );
 	
-	PrecacheScriptSound("ASW_Grabber.DigLoop");
-	PrecacheScriptSound("ASW_Grabber.GrabLoop");
+	//PrecacheScriptSound("ASW_Grabber.DigLoop");
+	//PrecacheScriptSound("ASW_Grabber.GrabLoop");
 
 	BaseClass::Precache();
 }
@@ -139,30 +139,30 @@ CASW_Queen_Grabber *CASW_Queen_Grabber::Create_Queen_Grabber( CASW_Queen *pQueen
 
 void CASW_Queen_Grabber::StartDigLoopSound()
 {	
-	EmitSound( "ASW_Grabber.DigLoop" );
+	//EmitSound( "ASW_Grabber.DigLoop" );
 }
 
 void CASW_Queen_Grabber::StopDigLoopSound()
 {
-	StopSound( "ASW_Grabber.DigLoop" );	
+	//StopSound( "ASW_Grabber.DigLoop" );	
 }
 
 void CASW_Queen_Grabber::StartGrabLoopSound()
 {	
-	EmitSound( "ASW_Grabber.GrabLoop" );
+	//EmitSound( "ASW_Grabber.GrabLoop" );
 }
 
 void CASW_Queen_Grabber::StopGrabLoopSound()
 {
-	StopSound( "ASW_Grabber.GrabLoop" );	
+	//StopSound( "ASW_Grabber.GrabLoop" );	
 }
 
 void CASW_Queen_Grabber::StopLoopingSounds()
 {
 	BaseClass::StopLoopingSounds();
 
-	StopSound( "ASW_Grabber.GrabLoop" );
-	StopSound( "ASW_Grabber.DigLoop" );
+	//StopSound( "ASW_Grabber.GrabLoop" );
+	//StopSound( "ASW_Grabber.DigLoop" );
 }
 
 void CASW_Queen_Grabber::GrabberThink( void )
@@ -743,7 +743,7 @@ void CASW_Queen_Grabber::TraceAttack( const CTakeDamageInfo &info, const Vector 
 		 && !(subInfo.GetDamageType() & DMG_BURN ))
 	{
 
-		if( !IsPlayer() || ( IsPlayer() && g_pGameRules->IsMultiplayer() ) )
+		if( !IsPlayer() || ( IsPlayer() && gpGlobals->maxClients > 1 ) )
 		{
 			// NPC's always bleed. Players only bleed in multiplayer.
 			//UTIL_ASW_BloodDrips( ptr->endpos, vecDir, BloodColor(), 4 );

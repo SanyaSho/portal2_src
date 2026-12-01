@@ -28,16 +28,24 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
-#define ASW_SECONDARY_BURST_SHOT_INTERVAL GetFireRate()*0.5f
-#define ASW_SECONDARY_BURST_DURATION 3.0f
+
+ConVar asw_minigun_spin_rate_threshold( "asw_minigun_spin_rate_threshold", "0.75f", FCVAR_CHEAT | FCVAR_REPLICATED, "Minimum barrel spin rate before minigun will fire" );
+ConVar asw_minigun_spin_up_rate( "asw_minigun_spin_up_rate", "1.0", FCVAR_CHEAT | FCVAR_REPLICATED, "Spin up speed of minigun" );
+ConVar asw_minigun_spin_down_rate( "asw_minigun_spin_down_rate", "0.4", FCVAR_CHEAT | FCVAR_REPLICATED, "Spin down speed of minigun" );
+extern ConVar asw_weapon_max_shooting_distance;
+extern ConVar asw_weapon_force_scale;
+extern ConVar asw_DebugAutoAim;
+
 
 IMPLEMENT_NETWORKCLASS_ALIASED( ASW_Weapon_Minigun, DT_ASW_Weapon_Minigun )
 
 BEGIN_NETWORK_TABLE( CASW_Weapon_Minigun, DT_ASW_Weapon_Minigun )
 #ifdef CLIENT_DLL
 	RecvPropFloat( RECVINFO( m_flSpinRate ) ),
+	RecvPropFloat( RECVINFO( m_flPartialBullets ) ),
 #else
-	SendPropFloat	( SENDINFO( m_flSpinRate ), 0, SPROP_NOSCALE ),
+	SendPropFloat( SENDINFO( m_flSpinRate ), 0, SPROP_NOSCALE ),
+	SendPropFloat( SENDINFO( m_flPartialBullets ), 0, SPROP_NOSCALE, 0.0f, 1.0f ),
 	SendPropExclude( "DT_BaseAnimating", "m_flPlaybackRate" ),	
 	SendPropExclude( "DT_BaseAnimating", "m_nSequence" ),	
 	SendPropExclude( "DT_BaseAnimatingOverlay", "overlay_vars" ),
@@ -48,7 +56,8 @@ END_NETWORK_TABLE()
 
 #ifdef CLIENT_DLL
 BEGIN_PREDICTION_DATA( CASW_Weapon_Minigun )
-	DEFINE_PRED_FIELD_TOL( m_flSpinRate, FIELD_FLOAT, FTYPEDESC_INSENDTABLE, TD_MSECTOLERANCE ),		
+	DEFINE_PRED_FIELD_TOL( m_flSpinRate, FIELD_FLOAT, FTYPEDESC_INSENDTABLE, TD_MSECTOLERANCE ),
+	DEFINE_PRED_FIELD( m_flPartialBullets, FIELD_FLOAT, FTYPEDESC_INSENDTABLE ),
 	DEFINE_PRED_FIELD( m_flCycle, FIELD_FLOAT, FTYPEDESC_OVERRIDE | FTYPEDESC_PRIVATE | FTYPEDESC_NOERRORCHECK ),
 	DEFINE_PRED_FIELD( m_nSequence, FIELD_INTEGER, FTYPEDESC_OVERRIDE | FTYPEDESC_PRIVATE | FTYPEDESC_NOERRORCHECK ),	
 	DEFINE_PRED_FIELD( m_nNewSequenceParity, FIELD_INTEGER, FTYPEDESC_OVERRIDE | FTYPEDESC_PRIVATE | FTYPEDESC_NOERRORCHECK ),
@@ -56,12 +65,9 @@ BEGIN_PREDICTION_DATA( CASW_Weapon_Minigun )
 END_PREDICTION_DATA()
 #endif
 
-LINK_ENTITY_TO_CLASS( asw_weapon_minigun, CASW_Weapon_Minigun );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_weapon_minigun, ASW_Weapon_Minigun );
 PRECACHE_WEAPON_REGISTER( asw_weapon_minigun );
 
-extern ConVar asw_weapon_max_shooting_distance;
-extern ConVar asw_weapon_force_scale;
-extern ConVar asw_DebugAutoAim;
 
 #ifndef CLIENT_DLL
 extern ConVar asw_debug_marine_damage;
@@ -128,10 +134,6 @@ void CASW_Weapon_Minigun::Precache()
 	BaseClass::Precache();
 }
 
-ConVar asw_minigun_spin_rate_threshold( "asw_minigun_spin_rate_threshold", "0.8f", FCVAR_CHEAT | FCVAR_REPLICATED, "Minimum barrel spin rate before minigun will fire" );
-ConVar asw_minigun_spin_up_rate( "asw_minigun_spin_up_rate", "2.5", FCVAR_CHEAT | FCVAR_REPLICATED, "Spin up speed of minigun" );
-ConVar asw_minigun_spin_down_rate( "asw_minigun_spin_down_rate", "1.6", FCVAR_CHEAT | FCVAR_REPLICATED, "Spin down speed of minigun" );
-
 void CASW_Weapon_Minigun::PrimaryAttack()
 {
 	// can't attack until the minigun barrel has spun up
@@ -193,7 +195,7 @@ void CASW_Weapon_Minigun::PrimaryAttack()
 	// To make the firing framerate independent, we may have to fire more than one bullet here on low-framerate systems, 
 	// especially if the weapon we're firing has a really fast rate of fire.
 	info.m_iShots = 0;
-	float fireRate = GetFireRate();
+	float fireRate = GetFireRate() * ( 1.0f / MAX( GetSpinRate(), asw_minigun_spin_rate_threshold.GetFloat() ) );
 	while ( m_flNextPrimaryAttack <= gpGlobals->curtime )
 	{
 		m_flNextPrimaryAttack = m_flNextPrimaryAttack + fireRate;
@@ -206,7 +208,15 @@ void CASW_Weapon_Minigun::PrimaryAttack()
 	if ( UsesClipsForAmmo1() )
 	{
 		info.m_iShots = MIN( info.m_iShots, m_iClip1 );
-		m_iClip1 -= info.m_iShots;
+		m_flPartialBullets += static_cast<float>( info.m_iShots ) * 0.5f;
+
+		if ( m_flPartialBullets >= 1.0f )
+		{
+			// Subtract ammo if we've counted up a whole bullet
+			int nBullets = m_flPartialBullets;
+			m_iClip1 -= nBullets;
+			m_flPartialBullets -= nBullets;
+		}
 
 #ifdef GAME_DLL
 		CASW_Marine *pMarine = GetMarine();
@@ -253,7 +263,7 @@ void CASW_Weapon_Minigun::PrimaryAttack()
 	if (pMarine && pMarine->GetMarineResource())
 	{
 		pMarine->GetMarineResource()->UsedWeapon(this, info.m_iShots);
-		pMarine->OnWeaponFired( this );
+		pMarine->OnWeaponFired( this, info.m_iShots );
 	}
 #endif
 }
@@ -277,14 +287,18 @@ void CASW_Weapon_Minigun::UpdateSpinRate()
 	bool bAttack1, bAttack2, bReload, bOldReload, bOldAttack1;
 	GetButtons(bAttack1, bAttack2, bReload, bOldReload, bOldAttack1 );
 
-	bool bSpinUp = !m_bInReload && ( bAttack1 || bAttack2 );
+	CASW_Marine *pMarine = GetMarine();
+	bool bMeleeing = pMarine && ( pMarine->GetCurrentMeleeAttack() != NULL );
+	bool bWalking = pMarine && pMarine->m_bWalking.Get();
+
+	bool bSpinUp = !m_bInReload && !bMeleeing && ( bAttack1 || bAttack2 || bWalking );
 	if ( bSpinUp )
 	{
 		m_flSpinRate = MIN( 1.0f, GetSpinRate() + gpGlobals->frametime * asw_minigun_spin_up_rate.GetFloat() );
 	}
 	else
 	{
-		m_flSpinRate = MAX( 0.0f, GetSpinRate() - gpGlobals->frametime * asw_minigun_spin_down_rate.GetFloat() );
+		m_flSpinRate = MAX( 0.0f, GetSpinRate() - gpGlobals->frametime * asw_minigun_spin_down_rate.GetFloat() * ( ( m_bInReload || bMeleeing ) ? 3.0f : 1.0f ) );
 	}
 }
 
@@ -304,7 +318,7 @@ void CASW_Weapon_Minigun::OnMuzzleFlashed()
 	if( iAttachment != -1 )
 	{				
 		//		tempents->EjectBrass( attachOrigin, attachAngles, GetAbsAngles(), 1 );		// 0 = brass shells, 2 = grey shells, 3 = plastic shotgun shell casing
-		//EjectParticleBrass( "weapon_shell_casing_rifle", iAttachment );
+		EjectParticleBrass( "weapon_shell_casing_rifle", iAttachment );
 	}
 	if ( m_hGunSmoke.IsValid() )
 	{
@@ -362,8 +376,10 @@ float CASW_Weapon_Minigun::GetWeaponDamage()
 	//float flDamage = 7.0f;
 	float flDamage = GetWeaponInfo()->m_flBaseDamage;
 
-	if (GetMarine())
-		flDamage = MarineSkills()->GetSkillBasedValueByMarine(GetMarine(), ASW_MARINE_SKILL_AUTOGUN, ASW_MARINE_SUBSKILL_AUTOGUN_DMG);
+	if ( GetMarine() )
+	{
+		flDamage += MarineSkills()->GetSkillBasedValueByMarine(GetMarine(), ASW_MARINE_SKILL_AUTOGUN, ASW_MARINE_SUBSKILL_AUTOGUN_DMG);
+	}
 
 	//CALL_ATTRIB_HOOK_FLOAT( flDamage, mod_damage_done );
 
@@ -372,7 +388,7 @@ float CASW_Weapon_Minigun::GetWeaponDamage()
 
 const Vector& CASW_Weapon_Minigun::GetBulletSpread( void )
 {
-	static Vector cone = VECTOR_CONE_15DEGREES;
+	static Vector cone = Vector( 0.13053, 0.13053, 0.02 );	// VECTOR_CONE_15DEGREES with flattened Z
 	return cone;
 }
 
@@ -407,8 +423,8 @@ void CASW_Weapon_Minigun::ClientThink()
 	UpdateSpinningBarrel();
 }
 
-ConVar asw_minigun_pitch_min( "asw_minigun_pitch_min", "10", FCVAR_CHEAT | FCVAR_REPLICATED, "Pitch of barrel spin sound" );
-ConVar asw_minigun_pitch_max( "asw_minigun_pitch_max", "100", FCVAR_CHEAT | FCVAR_REPLICATED, "Pitch of barrel spin sound" );
+ConVar asw_minigun_pitch_min( "asw_minigun_pitch_min", "50", FCVAR_CHEAT | FCVAR_REPLICATED, "Pitch of barrel spin sound" );
+ConVar asw_minigun_pitch_max( "asw_minigun_pitch_max", "150", FCVAR_CHEAT | FCVAR_REPLICATED, "Pitch of barrel spin sound" );
 
 void CASW_Weapon_Minigun::UpdateSpinningBarrel()
 {
@@ -422,11 +438,11 @@ void CASW_Weapon_Minigun::UpdateSpinningBarrel()
 	{
 		if( !m_pBarrelSpinSound )
 		{
-			CLocalPlayerFilter filter;
+			CPASAttenuationFilter filter( this );
 			m_pBarrelSpinSound = CSoundEnvelopeController::GetController().SoundCreate( filter, entindex(), "ASW_Minigun.Spin" );
 			CSoundEnvelopeController::GetController().Play( m_pBarrelSpinSound, 0.0, 100 );
 		}
-		CSoundEnvelopeController::GetController().SoundChangeVolume( m_pBarrelSpinSound, GetSpinRate(), 0.0f );
+		CSoundEnvelopeController::GetController().SoundChangeVolume( m_pBarrelSpinSound, MIN( 1.0f, m_flPlaybackRate * 3.0f ), 0.0f );
 		CSoundEnvelopeController::GetController().SoundChangePitch( m_pBarrelSpinSound, asw_minigun_pitch_min.GetFloat() + ( GetSpinRate() * ( asw_minigun_pitch_max.GetFloat() - asw_minigun_pitch_min.GetFloat() ) ), 0.0f );
 	}
 	else

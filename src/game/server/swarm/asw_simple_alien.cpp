@@ -92,7 +92,7 @@ void CASW_Simple_Alien::Spawn(void)
 	Precache();
 
 	// appearance
-	SetModel( SWARM_DRONE_MODEL );
+	SetModel( SWARM_NEW_DRONE_MODEL );
 	m_flAnimTime = gpGlobals->curtime;	
 	SetCycle( 0 );
 	PlayRunningAnimation();
@@ -128,7 +128,7 @@ void CASW_Simple_Alien::Precache()
 {
 	BaseClass::Precache();
 
-	PrecacheModel( SWARM_DRONE_MODEL );
+	PrecacheModel( SWARM_NEW_DRONE_MODEL );
 }
 
 // =========================================
@@ -877,7 +877,7 @@ void CASW_Simple_Alien::ClearAlienOrders()
 	m_bFailedMoveTo = false;
 }
 
-void CASW_Simple_Alien::ASW_Ignite( float flFlameLifetime, float flSize, CBaseEntity *pAttacker )
+void CASW_Simple_Alien::ASW_Ignite( float flFlameLifetime, float flSize, CBaseEntity *pAttacker, CBaseEntity *pDamagingWeapon )
 {
 	if (AllowedToIgnite())
 	{

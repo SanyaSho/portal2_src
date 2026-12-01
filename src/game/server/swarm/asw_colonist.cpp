@@ -90,7 +90,7 @@ void CASW_Colonist::Spawn()
 	CapabilitiesAdd( bits_CAP_MOVE_GROUND );
 	SetMoveType( MOVETYPE_STEP );
 
-	m_HackedGunPos = Vector( 0, 0, 55 );
+	m_HackedGunPos = Vector( 0, 0, ASW_MARINE_GUN_OFFSET_Z );
 
 	BaseClass::Spawn();
 
@@ -427,7 +427,7 @@ AI_BEGIN_CUSTOM_NPC( asw_colonist, CASW_Colonist )
 AI_END_CUSTOM_NPC()
 
 
-static ConVar asw_npc_go_do_run( "asw_npc_go_do_run", "1", 0, "Set whether should run on asw_npc_go" );
+static ConVar asw_npc_go_do_run( "asw_npc_go_do_run", "1", FCVAR_CHEAT, "Set whether should run on asw_npc_go" );
 
 void CC_ASW_NPC_Go( void )
 {

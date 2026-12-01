@@ -13,6 +13,8 @@
 #include "filesystem.h"
 #include <keyvalues.h>
 #include "controller_focus.h"
+#include "asw_vgui_computer_frame.h"
+#include "clientmode_asw.h"
 #include "ImageButton.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -23,6 +25,12 @@ CASW_VGUI_Computer_News::CASW_VGUI_Computer_News( vgui::Panel *pParent, const ch
 	CASW_VGUI_Ingame_Panel(),
 	m_pHackComputer( pHackComputer )
 {
+	CASW_VGUI_Computer_Frame *pComputerFrame = dynamic_cast< CASW_VGUI_Computer_Frame* >( GetClientMode()->GetPanelFromViewport( "ComputerContainer/VGUIComputerFrame" ) );
+	if ( pComputerFrame )
+	{
+		pComputerFrame->m_bHideLogoffButton = true;
+	}
+
 	m_bSetAlpha = false;
 	m_bMouseOverBackButton = false;
 
@@ -60,6 +68,12 @@ CASW_VGUI_Computer_News::CASW_VGUI_Computer_News( vgui::Panel *pParent, const ch
 
 CASW_VGUI_Computer_News::~CASW_VGUI_Computer_News()
 {
+	CASW_VGUI_Computer_Frame *pComputerFrame = dynamic_cast< CASW_VGUI_Computer_Frame* >( GetClientMode()->GetPanelFromViewport( "ComputerContainer/VGUIComputerFrame" ) );
+	if ( pComputerFrame )
+	{
+		pComputerFrame->m_bHideLogoffButton = false;
+	}
+
 	if (m_pKeyValues)
 		m_pKeyValues->deleteThis();
 
@@ -207,7 +221,7 @@ void CASW_VGUI_Computer_News::ApplySchemeSettings(vgui::IScheme *pScheme)
 	SetBgColor( Color(0,0,0,0) );
 	SetMouseInputEnabled(true);
 
-	vgui::HFont LabelFont = pScheme->GetFont( "Verdana", IsProportional() );
+	vgui::HFont LabelFont = pScheme->GetFont( "Default", IsProportional() );
 	
 	m_pBackButton->SetFont(LabelFont);
 	m_pBackButton->SetPaintBackgroundEnabled(true);

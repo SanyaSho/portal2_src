@@ -9,6 +9,7 @@
 #include "asw_marine.h"
 #include "particle_parse.h"
 #include "asw_shareddefs.h"
+#include "asw_parasite.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -65,6 +66,7 @@ CASW_Rocket::CASW_Rocket() : m_bFlyingWild(false)
 	m_bCreateDangerSounds = false;
 	m_szFlightSound = NULL; // this sound doesn't exist any more: "ASWRocket.Ignite";
 	m_szDetonationSound = "ASWRocket.Explosion";
+	m_CreatorWeaponClass = (Class_T)CLASS_ASW_UNKNOWN;
 }
 
 CASW_Rocket::~CASW_Rocket()
@@ -80,7 +82,7 @@ void CASW_Rocket::Precache( void )
 	if ( m_szFlightSound )
 		PrecacheScriptSound( m_szFlightSound );
 	// not used: PrecacheScriptSound("ASWRocket.Accelerate");
-	PrecacheScriptSound("ASWRocket.HitWall");	
+	PrecacheScriptSound("ASWRocket.Explosion");
 	PrecacheModel( ASW_ROCKET_MODEL );
 	PrecacheParticleSystem( "rocket_trail_small" );
 	PrecacheParticleSystem( "explosion_air_small" );	
@@ -183,15 +185,6 @@ void CASW_Rocket::DoExplosion( bool bHitWall )
 {
 	Vector vecExplosionPos = GetAbsOrigin();
 	CPASFilter filter( vecExplosionPos );
-	/*
-	UserMessageBegin( filter, "ASWFlechetteExplosion" );
-		WRITE_FLOAT( vecExplosionPos.x );
-		WRITE_FLOAT( vecExplosionPos.y );
-		WRITE_FLOAT( vecExplosionPos.z );
-		WRITE_BOOL( false );	// bHitWall
-		//WRITE_VEC3COORD( tr.endpos );
-	MessageEnd();
-	*/
 
 	EmitSound( m_szDetonationSound );
 
@@ -307,6 +300,15 @@ CBaseEntity	* CASW_Rocket::FindPotentialTarget( void ) const
 			// don't autoaim onto marines
 			if (pEntity->Classify() == CLASS_ASW_MARINE)
 				continue;
+
+			if ( pEntity->Classify() == CLASS_ASW_PARASITE )
+			{
+				CASW_Parasite *pParasite = static_cast< CASW_Parasite* >( pEntity );
+				if ( pParasite->m_bInfesting )
+				{
+					continue;
+				}
+			}
 
 			Vector center = pEntity->BodyTarget( GetAbsOrigin() );
 			Vector center_flat = center;
@@ -633,6 +635,8 @@ CASW_Rocket * CASW_Rocket::Create( float fDamage, const Vector &vecOrigin, const
 	pMissile->SetAbsVelocity( vecForward * ASW_ROCKET_MIN_SPEED );	//  + Vector( 0,0, 128 )
 
 	pMissile->m_hCreatorWeapon.Set( pCreatorWeapon );
+	if( pCreatorWeapon )
+		pMissile->m_CreatorWeaponClass = pCreatorWeapon->Classify();
 
 	return pMissile;
 }

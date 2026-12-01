@@ -68,7 +68,7 @@ void CASWViewRender::OnRenderStart()
 void CASWViewRender::Render2DEffectsPreHUD( const CViewSetup &view )
 {
 	PerformNightVisionEffect( view );	// this needs to come before the HUD is drawn, or it will wash the HUD out
-#ifndef _GAMECONSOLE
+#ifndef _X360
 	// @TODO: Motion blur not supported on X360 yet due to EDRAM issues
 	DoMotionBlur( view );
 #endif

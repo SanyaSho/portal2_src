@@ -34,6 +34,9 @@ public:
 	virtual C_BaseAnimating* BecomeRagdollOnClient( void );
 	DeathStyle_t m_nDeathStyle;
 	inline  bool IsHurler(); ///< is this drone set to go flinging at the camera
+	inline bool IsMeleeThrown();
+	virtual bool HasCustomDeathForce(){ return false; };
+	virtual Vector GetCustomDeathForce(){ return vec3_origin; };
 
 	// footsteps
 	void FireEvent( const Vector& origin, const QAngle& angles, int event, const char *options );
@@ -87,8 +90,10 @@ public:
 	int GetMaxHealth( void ) const { return m_iMaxHealth; }
 	int  m_iMaxHealth;
 
+	virtual float	GetInterpolationAmount( int flags );
+
 	// Glows are enabled when the sniper scope is used
-	CGlowObject m_GlowObject;
+	//CGlowObject m_GlowObject;
 	CMotionBlurObject m_MotionBlurObject;
 private:
 	C_ASW_Alien( const C_ASW_Alien & ); // not defined, not accessible
@@ -99,6 +104,11 @@ extern ConVar asw_drone_ridiculous;
 inline bool C_ASW_Alien::IsHurler()
 {
 	return m_nDeathStyle == kDIE_HURL || asw_drone_ridiculous.GetBool();
+}
+
+inline bool C_ASW_Alien::IsMeleeThrown()
+{
+	return m_nDeathStyle == kDIE_MELEE_THROW;
 }
 
 #endif /* _INCLUDED_C_ASW_ALIEN_H */

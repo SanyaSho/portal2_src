@@ -38,7 +38,7 @@
 #define ASW_MINING_LASER_DISCHARGE_INTERVAL		0.1
 
 
-ConVar asw_mininglaser_damage_snd_interval("asw_mininglaser_damage_snd_interval", "0.5", FCVAR_CHEAT | FCVAR_REPLICATED, "How often to play the damage sound when the laser beam is on");
+ConVar asw_mininglaser_damage_snd_interval("asw_mininglaser_damage_snd_interval", "1.0", FCVAR_CHEAT | FCVAR_REPLICATED, "How often to play the damage sound when the laser beam is on");
 extern ConVar sk_plr_dmg_asw_ml;
 extern int	g_sModelIndexSmoke;			// (in combatweapon.cpp) holds the index for the smoke cloud
 
@@ -56,7 +56,7 @@ BEGIN_NETWORK_TABLE( CASW_Weapon_Mining_Laser, DT_ASW_Weapon_Mining_Laser )
 #endif
 END_NETWORK_TABLE()    
 
-LINK_ENTITY_TO_CLASS( asw_weapon_mining_laser, CASW_Weapon_Mining_Laser );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_weapon_mining_laser, ASW_Weapon_Mining_Laser );
 PRECACHE_WEAPON_REGISTER( asw_weapon_mining_laser );
 
 #if defined( CLIENT_DLL )
@@ -127,6 +127,7 @@ void CASW_Weapon_Mining_Laser::Precache( void )
 	PrecacheScriptSound("ASW_Mining_Laser.Damage");
 	PrecacheParticleSystem( "mining_laser_beam" );
 	PrecacheParticleSystem( "mining_laser_charging" );
+	PrecacheParticleSystem( "mining_laser_exhaust" );
 
 	BaseClass::Precache();
 }
@@ -147,7 +148,20 @@ void CASW_Weapon_Mining_Laser::ClientThink()
 
 	C_ASW_Marine *pMarine = GetMarine();
 	if ( !pMarine )
+	{
+		if ( m_pLaserEffect )
+		{
+			m_pLaserEffect->StopEmission(false, true, false);
+			m_pLaserEffect = NULL;
+		}	
+		if ( m_pChargeEffect )
+		{
+			m_pChargeEffect->StopEmission(false, true, false);
+			m_pChargeEffect = NULL;
+		}
+		StopRunSound();
 		return;
+	}
 
 	if ( m_bIsFiring )
 	{
@@ -163,8 +177,9 @@ void CASW_Weapon_Mining_Laser::ClientThink()
 			{
 				if ( m_pLaserEffect )
 				{
-					m_pLaserEffect->StopEmission(true, true, false);
+					m_pLaserEffect->StopEmission(false, true, false);
 					m_pLaserEffect = NULL;
+					DispatchParticleEffect( "mining_laser_exhaust", PATTACH_POINT_FOLLOW, this, "eject1" );
 				}
 
 				if ( !m_pChargeEffect )
@@ -182,7 +197,7 @@ void CASW_Weapon_Mining_Laser::ClientThink()
 				{
 					if ( m_pChargeEffect )
 					{
-						m_pChargeEffect->StopEmission(true, true, false);
+						m_pChargeEffect->StopEmission(false, true, false);
 						m_pChargeEffect = NULL;
 					}
 
@@ -195,8 +210,9 @@ void CASW_Weapon_Mining_Laser::ClientThink()
 				{
 					if ( m_pLaserEffect )
 					{
-						m_pLaserEffect->StopEmission(true, true, false);
+						m_pLaserEffect->StopEmission(false, true, false);
 						m_pLaserEffect = NULL;
+						DispatchParticleEffect( "mining_laser_exhaust", PATTACH_POINT_FOLLOW, this, "eject1" );
 					}
 
 					if ( !m_pChargeEffect )
@@ -263,14 +279,15 @@ void CASW_Weapon_Mining_Laser::ClientThink()
 	{
 		if ( m_pChargeEffect )
 		{
-			m_pChargeEffect->StopEmission(true, true, false);
+			m_pChargeEffect->StopEmission(false, true, false);
 			m_pChargeEffect = NULL;
 		}
 
 		if ( m_pLaserEffect )
 		{
-			m_pLaserEffect->StopEmission(true, true, false);
+			m_pLaserEffect->StopEmission(false, true, false);
 			m_pLaserEffect = NULL;
+			DispatchParticleEffect( "mining_laser_exhaust", PATTACH_POINT_FOLLOW, this, "eject1" );
 		}
 	}
 }
@@ -478,6 +495,7 @@ bool CASW_Weapon_Mining_Laser::Fire( const Vector &vecOrigSrc, const Vector &vec
 			ClearMultiDamage();
 			float fDamage = GetWeaponInfo()->m_flBaseDamage;  //sk_plr_dmg_asw_ml.GetFloat();
 			CTakeDamageInfo info( this, pMarine, fDamage * g_pGameRules->GetDamageMultiplier(), DMG_ENERGYBEAM | DMG_ALWAYSGIB );
+			info.SetWeapon( this );
 			CalculateMeleeDamageForce( &info, vecDir, tr.endpos );
 			pEntity->DispatchTraceAttack( info, vecDir, &tr );
 			ApplyMultiDamage();
@@ -508,6 +526,8 @@ bool CASW_Weapon_Mining_Laser::Fire( const Vector &vecOrigSrc, const Vector &vec
 				if (!pAmmoBag || !pAmmoBag->CanGiveAmmoToWeapon(this))
 					pMarine->OnWeaponOutOfAmmo(true);
 			}
+
+			pMarine->OnWeaponFired( this, 1 );
 #endif
 		}
 		
@@ -541,6 +561,7 @@ void CASW_Weapon_Mining_Laser::EndAttack( void )
 	{
         EmitSound( "ASW_Mining_Laser.Off" );
 
+		/*
 		Vector vecEjectPos, vecEjectPos2;
 		QAngle angEject, angEject2;
 		int iAttachment = LookupAttachment( "eject1" );
@@ -553,15 +574,15 @@ void CASW_Weapon_Mining_Laser::EndAttack( void )
 
 		iAttachment = LookupAttachment( "eject2" );
 		GetAttachment( iAttachment, vecEjectPos2, angEject2 );
-
+		*/
 
 #ifdef CLIENT_DLL
-		FX_Smoke( vecEjectPos, angEject, 0.5, 5, &color[0], 192 );
-		FX_Smoke( vecEjectPos2, angEject2, 0.5, 5, &color[0], 192 );
+		//FX_Smoke( vecEjectPos, angEject, 0.5, 5, &color[0], 192 );
+		//FX_Smoke( vecEjectPos2, angEject2, 0.5, 5, &color[0], 192 );
 #else
-		CPVSFilter filter( vecEjectPos );
-		te->Smoke( filter, 0.0, &vecEjectPos, g_sModelIndexSmoke, 0.5f, 10 );
-		te->Smoke( filter, 0.0, &vecEjectPos2, g_sModelIndexSmoke, 0.5f, 10 );
+		//CPVSFilter filter( vecEjectPos );
+		//te->Smoke( filter, 0.0, &vecEjectPos, g_sModelIndexSmoke, 0.5f, 10 );
+		//te->Smoke( filter, 0.0, &vecEjectPos2, g_sModelIndexSmoke, 0.5f, 10 );
 #endif
 	}
 
@@ -654,7 +675,7 @@ void CASW_Weapon_Mining_Laser::GetButtons(bool& bAttack1, bool& bAttack2, bool& 
 }
 #endif
 
-ConVar asw_mining_laser_start_run_fade( "asw_mining_laser_start_run_fade", "0.25", FCVAR_CHEAT | FCVAR_REPLICATED, "Crossfade time between mining laser's charge and run sound" );
+ConVar asw_mining_laser_start_run_fade( "asw_mining_laser_start_run_fade", "0.1", FCVAR_CHEAT | FCVAR_REPLICATED, "Crossfade time between mining laser's charge and run sound" );
 ConVar asw_mining_laser_run_fade( "asw_mining_laser_run_fade", "0.05", FCVAR_CHEAT | FCVAR_REPLICATED, "Fade time for mining laser run sound" );
 
 

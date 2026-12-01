@@ -31,6 +31,7 @@ public:
 	void CloseSelf();
 	void UpdateNumPages();
 	void ShowDifficultyChooser(const char *szCommand);
+	void ChangeToShowingMissionsWithinCampaign( int nCampaignIndex );
 
 	vgui::Button *m_pCancelButton;
 	vgui::Button *m_pNextPageButton;
@@ -45,6 +46,7 @@ public:
 	int m_iPage;
 	int m_iNumSlots;
 	int m_iMaxPages;
+	int m_nCampaignIndex;
 	IASW_Mission_Chooser_Source *m_pMissionSource;
 
 	ServerOptionsPanel *m_pServerOptions;

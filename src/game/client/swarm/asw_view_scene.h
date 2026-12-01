@@ -24,6 +24,8 @@ public:
 	virtual void OnRenderStart();
 	virtual void Render2DEffectsPreHUD( const CViewSetup &view );
 
+	virtual bool	AllowScreenspaceFade( void ) { return false; }
+
 private:
 	void DoMotionBlur( const CViewSetup &view );
 	void PerformNightVisionEffect( const CViewSetup &view );

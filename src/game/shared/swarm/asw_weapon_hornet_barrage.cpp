@@ -42,7 +42,7 @@ BEGIN_PREDICTION_DATA( CASW_Weapon_Hornet_Barrage )
 END_PREDICTION_DATA()
 #endif
 
-LINK_ENTITY_TO_CLASS( asw_weapon_hornet_barrage, CASW_Weapon_Hornet_Barrage );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_weapon_hornet_barrage, ASW_Weapon_Hornet_Barrage );
 PRECACHE_WEAPON_REGISTER( asw_weapon_hornet_barrage );
 
 #ifndef CLIENT_DLL
@@ -64,7 +64,7 @@ void CASW_Weapon_Hornet_Barrage::Precache()
 {
 	BaseClass::Precache();
 
-	PrecacheScriptSound( "ASW_Hornet_Barrage.Start" );
+	PrecacheScriptSound( "ASW_Hornet_Barrage.Fire" );
 }
 
 bool CASW_Weapon_Hornet_Barrage::OffhandActivate()
@@ -109,11 +109,11 @@ void CASW_Weapon_Hornet_Barrage::PrimaryAttack()
 		return;
 	}
 
-	m_iRocketsToFire = MarineSkills()->GetSkillBasedValueByMarine(pMarine, ASW_MARINE_SKILL_GRENADES, ASW_MARINE_SUBSKILL_GRENADE_HORNET_COUNT );
-	m_flFireInterval = MarineSkills()->GetSkillBasedValueByMarine(pMarine, ASW_MARINE_SKILL_GRENADES, ASW_MARINE_SUBSKILL_GRENADE_HORNET_INTERVAL );
+	SetRocketsToFire();
+	m_flFireInterval = GetRocketFireInterval();
 	m_flNextLaunchTime = gpGlobals->curtime;
 		
-	const char *pszSound = "ASW_Hornet_Barrage.Start";
+	const char *pszSound = "ASW_Hornet_Barrage.Fire";
 	CPASAttenuationFilter filter( this, pszSound );
 	if ( IsPredicted() && CBaseEntity::GetPredictionPlayer() )
 	{
@@ -144,6 +144,24 @@ void CASW_Weapon_Hornet_Barrage::ItemPostFrame( void )
 	}
 }
 
+void CASW_Weapon_Hornet_Barrage::SetRocketsToFire()
+{
+	CASW_Marine *pMarine = GetMarine();
+	if ( !pMarine )
+		return;
+
+	m_iRocketsToFire = MarineSkills()->GetSkillBasedValueByMarine(pMarine, ASW_MARINE_SKILL_GRENADES, ASW_MARINE_SUBSKILL_GRENADE_HORNET_COUNT );
+}
+
+float CASW_Weapon_Hornet_Barrage::GetRocketFireInterval()
+{
+	CASW_Marine *pMarine = GetMarine();
+	if ( !pMarine )
+		return 0.5f;
+
+	return MarineSkills()->GetSkillBasedValueByMarine(pMarine, ASW_MARINE_SKILL_GRENADES, ASW_MARINE_SUBSKILL_GRENADE_HORNET_INTERVAL );
+}
+
 void CASW_Weapon_Hornet_Barrage::FireRocket()
 {
 	CASW_Player *pPlayer = GetCommander();
@@ -161,24 +179,50 @@ void CASW_Weapon_Hornet_Barrage::FireRocket()
 
 	pMarine->DoAnimationEvent( PLAYERANIMEVENT_FIRE_GUN_PRIMARY );
 
-	Vector vecSrc	 = pMarine->Weapon_ShootPosition( );
-	Vector vecDir = pPlayer->GetAutoaimVectorForMarine(pMarine, GetAutoAimAmount(), GetVerticalAdjustOnlyAutoAimAmount());	// 45 degrees = 0.707106781187
-
+	Vector vecSrc	 = GetRocketFiringPosition();
 	m_iRocketsToFire = m_iRocketsToFire.Get() - 1;
 	m_flNextLaunchTime = gpGlobals->curtime + m_flFireInterval.Get();
 
 #ifndef CLIENT_DLL
 	float fGrenadeDamage = MarineSkills()->GetSkillBasedValueByMarine(pMarine, ASW_MARINE_SKILL_GRENADES, ASW_MARINE_SUBSKILL_GRENADE_HORNET_DMG );
 
-	QAngle vecRocketAngle;
-	VectorAngles( vecDir, vecRocketAngle );
-	vecRocketAngle[ YAW ] += random->RandomFloat( -35, 35 );
-
-	CASW_Rocket::Create( fGrenadeDamage, vecSrc, vecRocketAngle, pMarine, this );
+	CASW_Rocket::Create( fGrenadeDamage, vecSrc, GetRocketAngle(), pMarine, this );
 
 	if ( ASWGameRules() )
 	{
 		ASWGameRules()->m_fLastFireTime = gpGlobals->curtime;
 	}
+
+	pMarine->OnWeaponFired( this, 1 );
+
 #endif
+}
+
+const QAngle& CASW_Weapon_Hornet_Barrage::GetRocketAngle()
+{
+	static QAngle angRocket = vec3_angle;
+	CASW_Player *pPlayer = GetCommander();
+	CASW_Marine *pMarine = GetMarine();
+	if ( !pPlayer || !pMarine || pMarine->GetHealth() <= 0 )
+	{
+		return angRocket;
+	}
+
+	Vector vecDir = pPlayer->GetAutoaimVectorForMarine(pMarine, GetAutoAimAmount(), GetVerticalAdjustOnlyAutoAimAmount());	// 45 degrees = 0.707106781187
+	VectorAngles( vecDir, angRocket );
+	angRocket[ YAW ] += random->RandomFloat( -35, 35 );
+	return angRocket;
+}
+
+
+const Vector& CASW_Weapon_Hornet_Barrage::GetRocketFiringPosition()
+{
+	CASW_Marine *pMarine = GetMarine();
+	if ( !pMarine )
+		return vec3_origin;
+
+	static Vector vecSrc;
+	vecSrc = pMarine->Weapon_ShootPosition();
+
+	return vecSrc;
 }

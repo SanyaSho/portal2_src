@@ -112,7 +112,7 @@ bool CASW_Hack_Wire_Tile::InitHack(CASW_Player* pHackingPlayer, CASW_Marine* pHa
 
 #define HACK_SPEED_SCALE 4.0f
 //#define INCREASE_HACKING_SPEED_PER_WIRE
-ConVar asw_hacking_fraction( "asw_hacking_fraction", "0.1f" );
+ConVar asw_hacking_fraction( "asw_hacking_fraction", "0.1f", FCVAR_CHEAT );
 
 void CASW_Hack_Wire_Tile::ASWPostThink(CASW_Player *pPlayer, CASW_Marine *pMarine,  CUserCmd *ucmd, float fDeltaTime)
 {	

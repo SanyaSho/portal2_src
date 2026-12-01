@@ -24,8 +24,7 @@ public:
 	float m_fScale;
 	int m_iBracketSize;
 	bool m_bPulsing;
-
-	bool m_bDebug;
+	bool m_bComplete;
 
 	CPanelAnimationVarAliasType( int, m_nTopLeftBracketTexture, "TopLeftBracketTexture", "vgui/swarm/Briefing/TopLeftBracket", "textureid" );
 	CPanelAnimationVarAliasType( int, m_nTopRightBracketTexture, "TopRightBracketTexture", "vgui/swarm/Briefing/TopRightBracket", "textureid" );

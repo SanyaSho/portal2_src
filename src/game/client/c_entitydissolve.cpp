@@ -24,13 +24,17 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
+#ifdef PORTAL
 ConVar cl_portal_use_new_dissolve( "cl_portal_use_new_dissolve", "1", FCVAR_CHEAT, "Use new dissolve effect" );
+#endif
 
 PRECACHE_REGISTER_BEGIN( GLOBAL, PrecacheEffectBuild )
 PRECACHE( MATERIAL,"effects/tesla_glow_noz" )
 PRECACHE( MATERIAL,"effects/spark" )
 PRECACHE( MATERIAL,"effects/combinemuzzle2" )
+#ifdef PORTAL
 PRECACHE( PARTICLE_SYSTEM, "dissolve" )
+#endif
 PRECACHE_REGISTER_END()
 
 //-----------------------------------------------------------------------------
@@ -90,8 +94,10 @@ void C_EntityDissolve::OnDataChanged( DataUpdateType_t updateType )
 	{
 		m_flNextSparkTime = m_flStartTime;
 		SetNextClientThink( CLIENT_THINK_ALWAYS );
+#ifdef PORTAL
 		if ( cl_portal_use_new_dissolve.GetBool() )
 			DispatchParticleEffect( "dissolve", PATTACH_ABSORIGIN_FOLLOW, GetMoveParent() );
+#endif
 	}
 }
 
@@ -582,8 +588,10 @@ void C_EntityDissolve::ClientThink( void )
 //-----------------------------------------------------------------------------
 int C_EntityDissolve::DrawModel( int flags, const RenderableInstance_t &instance )
 {
+#ifdef PORTAL
 	if ( !cl_portal_use_new_dissolve.GetBool() )
 	{
+#endif
 		// See if we should draw
 		if ( gpGlobals->frametime == 0 || m_bReadyToDraw == false )
 			return 0;
@@ -782,7 +790,9 @@ int C_EntityDissolve::DrawModel( int flags, const RenderableInstance_t &instance
 				}
 			}
 		}
+#ifdef PORTAL
 	}
+#endif
 
 	return 1;
 }

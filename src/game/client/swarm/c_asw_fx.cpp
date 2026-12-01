@@ -30,7 +30,6 @@
 #include "c_asw_weapon.h"
 #include "c_asw_alien.h"
 #include "datacache/imdlcache.h"
-#include "c_asw_stun_explosion.h"
 #include "c_asw_level_exploder.h"
 #include "fx_explosion.h"
 #include "particles_localspace.h"
@@ -46,11 +45,12 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
-ConVar asw_drone_bleed_gibs("asw_drone_bleed_gibs", "1", 0, "Number of gibs drones should give off when shot");
 ConVar asw_gib_bleed_time("asw_gib_bleed_time", "1.5", 0, "How long drone gibs bleed for");
 ConVar asw_pierce_spark_scale("asw_pierce_spark_scale", "0.9", 0, "Scale applied to piercing spark effect");
 ConVar asw_tracer_style("asw_tracer_style", "1", FCVAR_ARCHIVE, "Specify tracer style. 0=none 1=normal 2=grey line");
 ConVar asw_use_particle_tracers( "asw_use_particle_tracers", "1", FCVAR_REPLICATED | FCVAR_CHEAT, "Use particle tracers instead of the old school HL2 ones" );
+
+extern ConVar asw_muzzle_flash_new_type;
 
 PRECACHE_REGISTER_BEGIN( GLOBAL, PrecacheASW )
 PRECACHE( MATERIAL, "swarm/effects/aswtracer" )
@@ -61,6 +61,7 @@ PRECACHE( MATERIAL, "swarm/effects/muzzleflashred1" )
 PRECACHE( MATERIAL, "swarm/effects/muzzleflashred2" )
 PRECACHE( MATERIAL, "swarm/effects/muzzleflashred3" )
 PRECACHE( MATERIAL, "swarm/effects/muzzleflashred4" )
+
 // precache textures used by vgui panels (is there a better place for this?)
 PRECACHE( MATERIAL, "vgui/swarm/computer/computerscan" )
 PRECACHE( MATERIAL, "vgui/swarm/computer/computerbackdrop" )
@@ -86,14 +87,15 @@ PRECACHE( MATERIAL, "vgui/swarm/computer/iconturret" )
 PRECACHE( MATERIAL, "vgui/swarm/computer/iconturretstriped" )
 PRECACHE( MATERIAL, "vgui/swarm/computer/windowclose" )
 PRECACHE( MATERIAL, "vgui/swarm/computer/synteklogo2" )
+
 PRECACHE( MATERIAL, "vgui/swarm/computer/tumblerswitchdirection" )
 PRECACHE( MATERIAL, "vgui/swarm/computer/tumblerswitchdirection_over" )
-
 PRECACHE( MATERIAL, "vgui/swarm/computer/TumblerSwitchUP" )
 PRECACHE( MATERIAL, "vgui/swarm/computer/TumblerSwitchUPMOUSE" )
 PRECACHE( MATERIAL, "vgui/swarm/computer/TumblerSwitchDOWN" )
 PRECACHE( MATERIAL, "vgui/swarm/computer/TumblerSwitchDOWNMOUSE" )
 
+PRECACHE( MATERIAL, "vgui/swarm/computer/windowminimise" )
 PRECACHE( MATERIAL, "vgui/swarm/hacking/tilehoriz" )
 PRECACHE( MATERIAL, "vgui/swarm/hacking/tileleft" )
 PRECACHE( MATERIAL, "vgui/swarm/hacking/tileright" )
@@ -102,38 +104,43 @@ PRECACHE( MATERIAL, "vgui/swarm/hacking/rightconnect" )
 PRECACHE( MATERIAL, "vgui/swarm/hacking/swarmdoorhackopen" )
 PRECACHE( MATERIAL, "vgui/swarm/hacking/fastmarker" )
 PRECACHE( MATERIAL, "vgui/swarm/hud/tickboxticked" )
-PRECACHE( MATERIAL, "vgui/swarm/hud/clipsicon" )
 PRECACHE( MATERIAL, "vgui/swarm/hud/horizdoorhealthbar" )
 PRECACHE( MATERIAL, "vgui/swarm/hud/horizdoorhealthbarr" )
 PRECACHE( MATERIAL, "vgui/swarm/hud/horizdoorhealthbari" )
 PRECACHE( MATERIAL, "vgui/swarm/hud/doorhealth" )
 PRECACHE( MATERIAL, "vgui/swarm/hud/doorweld" )
-PRECACHE( MATERIAL, "vgui/swarm/briefing/statkilled" )
-PRECACHE( MATERIAL, "vgui/swarm/briefing/stattime" )
-PRECACHE( MATERIAL, "vgui/swarm/briefing/stataccuracy" )
-PRECACHE( MATERIAL, "vgui/swarm/briefing/statfriendly" )
-PRECACHE( MATERIAL, "vgui/swarm/briefing/statshots2" )
-PRECACHE( MATERIAL, "vgui/swarm/briefing/statskillpoints" )
-PRECACHE( MATERIAL, "vgui/swarm/briefing/statburned" )
-PRECACHE( MATERIAL, "vgui/swarm/briefing/statheal" )
-PRECACHE( MATERIAL, "vgui/swarm/briefing/stathack" )
+
+//PRECACHE( MATERIAL, "vgui/swarm/briefing/statshots" )
+//PRECACHE( MATERIAL, "vgui/swarm/briefing/statdamage" )
+PRECACHE( MATERIAL, "vgui/swarm/briefing/skillparticle" )
+PRECACHE( MATERIAL, "vgui/icon_button_arrow_right" )
+
+//PRECACHE( MATERIAL, "vgui/swarm/briefing/statkilled" )
+//PRECACHE( MATERIAL, "vgui/swarm/briefing/stattime" )
+//PRECACHE( MATERIAL, "vgui/swarm/briefing/stataccuracy" )
+//PRECACHE( MATERIAL, "vgui/swarm/briefing/statfriendly" )
+//PRECACHE( MATERIAL, "vgui/swarm/briefing/statshots2" )
+//PRECACHE( MATERIAL, "vgui/swarm/briefing/statskillpoints" )
+//PRECACHE( MATERIAL, "vgui/swarm/briefing/statburned" )
+//PRECACHE( MATERIAL, "vgui/swarm/briefing/statheal" )
+//PRECACHE( MATERIAL, "vgui/swarm/briefing/stathack" )
 PRECACHE( MATERIAL, "vgui/swarm/briefing/topleftbracket" )
 PRECACHE( MATERIAL, "vgui/swarm/briefing/toprightbracket" )
 PRECACHE( MATERIAL, "vgui/swarm/briefing/bottomleftbracket" )
 PRECACHE( MATERIAL, "vgui/swarm/briefing/bottomrightbracket" )
 PRECACHE( MATERIAL, "vgui/swarm/briefing/shadedbutton" )
 PRECACHE( MATERIAL, "vgui/swarm/briefing/shadedbutton_over" )
-PRECACHE( MATERIAL, "vgui/swarm/ObjectiveIcons/OIconBloodhound" )
-PRECACHE( MATERIAL, "vgui/swarm/ObjectiveIcons/OIconCargoForklift" )
-PRECACHE( MATERIAL, "vgui/swarm/ObjectiveIcons/OIconDroneSide" )
-PRECACHE( MATERIAL, "vgui/swarm/ObjectiveIcons/OIconDroneTop" )
-PRECACHE( MATERIAL, "vgui/swarm/ObjectiveIcons/OIconEgg" )
-PRECACHE( MATERIAL, "vgui/swarm/ObjectiveIcons/OIconParasiteSide" )
-PRECACHE( MATERIAL, "vgui/swarm/ObjectiveIcons/OIconParasiteTop" )
-PRECACHE( MATERIAL, "vgui/swarm/ObjectiveIcons/OIconPlanet" )
-PRECACHE( MATERIAL, "vgui/swarm/ObjectiveIcons/OIconSolarSystem" )
-PRECACHE( MATERIAL, "vgui/swarm/ObjectiveIcons/OIconStarchart" )
-PRECACHE( MATERIAL, "vgui/swarm/ObjectiveIcons/OIconTerminal" )
+//PRECACHE( MATERIAL, "vgui/swarm/ObjectiveIcons/OIconBloodhound" )
+//PRECACHE( MATERIAL, "vgui/swarm/ObjectiveIcons/OIconCargoForklift" )
+//PRECACHE( MATERIAL, "vgui/swarm/ObjectiveIcons/OIconDroneSide" )
+//PRECACHE( MATERIAL, "vgui/swarm/ObjectiveIcons/OIconDroneTop" )
+//PRECACHE( MATERIAL, "vgui/swarm/ObjectiveIcons/OIconEgg" )
+//PRECACHE( MATERIAL, "vgui/swarm/ObjectiveIcons/OIconParasiteSide" )
+//PRECACHE( MATERIAL, "vgui/swarm/ObjectiveIcons/OIconParasiteTop" )
+//PRECACHE( MATERIAL, "vgui/swarm/ObjectiveIcons/OIconPlanet" )
+//PRECACHE( MATERIAL, "vgui/swarm/ObjectiveIcons/OIconSolarSystem" )
+//PRECACHE( MATERIAL, "vgui/swarm/ObjectiveIcons/OIconStarchart" )
+//PRECACHE( MATERIAL, "vgui/swarm/ObjectiveIcons/OIconTerminal" )
 PRECACHE( MATERIAL, "vgui/swarm/SkillButtons/Accuracy" )
 PRECACHE( MATERIAL, "vgui/swarm/SkillButtons/Agility" )
 PRECACHE( MATERIAL, "vgui/swarm/SkillButtons/Autogun" )
@@ -172,12 +179,14 @@ PRECACHE( MATERIAL, "vgui/swarm/SkillButtons/SkillPlus_over" )
 PRECACHE( MATERIAL, "vgui/swarm/SkillButtons/SkillReload_over" )
 PRECACHE( MATERIAL, "vgui/swarm/SkillButtons/Vindicator_over" )
 PRECACHE( MATERIAL, "vgui/swarm/SkillButtons/Xenowound_over" )
-PRECACHE( MATERIAL, "vgui/swarm/missioncompletebackdrop" )
 PRECACHE( MATERIAL, "vgui/swarm/playerlist/booticon" )
 PRECACHE( MATERIAL, "vgui/swarm/playerlist/leadericon" )
 PRECACHE( PARTICLE_SYSTEM, "weapon_shell_casing_rifle" )
 PRECACHE( PARTICLE_SYSTEM, "weapon_shell_casing_shotgun" )
 PRECACHE( PARTICLE_SYSTEM, "snow_explosion" )
+PRECACHE( PARTICLE_SYSTEM, "impact_steam" )
+PRECACHE( PARTICLE_SYSTEM, "impact_steam_small" )
+PRECACHE( PARTICLE_SYSTEM, "impact_steam_short" )
 PRECACHE_REGISTER_END()
 
 #define ASW_BLOOD_BRIGHTNESS 0.25f
@@ -804,122 +813,23 @@ const char *pszGrubGibs_Unique[NUM_GRUB_GIBS_UNIQUE] = {
 
 void FX_GrubGib( const Vector &origin, const Vector &direction, float scale, bool bOnFire )
 {
-	Vector	offset;
-
-	// make our gib emitters
-	Vector vecForce = direction;
-	vecForce.z = 1.0f;
-	vecForce *= 100.0f;
-	Vector gibspot = origin + Vector(0,0,5);
+	Vector offset = origin + Vector(0,0,8);
 	if (bOnFire)
-		FX_GibMeshEmitter("Models/Swarm/Grubs/GrubGib4.mdl", "dronegibfire1", gibspot, vecForce, 0);
+		DispatchParticleEffect( "grub_death_fire", offset, QAngle( 0, 0, 0 ) );
 	else
-		FX_GibMeshEmitter("Models/Swarm/Grubs/GrubGib4.mdl", "dronegib1", gibspot, vecForce, 0);
+		DispatchParticleEffect( "grub_death", offset, QAngle( 0, 0, 0 ) );
 	
 	CLocalPlayerFilter filter;						
 	CSoundParameters params;
 
 	// make a gib sound
-	if ( C_BaseEntity::GetParametersForSound( "ASW_Drone.GibSplatLight", params, NULL ) )
+	if ( C_BaseEntity::GetParametersForSound( "ASW_Drone.GibSplatQuiet", params, NULL ) )
 	{
 		EmitSound_t ep( params );
 		ep.m_pOrigin = &origin;
 
 		C_BaseEntity::EmitSound( filter, 0, ep );
 	}
-
-	//
-	// Throw some blood
-	//
-
-	QAngle	vecAngles;
-	VectorAngles( direction, vecAngles );
-	DispatchParticleEffect( "drone_shot", origin, vecAngles );
-
-	/*
-	CSmartPtr<CSimpleEmitter> pSimple = CSimpleEmitter::Create( "FX_DroneGib" );
-	pSimple->SetSortOrigin( origin );
-
-	PMaterialHandle	hMaterial = pSimple->GetPMaterial( "effects/blood" );
-
-	Vector	vDir;
-
-#ifdef ASW_DO_BLOOD_LIGHT_CALCS
-	Vector color = engine->GetLightForPointFast(origin, true);
-	color.x = LinearToTexture( color.x ) / 255.0f;
-	color.y = LinearToTexture( color.y ) / 255.0f;
-	color.z = LinearToTexture( color.z ) / 255.0f;
-
-	// only use half of lighting
-	color.x += (1.0f - color.x) * ASW_BLOOD_BRIGHTNESS;
-	color.y += (1.0f - color.y) * ASW_BLOOD_BRIGHTNESS;
-	color.z += (1.0f - color.z) * ASW_BLOOD_BRIGHTNESS;
-
-	color.x *= 255.0f;
-	color.y *= 200.0f;
-	color.z *= 32.0f;
-#else
-	Vector color(255, 200, 32);
-#endif
-
-	vDir.Random( -1.0f, 1.0f );
-
-	for ( int i = 0; i < 4; i++ )
-	{
-		SimpleParticle *sParticle = (SimpleParticle *) pSimple->AddParticle( sizeof( SimpleParticle ), hMaterial, origin );
-			
-		if ( sParticle == NULL )
-			return;
-
-		sParticle->m_flLifetime		= 0.0f;
-		sParticle->m_flDieTime		= random->RandomFloat( 0.5f, 0.75f );
-			
-		float	speed = random->RandomFloat( 16.0f, 64.0f );
-
-		sParticle->m_vecVelocity	= vDir * -speed;
-		sParticle->m_vecVelocity[2] += 16.0f;
-
-		sParticle->m_uchColor[0]	= color.x;
-		sParticle->m_uchColor[1]	= color.y;
-		sParticle->m_uchColor[2]	= color.z;
-		sParticle->m_uchStartAlpha	= 255.0f * ASW_BLOOD_BRIGHTNESS;
-		sParticle->m_uchEndAlpha	= 0;
-		sParticle->m_uchStartSize	= random->RandomInt( 16, 32 );
-		sParticle->m_uchEndSize		= sParticle->m_uchStartSize * 2;
-		sParticle->m_flRoll			= random->RandomInt( 0, 360 );
-		sParticle->m_flRollDelta	= random->RandomFloat( -1.0f, 1.0f );
-	}
-
-	hMaterial = pSimple->GetPMaterial( "effects/blood2" );
-
-	for ( int i = 0; i < 4; i++ )
-	{
-		SimpleParticle *sParticle = (SimpleParticle *) pSimple->AddParticle( sizeof( SimpleParticle ), hMaterial, origin );
-			
-		if ( sParticle == NULL )
-		{
-			return;
-		}
-
-		sParticle->m_flLifetime		= 0.0f;
-		sParticle->m_flDieTime		= random->RandomFloat( 0.5f, 0.75f );
-			
-		float	speed = random->RandomFloat( 16.0f, 64.0f );
-
-		sParticle->m_vecVelocity	= vDir * -speed;
-		sParticle->m_vecVelocity[2] += 16.0f;
-
-		sParticle->m_uchColor[0]	= color.x;
-		sParticle->m_uchColor[1]	= color.y;
-		sParticle->m_uchColor[2]	= color.z;
-		sParticle->m_uchStartAlpha	= random->RandomInt( 64, 128 );
-		sParticle->m_uchEndAlpha	= 0;
-		sParticle->m_uchStartSize	= random->RandomInt( 16, 32 );
-		sParticle->m_uchEndSize		= sParticle->m_uchStartSize * 2;
-		sParticle->m_flRoll			= random->RandomInt( 0, 360 );
-		sParticle->m_flRollDelta	= random->RandomFloat( -1.0f, 1.0f );
-	}
-	*/
 }
 
 void GrubGibCallback( const CEffectData &data )
@@ -988,7 +898,7 @@ void FX_ParasiteGib( const Vector &origin, const Vector &direction, float scale,
 	CSoundParameters params;
 
 	// make a gib sound
-	if ( C_BaseEntity::GetParametersForSound( "ASW_Drone.GibSplatLight", params, NULL ) )
+	if ( C_BaseEntity::GetParametersForSound( "ASW_Drone.GibSplatQuiet", params, NULL ) )
 	{
 		EmitSound_t ep( params );
 		ep.m_pOrigin = &origin;
@@ -1132,9 +1042,11 @@ void QueenSpitBurstCallback( const CEffectData &data )
 DECLARE_CLIENT_EFFECT( QueenSpitBurst, QueenSpitBurstCallback );
 
 // egg gibs
-void FX_EggGibs( const Vector &origin, const Vector &direction, float scale, int flags, int iEntIndex )
+void FX_EggGibs( const Vector &origin, int flags, int iEntIndex )
 {
 	C_ASW_Egg *pEgg = dynamic_cast<C_ASW_Egg*>(ClientEntityList().GetEnt(iEntIndex));
+	MDLCACHE_CRITICAL_SECTION();
+	C_BaseAnimating::PushAllowBoneAccess( true, false, "FX_EggGibs" );
 
 	if (flags & EGG_FLAG_OPEN && pEgg)
 	{
@@ -1151,121 +1063,43 @@ void FX_EggGibs( const Vector &origin, const Vector &direction, float scale, int
 		DispatchParticleEffect( "egg_death", origin, QAngle( 0, 0, 0 ) );
 	}
 
-	/*
-	Vector	offset;
-
-	CSmartPtr<CSimpleEmitter> pSimple = CSimpleEmitter::Create( "FX_EggGibs" );
-	pSimple->SetSortOrigin( origin );
-
-	PMaterialHandle	hMaterial = pSimple->GetPMaterial( "effects/blood" );
-
-	Vector vecColor = engine->GetLightForPointFast(origin, true);
-	vecColor.x = LinearToTexture( vecColor.x );
-	vecColor.y = LinearToTexture( vecColor.y );
-	vecColor.z = LinearToTexture( vecColor.z );
-
-	vecColor.x += (255.0f - vecColor.x) * 0.5f;
-	vecColor.y += (255.0f - vecColor.y) * 0.5f;
-	vecColor.z += (255.0f - vecColor.z) * 0.5f;
-
-	Vector	vDir;
-
-	vDir.Random( -1.0f, 1.0f );
-
-	for ( int i = 0; i < 4; i++ )
+	if (flags & EGG_FLAG_GRUBSACK_DIE)
 	{
-		SimpleParticle *sParticle = (SimpleParticle *) pSimple->AddParticle( sizeof( SimpleParticle ), hMaterial, origin );
-			
-		if ( sParticle == NULL )
-			return;
-
-		sParticle->m_flLifetime		= 0.0f;
-		sParticle->m_flDieTime		= random->RandomFloat( 0.5f, 0.75f );
-			
-		float	speed = random->RandomFloat( 16.0f, 64.0f );
-
-		sParticle->m_vecVelocity	= vDir * -speed;
-		sParticle->m_vecVelocity[2] += 16.0f;
-
-		sParticle->m_uchColor[0]	= vecColor.x;
-		sParticle->m_uchColor[1]	= vecColor.y;
-		sParticle->m_uchColor[2]	= vecColor.z;
-		sParticle->m_uchStartAlpha	= 128;
-		sParticle->m_uchEndAlpha	= 0;
-		sParticle->m_uchStartSize	= random->RandomInt( 16, 32 );
-		sParticle->m_uchEndSize		= sParticle->m_uchStartSize * 2;
-		sParticle->m_flRoll			= random->RandomInt( 0, 360 );
-		sParticle->m_flRollDelta	= random->RandomFloat( -1.0f, 1.0f );
+		DispatchParticleEffect( "grubsack_death", origin, QAngle( 0, 0, 0 ) );
 	}
-
-	hMaterial = pSimple->GetPMaterial( "effects/blood" );		// was 2
-
-	for ( int i = 0; i < 4; i++ )
-	{
-		SimpleParticle *sParticle = (SimpleParticle *) pSimple->AddParticle( sizeof( SimpleParticle ), hMaterial, origin );
-			
-		if ( sParticle == NULL )
-		{
-			return;
-		}
-
-		sParticle->m_flLifetime		= 0.0f;
-		sParticle->m_flDieTime		= random->RandomFloat( 0.5f, 0.75f );
-			
-		float	speed = random->RandomFloat( 16.0f, 64.0f );
-
-		sParticle->m_vecVelocity	= vDir * -speed;
-		sParticle->m_vecVelocity[2] += 16.0f;
-
-		sParticle->m_uchColor[0]	= vecColor.x;
-		sParticle->m_uchColor[1]	= vecColor.y;
-		sParticle->m_uchColor[2]	= vecColor.z;
-		sParticle->m_uchStartAlpha	= random->RandomInt( 64, 128 );
-		sParticle->m_uchEndAlpha	= 0;
-		sParticle->m_uchStartSize	= random->RandomInt( 16, 32 );
-		sParticle->m_uchEndSize		= sParticle->m_uchStartSize * 2;
-		sParticle->m_flRoll			= random->RandomInt( 0, 360 );
-		sParticle->m_flRollDelta	= random->RandomFloat( -1.0f, 1.0f );
-	}
-
-	// make our gib emitters
-	Vector vecForce = direction * 100.0f;
-	if (flags & EGG_FLAG_HATCH)
-	{
-		Vector gibspot = origin + Vector(0,0,20);
-		FX_GibMeshEmitter("models/swarm/Egg/eggtop7.mdl", "egggib1", gibspot, vecForce, 0);
-		FX_GibMeshEmitter("models/swarm/Egg/eggtop6.mdl", "egggib1", gibspot, vecForce, 0);
-		FX_GibMeshEmitter("models/swarm/Egg/eggtop4.mdl", "egggib1", gibspot, vecForce, 0);
-	}
-	if (flags & EGG_FLAG_DIE_UNHATCHED)
-	{
-		FX_GibMeshEmitter("models/swarm/Egg/eggmiddle7.mdl", "egggib1", origin, vecForce, 0);
-		FX_GibMeshEmitter("models/swarm/Egg/eggmiddle6.mdl", "egggib1", origin, vecForce, 0);
-		FX_GibMeshEmitter("models/swarm/Egg/eggmiddle5.mdl", "egggib1", origin, vecForce, 0);
-	}
-	if (flags & EGG_FLAG_DIE_HATCHED)
-	{
-		Vector gibspot = origin - Vector(0,0,10);
-				
-		FX_GibMeshEmitter("models/swarm/Egg/eggmiddle2.mdl", "egggib1", gibspot, vecForce, 0);
-		FX_GibMeshEmitter("models/swarm/Egg/eggmiddle4.mdl", "egggib1", gibspot, vecForce, 0);
-		FX_GibMeshEmitter("models/swarm/Egg/eggmiddle5.mdl", "egggib1", gibspot, vecForce, 0);
-	}
-	*/
 
 	CLocalPlayerFilter filter;						
 	CSoundParameters params;
 
 	// make a gib sound
-	if ( C_BaseEntity::GetParametersForSound( "ASW_Drone.GibSplatLight", params, NULL ) )
+	if ( C_BaseEntity::GetParametersForSound( "ASW_Drone.GibSplatQuiet", params, NULL ) )
 	{
 		EmitSound_t ep( params );
 		ep.m_pOrigin = &origin;
 
 		C_BaseEntity::EmitSound( filter, 0, ep );
 	}
+
+	C_BaseAnimating::PopBoneAccess( "FX_EggGibs" );
 }
 
+
+void __MsgFunc_ASWEggEffects( bf_read &msg )
+{
+	Vector vecOrigin;
+	vecOrigin.x = msg.ReadFloat();
+	vecOrigin.y = msg.ReadFloat();
+	vecOrigin.z = msg.ReadFloat();
+
+	int iFlags = msg.ReadShort();	
+
+	int iEggIndex = msg.ReadShort();		
+
+	FX_EggGibs( vecOrigin, iFlags, iEggIndex );
+}
+USER_MESSAGE_REGISTER( ASWEggEffects );
+
+/*
 //-----------------------------------------------------------------------------
 // Purpose: 
 // Input  : &data - 
@@ -1273,11 +1107,11 @@ void FX_EggGibs( const Vector &origin, const Vector &direction, float scale, int
 void EggGibsCallback( const CEffectData &data )
 {
 
-	FX_EggGibs( data.m_vOrigin, data.m_vNormal, data.m_flScale, data.m_fFlags, data.m_nOtherEntIndex );
+	FX_EggGibs( data.m_vOrigin, data.m_fFlags, data.m_nOtherEntIndex );
 }
 
 DECLARE_CLIENT_EFFECT( EggGibs, EggGibsCallback );
-
+*/
 
 void FX_BuildStunElectroBeam( C_BaseEntity *pEntity, Vector &vecOrigin, Vector &vecEnd )
 {
@@ -1638,6 +1472,20 @@ void FX_ElectroStunSplash( const Vector &pos, const Vector &normal, int nFlags )
 
 void FX_PierceSpark( const Vector &pos, const Vector &normal)
 {
+
+	CUtlReference<CNewParticleEffect> pEffect = CNewParticleEffect::CreateOrAggregate( NULL, "piercing_spark", pos, NULL, -1 );
+	if ( pEffect.IsValid() && pEffect->IsValid() )
+	{
+		pEffect->SetSortOrigin( pos );
+		pEffect->SetControlPoint( 0, pos );
+
+		pEffect->SetControlPointForwardVector ( 0, -normal );
+		//Vector vecForward, vecRight, vecUp;
+		//AngleVectors( normal, &vecForward, &vecRight, &vecUp );
+		//pEffect->SetControlPointOrientation( 0, vecForward, vecRight, vecUp );
+	}
+
+	/*
 	C_ASW_Emitter *pEmitter = new C_ASW_Emitter;
 	if (pEmitter)
 	{
@@ -1660,6 +1508,7 @@ void FX_PierceSpark( const Vector &pos, const Vector &normal)
 			UTIL_Remove( pEmitter );
 		}
 	}
+	*/
 }
 
 void PierceSparkCallback( const CEffectData & data )
@@ -2169,8 +2018,12 @@ void ASWUTracer(C_ASW_Marine *pMarine, const Vector &vecEnd, int iAttributeEffec
 
 	pWpn->ProcessMuzzleFlashEvent();
 
+	int nAttachmentIndex = pWpn->LookupAttachment( "muzzle" );
+	if ( nAttachmentIndex <= 0 )
+		nAttachmentIndex = 1;	// default to the first attachment if it doesn't have a muzzle
+
 	// Get the muzzle origin
-	if ( !pWpn->GetAttachment( 1, vecStart, vecAngles ) )
+	if ( !pWpn->GetAttachment( nAttachmentIndex, vecStart, vecAngles ) )
 	{
 		return;
 	}
@@ -2216,8 +2069,12 @@ void ASWUTracerless(C_ASW_Marine *pMarine, const Vector &vecEnd, int iAttributeE
 
 	pWpn->ProcessMuzzleFlashEvent();
 
+	int nAttachmentIndex = pWpn->LookupAttachment( "muzzle" );
+	if ( nAttachmentIndex <= 0 )
+		nAttachmentIndex = 1;	// default to the first attachment if it doesn't have a muzzle
+
 	// Get the muzzle origin
-	if ( !pWpn->GetAttachment( 1, vecStart, vecAngles ) )
+	if ( !pWpn->GetAttachment( nAttachmentIndex, vecStart, vecAngles ) )
 	{
 		return;
 	}
@@ -2378,8 +2235,12 @@ void ASWUTracerRG(C_ASW_Marine *pMarine, const Vector &vecEnd, int iAttributeEff
 
 	pWpn->ProcessMuzzleFlashEvent();
 
+	int nAttachmentIndex = pWpn->LookupAttachment( "muzzle" );
+	if ( nAttachmentIndex <= 0 )
+		nAttachmentIndex = 1;	// default to the first attachment if it doesn't have a muzzle
+
 	// Get the muzzle origin
-	if ( !pWpn->GetAttachment( 1, vecStart, vecAngles ) )
+	if ( !pWpn->GetAttachment( nAttachmentIndex, vecStart, vecAngles ) )
 	{
 		return;
 	}
@@ -2480,7 +2341,12 @@ void DoAttributeTracer( C_ASW_Marine *pMarine, const Vector &vecEnd, int iAttrib
 	// Get the muzzle origin
 	if ( !bUnattached )
 	{
-		if ( !pWpn->GetAttachment( 1, vecStart, vecAngles ) )
+		int nAttachmentIndex = pWpn->LookupAttachment( "muzzle" );
+		if ( nAttachmentIndex <= 0 )
+			nAttachmentIndex = 1;	// default to the first attachment if it doesn't have a muzzle
+
+		// Get the muzzle origin
+		if ( !pWpn->GetAttachment( nAttachmentIndex, vecStart, vecAngles ) )
 		{
 			return;
 		}
@@ -2917,10 +2783,6 @@ DECLARE_CLIENT_EFFECT( aswwatersplash, ASWSplashCallback );
 
 void FX_ASW_StunExplosion(const Vector &origin)
 {
-	// create slow and fast expanding hemispheres of electricity
-	//C_ASW_Stun_Explosion::CreateClientsideStunExplosion(origin, false);
-	//C_ASW_Stun_Explosion::CreateClientsideStunExplosion(origin, true);
-
 	DispatchParticleEffect( "stungrenade_core", origin, QAngle( 0, 0, 0 ) );
 }
 
@@ -2940,15 +2802,31 @@ DECLARE_CLIENT_EFFECT( ASWExplodeMap, ASWExplodeMapCallback );
 
 void ASW_AcidBurnCallback( const CEffectData & data )
 {
-	Vector vecPosition;
-	vecPosition = data.m_vOrigin;
-	
+	int iMarine = data.m_nOtherEntIndex;		
+	C_ASW_Marine *pMarine = dynamic_cast<C_ASW_Marine*>(ClientEntityList().GetEnt(iMarine));		// turn iMarine ent index into the marine
+	if ( !pMarine )
+		return;
+
+	Vector vecSourcePos;
+	vecSourcePos = data.m_vOrigin;
+
+	//Vector vecMarineOffset = pMarine->GetAbsOrigin() + Vector( 0, 0, 60 );
+	Vector	vecKillDir = pMarine->GetAbsOrigin() - vecSourcePos;
+	VectorNormalize( vecKillDir );
+
+	CUtlReference<CNewParticleEffect> pEffect;
+	pEffect = pMarine->ParticleProp()->Create( "acid_touch", PATTACH_ABSORIGIN_FOLLOW, -1, (-vecKillDir * 16) + Vector( 0, 0, 60 ) );
+	pMarine->ParticleProp()->AddControlPoint( pEffect, 1, pMarine, PATTACH_CUSTOMORIGIN );
+	pEffect->SetControlPoint( 1, vecSourcePos );
+
+	/*
 	unsigned char color[3];
 	color[0] = 128;
 	color[1] = 30;
 	color[2] = 30;
 	
 	FX_Smoke( vecPosition, QAngle(-90,0,0), 2.0f, 5, &color[0], 128 );
+	*/
 }
 
 DECLARE_CLIENT_EFFECT( ASWAcidBurn, ASW_AcidBurnCallback );
@@ -3452,24 +3330,17 @@ void FX_ASW_ParticleMuzzleFlashAttached( float scale, ClientEntityHandle_t hEnti
 	if ( !pWeapon )
 		return;
 
-	CUtlReference<CNewParticleEffect> pMuzzle = pWeapon->ParticleProp()->Create( pWeapon->GetMuzzleEffectName(), PATTACH_POINT_FOLLOW, attachmentIndex );
-	if ( !pMuzzle || !pMuzzle->IsValid() )
-		return;
+	if ( !asw_muzzle_flash_new_type.GetBool() )
+	{
+		CUtlReference<CNewParticleEffect> pMuzzle = pWeapon->ParticleProp()->Create( pWeapon->GetMuzzleEffectName(), PATTACH_POINT_FOLLOW, attachmentIndex );
+		if ( !pMuzzle || !pMuzzle->IsValid() )
+			return;
 
-	Vector vecStart;
-	QAngle vecAngles;
-	// Get the muzzle origin
-	if ( !pWeapon->GetAttachment( attachmentIndex, vecStart, vecAngles ) )
-		return;
-
-	//CUtlReference<CNewParticleEffect> pMuzzle = CNewParticleEffect::CreateOrAggregate( pWeapon, pWeapon->GetMuzzleEffectName(), vecStart, NULL );
-	//if ( pMuzzle.IsValid() && pMuzzle->IsValid() )
-	//{
-	//	pMuzzle->SetSortOrigin( vecStart );
-	//	pMuzzle->SetControlPoint( 0, vecStart );
-	//	Vector vecForward, vecRight, vecUp;
-	//	AngleVectors( vecAngles, &vecForward, &vecRight, &vecUp );
-	//	pMuzzle->SetControlPointOrientation( 0, vecForward, vecRight, vecUp );
+		Vector vecStart;
+		QAngle vecAngles;
+		// Get the muzzle origin
+		if ( !pWeapon->GetAttachment( attachmentIndex, vecStart, vecAngles ) )
+			return;
 
 		// scale
 		pMuzzle->SetControlPoint( 10, Vector( scale, 0, 0 ) );
@@ -3479,7 +3350,11 @@ void FX_ASW_ParticleMuzzleFlashAttached( float scale, ClientEntityHandle_t hEnti
 		if ( bIsRed )
 			vecColor = Vector( 1, 0.55, 0.55 );
 		pMuzzle->SetControlPoint( 20, vecColor );
-	//}
+	}
+	else
+	{
+		pWeapon->m_fMuzzleFlashTime = gpGlobals->curtime + 0.1f;
+	}
 }
 
 void QueenDieCallback( const CEffectData &data )
@@ -3490,26 +3365,6 @@ void QueenDieCallback( const CEffectData &data )
 }
 
 DECLARE_CLIENT_EFFECT( QueenDie, QueenDieCallback );
-
-void __MsgFunc_ASWFlechetteExplosion( bf_read &msg )
-{
-	Vector vecEnd;
-	vecEnd.x = msg.ReadFloat();
-	vecEnd.y = msg.ReadFloat();
-	vecEnd.z = msg.ReadFloat();
-	bool bHitWall = msg.ReadOneBit() ? true : false;
-	
-	// scaled expliosion removed
-	//BaseExplosionEffect().Create( vecEnd, 2, 0.2, TE_EXPLFLAG_NOFIREBALLSMOKE | TE_EXPLFLAG_NOSOUND );
-	//BaseExplosionEffect().CreateScaled( vecEnd, 2, 0.2, TE_EXPLFLAG_NOFIREBALLSMOKE | TE_EXPLFLAG_NOSOUND );	
-	DispatchParticleEffect( "small_fire_burst", vecEnd, vec3_angle );
-	CLocalPlayerFilter filter;
-	if (bHitWall)
-		C_BaseEntity::EmitSound( filter, SOUND_FROM_WORLD, "ASWRocket.HitWall", &vecEnd );
-	else
-		C_BaseEntity::EmitSound( filter, SOUND_FROM_WORLD, "ASWRocket.Explosion", &vecEnd );
-}
-USER_MESSAGE_REGISTER( ASWFlechetteExplosion );
 
 void __MsgFunc_ASWEnvExplosionFX( bf_read &msg )
 {
@@ -3552,6 +3407,16 @@ void __MsgFunc_ASWEnvExplosionFX( bf_read &msg )
 }
 USER_MESSAGE_REGISTER( ASWEnvExplosionFX );
 
+void __MsgFunc_ASWBuzzerDeath( bf_read &msg )
+{
+	Vector vecPos;
+	vecPos.x = msg.ReadFloat();
+	vecPos.y = msg.ReadFloat();
+	vecPos.z = msg.ReadFloat();
+
+	DispatchParticleEffect( "buzzer_death", vecPos, Vector( 0, 0, 0 ), QAngle( 0, 0, 0 ) );
+}
+USER_MESSAGE_REGISTER( ASWBuzzerDeath );
 
 void __MsgFunc_ASWGrenadeExplosion( bf_read &msg )
 {
@@ -3882,3 +3747,30 @@ void __MsgFunc_ASWMiningLaserZap( bf_read &msg )
 	C_BaseAnimating::PopBoneAccess( "ASWMiningLaserZap" );
 }
 USER_MESSAGE_REGISTER( ASWMiningLaserZap );
+
+const char *s_pszBurstPipeEffects[]=
+{
+	"impact_steam",
+	"impact_steam_small",
+	"impact_steam_short"
+};
+
+ConVar asw_burst_pipe_chance( "asw_burst_pipe_chance", "0.25f" );
+
+void FX_ASW_Potential_Burst_Pipe( const Vector &vecImpactPoint, const Vector &vecReflect, const Vector &vecShotBackward, const Vector &vecNormal )
+{
+	if ( RandomFloat() > asw_burst_pipe_chance.GetFloat() )
+		return;
+
+	const char *szEffectName = s_pszBurstPipeEffects[ RandomInt( 0, NELEMS( s_pszBurstPipeEffects) - 1 ) ];
+	CUtlReference<CNewParticleEffect> pSteamEffect = CNewParticleEffect::CreateOrAggregate( NULL, szEffectName, vecImpactPoint, NULL );
+	if ( pSteamEffect )
+	{
+		Vector vecImpactY, vecImpactZ;
+		VectorVectors( vecNormal, vecImpactY, vecImpactZ ); 
+		vecImpactY *= -1.0f;
+
+		pSteamEffect->SetControlPoint( 0, vecImpactPoint );
+		pSteamEffect->SetControlPointOrientation( 0, vecImpactZ, vecImpactY, vecNormal );
+	}
+}

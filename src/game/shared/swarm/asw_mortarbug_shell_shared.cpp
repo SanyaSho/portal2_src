@@ -18,6 +18,8 @@
 #include "te_effect_dispatch.h"
 #include "world.h"
 #include "asw_util_shared.h"
+#include "particle_parse.h"
+#include "asw_boomer_blob.h"
 #endif
 #include "asw_gamerules.h"
 #include "util_shared.h"
@@ -25,17 +27,9 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
-// TODO:
-// [ ] stop this colliding with entities, should only hit the world + static props
-
-// [ ] add particle effect trail, etc
-// [ ] get the mortarbug spawning one of these instead of the grenades
-////    - might want to try spawning 3 of these with each spit, with each one landing a little further ahead/behind, so you get a trail of pods,
-///       which'd end up pointing towards the mortarbug to help the marines know what's going on
-// [ ] Make the shell flash faster as it gets nearer to detonating
-
 #define SHELL_MODEL "models/swarm/MortarBugProjectile/MortarBugProjectile.mdl"
 #define SHELL_AURA "mortar_shell_aura"
+#define SHELL_WARN_DELAY 1.5f
 
 IMPLEMENT_NETWORKCLASS_ALIASED( ASW_Mortarbug_Shell, DT_ASW_Mortarbug_Shell );
 
@@ -49,6 +43,7 @@ PRECACHE_REGISTER( asw_mortarbug_shell );
 
 BEGIN_DATADESC( CASW_Mortarbug_Shell )
 	DEFINE_FUNCTION( VShellTouch ),
+	DEFINE_THINKFUNC( ShellFlyThink ),
 	DEFINE_THINKFUNC( ShellThink ),
 	DEFINE_THINKFUNC( Detonate ),
 END_DATADESC()
@@ -60,6 +55,14 @@ ConVar asw_mortarbug_shell_fuse("asw_mortarbug_shell_fuse", "3.0f", FCVAR_CHEAT,
 
 CASW_Mortarbug_Shell::CASW_Mortarbug_Shell()
 {
+	m_bDoScreenShake = false;
+	
+	g_aExplosiveProjectiles.AddToTail( this );
+}
+
+CASW_Mortarbug_Shell::~CASW_Mortarbug_Shell()
+{
+	g_aExplosiveProjectiles.FindAndRemove( this );
 }
 
 void CASW_Mortarbug_Shell::Precache( void )
@@ -68,6 +71,10 @@ void CASW_Mortarbug_Shell::Precache( void )
 
 	PrecacheModel( SHELL_MODEL );
 	PrecacheParticleSystem( SHELL_AURA );
+
+	PrecacheScriptSound( "ASW_Boomer_Grenade.Explode" );
+	PrecacheScriptSound( "ASW_Boomer_Projectile.Spawned" );
+	PrecacheScriptSound( "ASW_Boomer_Projectile.ImpactHard" );
 }
 
 void CASW_Mortarbug_Shell::Spawn( void )
@@ -86,6 +93,10 @@ void CASW_Mortarbug_Shell::Spawn( void )
 
 	m_takedamage	= DAMAGE_NO;
 
+	m_bModelOpening = false;
+
+	EmitSound( "ASW_Boomer_Projectile.Spawned" );
+
 	SetSize( -Vector(4,4,4), Vector(4,4,4) );
 	SetSolid( SOLID_BBOX );
 	SetGravity( asw_mortarbug_shell_gravity.GetFloat() );
@@ -96,12 +107,13 @@ void CASW_Mortarbug_Shell::Spawn( void )
 	// TODO: Have a sound for the shell?
 	//EmitSound( "ASWGrenade.Alarm" );  // 3 second warning sound
 
-	SetThink( &CASW_Mortarbug_Shell::ShellThink );
+	m_vecLastPosition = vec3_origin;
+	SetThink( &CASW_Mortarbug_Shell::ShellFlyThink );
 	SetNextThink( gpGlobals->curtime + 0.05f );
 }
 
-void CASW_Mortarbug_Shell::ShellThink()
-{
+void CASW_Mortarbug_Shell::ShellFlyThink()
+{	
 	// face the direction we're moving
 	Vector vecForward = GetAbsVelocity();
 	VectorNormalize(vecForward);
@@ -111,8 +123,59 @@ void CASW_Mortarbug_Shell::ShellThink()
 	SetAbsAngles( angles );
 
 	SetNextThink( gpGlobals->curtime + 0.05f );
+
+
+	// check for not moving
+	float flDist = ( GetAbsOrigin() - m_vecLastPosition ).Length();
+	if ( flDist < 5.0f )
+	{
+		SetFuseLength( asw_mortarbug_shell_fuse.GetFloat() + RandomFloat( -0.3f, 0.3f ) );
+	}
+	m_vecLastPosition = GetAbsOrigin();
 }
 
+void CASW_Mortarbug_Shell::ShellThink( )
+{	
+	if ( !m_bModelOpening && gpGlobals->curtime >= (m_fDetonateTime - SHELL_WARN_DELAY) )
+	{
+		// we are one second from detonating, commit to detonating and start the opening sequence
+		// regardless of anyone nearby
+		m_bModelOpening = true;
+		ResetSequence( LookupSequence( "MortarBugProjectile_Opening" ) );
+
+		CEffectData	data;
+		data.m_vOrigin = GetAbsOrigin();
+		CPASFilter filter( data.m_vOrigin );
+		filter.SetIgnorePredictionCull(true);
+		DispatchParticleEffect( "mortar_grenade_open", PATTACH_ABSORIGIN_FOLLOW, this, -1, false, -1, &filter );
+	}
+
+	// if we exceeded the detonation time, just detonate
+	if ( gpGlobals->curtime >= m_fDetonateTime )
+	{
+		Detonate();
+		return;
+	}
+
+	// if the model is opening, do the animation advance
+	if ( m_bModelOpening )
+	{
+		StudioFrameAdvance();
+		SetNextThink( gpGlobals->curtime );
+		return;
+	}
+
+	if ( m_fDetonateTime <= gpGlobals->curtime + 0.1f )
+	{
+		SetThink( &CASW_Mortarbug_Shell::Detonate );
+		SetNextThink( m_fDetonateTime );
+	}
+	else
+	{
+		SetThink( &CASW_Mortarbug_Shell::ShellThink );
+		SetNextThink( gpGlobals->curtime + 0.1f );
+	}
+}
 
 void CASW_Mortarbug_Shell::VShellTouch( CBaseEntity *pOther )
 {
@@ -144,16 +207,23 @@ void CASW_Mortarbug_Shell::VShellTouch( CBaseEntity *pOther )
 	UTIL_SetOrigin( this, tr.endpos );
 	//SetParent( tr.m_pEnt );
 
+	EmitSound( "ASW_Boomer_Projectile.ImpactHard" );
+
 	SetTouch( NULL );
 	
-	SetFuseLength( asw_mortarbug_shell_fuse.GetFloat() );
+	SetFuseLength( asw_mortarbug_shell_fuse.GetFloat() + RandomFloat( -0.3f, 0.3f ) );
 }
 
 void CASW_Mortarbug_Shell::SetFuseLength(float fSeconds)
 {
-	SetSequence( LookupSequence( "MortarBugProjectile_Opening" ) );
-	SetThink( &CASW_Mortarbug_Shell::Detonate );
-	SetNextThink( gpGlobals->curtime + fSeconds );
+	m_fDetonateTime = gpGlobals->curtime + fSeconds;
+
+	SetThink( &CASW_Mortarbug_Shell::ShellThink );
+	SetNextThink( gpGlobals->curtime );
+
+	//SetSequence( LookupSequence( "MortarBugProjectile_Opening" ) );
+	//SetThink( &CASW_Mortarbug_Shell::Detonate );
+	//SetNextThink( gpGlobals->curtime + fSeconds );
 }
 
 CASW_Mortarbug_Shell* CASW_Mortarbug_Shell::CreateShell( const Vector &vecOrigin, const Vector &vecForward, CBaseEntity *pOwner )
@@ -162,6 +232,7 @@ CASW_Mortarbug_Shell* CASW_Mortarbug_Shell::CreateShell( const Vector &vecOrigin
 	QAngle angles;
 	VectorAngles( vecForward, angles );
 	pShell->SetAbsAngles( angles );
+	UTIL_SetOrigin( pShell, vecOrigin );
 	pShell->Spawn();
 	pShell->SetOwnerEntity( pOwner );
 	UTIL_SetOrigin( pShell, vecOrigin );
@@ -173,16 +244,9 @@ void CASW_Mortarbug_Shell::Detonate()
 {
 	m_takedamage	= DAMAGE_NO;	
 
-	CPASFilter filter( GetAbsOrigin() );
-
-	te->Explosion( filter, 0.0,
-		&GetAbsOrigin(), 
-		g_sModelIndexFireball,
-		2.0, 
-		15,
-		TE_EXPLFLAG_NONE,
-		m_DmgRadius,
-		m_flDamage );
+	// explosion effects
+	DispatchParticleEffect( "boomer_drop_explosion", GetAbsOrigin(), Vector( m_DmgRadius, 0.0f, 0.0f ), QAngle( 0.0f, 0.0f, 0.0f ) );
+	EmitSound( "ASW_Boomer_Grenade.Explode" );
 
 	Vector vecForward = GetAbsVelocity();
 	VectorNormalize(vecForward);
@@ -203,7 +267,13 @@ void CASW_Mortarbug_Shell::Detonate()
 		UTIL_DecalTrace( &tr, "Scorch" );
 	}
 
-	UTIL_ASW_ScreenShake( GetAbsOrigin(), 25.0, 150.0, 1.0, 750, SHAKE_START );
+	ScreenShake_t shake;
+	shake.direction = Vector( 0, 0, 1 );
+	shake.amplitude = 40.0f;
+	shake.duration = 0.3f;
+	shake.frequency = 1.0f;
+	shake.command = SHAKE_START;
+	UTIL_ASW_ScreenPunch( GetAbsOrigin(), 350.0f, shake );
 
 	RadiusDamage ( CTakeDamageInfo( this, GetOwnerEntity(), m_flDamage, DMG_BLAST ), GetAbsOrigin(), m_DmgRadius, CLASS_NONE, NULL );
 

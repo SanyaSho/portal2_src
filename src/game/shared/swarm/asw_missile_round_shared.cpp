@@ -15,6 +15,10 @@
 #include "Sprite.h"
 #include "SpriteTrail.h"
 #include "te_effect_dispatch.h"
+#include "utlvector.h"
+#include "asw_game_resource.h"
+#include "asw_player.h"
+#include "inetchannelinfo.h"
 #endif
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -42,12 +46,23 @@ PRECACHE_REGISTER( asw_missile_round );
 BEGIN_DATADESC( CASW_Missile_Round )	
 END_DATADESC()
 
+CUtlVector<CASW_Missile_Round*> g_vecMissileRounds;
+extern ConVar sv_maxunlag;
+ConVar sv_unlag_alien_projectiles( "sv_unlag_alien_projectiles", "1", FCVAR_NONE, "If enabled, server will rewind time based on a player's ping when doing ranger projectile collision vs marines." );
+
 CASW_Missile_Round::CASW_Missile_Round()
 {
 	m_nParticleTrail = -1;
 	m_vEndPosition.Init();
 	m_bDetonated = false;
 	m_bMarineFriendly = false;
+
+	g_vecMissileRounds.AddToTail( this );
+}
+
+CASW_Missile_Round::~CASW_Missile_Round()
+{
+	g_vecMissileRounds.FindAndRemove( this );
 }
 
 void CASW_Missile_Round::Setup( const CASW_AlienShot &shot, const Vector &position, const QAngle &angles, const Vector &velocity, CBaseEntity *pOwner )
@@ -61,6 +76,8 @@ void CASW_Missile_Round::Setup( const CASW_AlienShot &shot, const Vector &positi
 	SetAbsVelocity( velocity );
 	QAngle vecAngVelocity( random->RandomFloat( -200, 200 ), random->RandomFloat( -200, 200 ), random->RandomFloat( -200, 200 ) );
 	SetLocalAngularVelocity( vecAngVelocity );	
+
+	m_LagCompensation.Init(this);
 }
 
 void CASW_Missile_Round::Spawn( void )
@@ -87,6 +104,8 @@ void CASW_Missile_Round::Spawn( void )
 
 	SetThink( &CBaseEntity::SUB_Remove );
 	SetNextThink( gpGlobals->curtime + m_ShotDef.m_flFuse );
+
+	m_vecOldPosition = GetAbsOrigin();
 }
 
 void CASW_Missile_Round::PerformCustomPhysics( Vector *pNewPosition, Vector *pNewVelocity, QAngle *pNewAngles, QAngle *pNewAngVelocity )
@@ -151,6 +170,8 @@ void CASW_Missile_Round::PerformCustomPhysics( Vector *pNewPosition, Vector *pNe
 
 	SetAbsOrigin( vNewPosition );
 
+	DoLagCompensatedMarineCollision();
+
 	UpdatePhysicsShadowToCurrentPosition(gpGlobals->frametime);
 	PhysicsTouchTriggers();
 
@@ -184,6 +205,83 @@ void CASW_Missile_Round::Precache( )
 
 	if ( !m_ShotDef.m_strParticles_hit.IsEmpty() )
 		PrecacheParticleSystem( m_ShotDef.m_strParticles_hit );
+}
+
+void CASW_Missile_Round::DoLagCompensatedMarineCollision()
+{
+	if ( !ASWGameResource() )
+		return;
+
+	if ( gpGlobals->maxClients > 1 )
+	{
+		m_LagCompensation.StorePositionHistory();
+	}
+
+	Vector vecMovement = GetAbsOrigin() - m_vecOldPosition;
+
+	int nMaxResources = ASWGameResource()->GetMaxMarineResources();
+	for ( int i = 0; i < nMaxResources; i++ )
+	{
+		CASW_Marine_Resource *pMR = ASWGameResource()->GetMarineResource( i );
+		if ( !pMR )
+			continue;
+
+		CASW_Marine *pMarine = pMR->GetMarineEntity();
+		if ( !pMarine )
+			continue;
+
+		if ( pMarine->GetCurrentMeleeAttack() && pMarine->GetCurrentMeleeAttack()->m_nAttackID == CASW_Melee_System::s_nRollAttackID )
+			continue;
+
+		Vector vecPos = GetAbsOrigin();
+
+		if ( pMarine->IsInhabited() && sv_unlag_alien_projectiles.GetBool() )
+		{
+			CASW_Player *pPlayer = pMarine->GetCommander();
+			if ( !pPlayer )
+				continue;
+
+			float correct = 0.0f;
+
+			INetChannelInfo *nci = engine->GetPlayerNetInfo( pPlayer->entindex() ); 
+			if ( nci )
+			{
+				correct+= nci->GetLatency( FLOW_OUTGOING ) * 0.5f;					// add network latency
+			}
+
+			int lerpTicks = TIME_TO_TICKS( pPlayer->m_fLerpTime );			// calc number of view interpolation ticks - 1
+			correct += TICKS_TO_TIME( lerpTicks );							// add view interpolation latency see C_BaseEntity::GetInterpolationAmount()
+			correct = clamp( correct, 0.0f, sv_maxunlag.GetFloat() );		// check bounds [0,sv_maxunlag]
+
+			// correct tick send by player 
+			int targettick = gpGlobals->tickcount - TIME_TO_TICKS( correct );
+
+			// check the player has enough lag to warrant doing the work of lag compensation
+			const float fLaggedTime = TICKS_TO_TIME( targettick );
+			if ( gpGlobals->curtime - fLaggedTime < ASW_MIN_LAG_TIME )
+				continue;
+
+			vecPos = m_LagCompensation.GetLaggedPosition( fLaggedTime );
+
+			//NDebugOverlay::Box( vecPos, CollisionProp()->OBBMins(), CollisionProp()->OBBMaxs(), 0, 0, 255, 0, 0.1f );
+		}
+		
+		trace_t tr;
+		CTraceFilterOnlyHitThis traceFilter( pMarine );
+		AI_TraceLine( vecPos - vecMovement, vecPos, MASK_SHOT, &traceFilter, &tr );
+
+		if ( tr.DidHitNonWorldEntity() )
+		{
+			MissileHit( tr.m_pEnt, tr );
+		}
+	
+		if ( m_bDetonated )
+		{
+			break;
+		}
+		
+		m_vecOldPosition = GetAbsOrigin();
+	}
 }
 
 void CASW_Missile_Round::Touch( CBaseEntity *pOther )

@@ -39,6 +39,8 @@ public:
 	void	ProjectileTouch( CBaseEntity *pOther );
 	virtual void PhysicsSimulate( void );
 	virtual int ShouldTransmit( const CCheckTransmitInfo *pInfo );
+	
+	void SetHurtIgnited( bool bHurtIgnited ) { m_bHurtIgnited = bHurtIgnited; }
 
 	static CASW_Flamer_Projectile *Flamer_Projectile_Create( float flDamage, const Vector &position, const QAngle &angles, const Vector &velocity, const AngularImpulse &angVelocity, CBaseEntity *pOwner, CBaseEntity *pEntityToCreditForTheDamage = NULL, CBaseEntity *pCreatorWeapon = NULL );
 
@@ -52,9 +54,10 @@ protected:
 	CBaseEntity* m_pLastHitEnt;
 
 	float		m_flDamage;
-	bool	m_inSolid;
-	float m_fDieTime;
-	Vector m_vecOldPos;
+	bool		m_bHurtIgnited;
+	bool		m_inSolid;
+	float		m_fDieTime;
+	Vector		m_vecOldPos;
 };
 
 #endif // _DEFINED_ASW_FLAMER_PROJECTILE_H

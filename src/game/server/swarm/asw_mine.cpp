@@ -15,7 +15,7 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
-#define ASW_MINE_MODEL "models/swarm/Mine/mine.mdl"
+#define ASW_MINE_MODEL "models/items/Mine/mine.mdl"
 #define ASW_MINE_EXPLODE_TIME 0.6f
 
 ConVar asw_debug_mine("asw_debug_mine", "0", FCVAR_CHEAT, "Turn on debug messages for Incendiary Mines");
@@ -106,12 +106,13 @@ void CASW_Mine::Explode()
 		}
 		else
 		{
-			int iSideFires = MarineSkills()->GetSkillBasedValueByMarine(pMarine, ASW_MARINE_SKILL_MINES, ASW_MARINE_SUBSKILL_MINES_FIRES) + m_iExtraFires;
-			float fDuration = MarineSkills()->GetSkillBasedValueByMarine(pMarine, ASW_MARINE_SKILL_MINES, ASW_MARINE_SUBSKILL_MINES_DURATION);
+			int iSideFires = MarineSkills()->GetSkillBasedValueByMarine(pMarine, ASW_MARINE_SKILL_GRENADES, ASW_MARINE_SUBSKILL_GRENADE_MINES_FIRES) + m_iExtraFires;
+			float fDuration = MarineSkills()->GetSkillBasedValueByMarine(pMarine, ASW_MARINE_SKILL_GRENADES, ASW_MARINE_SUBSKILL_GRENADE_MINES_DURATION);
 			pFirewall->SetSideFire(iSideFires,iSideFires);
 			pFirewall->SetDuration(fDuration * m_flDurationScale);
 		}
 
+		pFirewall->m_hCreatorWeapon = m_hCreatorWeapon;
 		pFirewall->Spawn();
 		pFirewall->SetAbsVelocity( vec3_origin );
 	}
@@ -153,11 +154,18 @@ void CASW_Mine::MineTouch( CBaseEntity *pOther )
 		// if other is an alien, trigger the mine
 		if (ValidMineTarget(pOther))
 		{
-			if (asw_debug_mine.GetBool())
-				Msg("Mine triggered!\n");
-			m_bMineTriggered = true;
-			EmitSound("ASW_Mine.Flash");
-			SetNextThink( gpGlobals->curtime + ASW_MINE_EXPLODE_TIME );
+			// Ensure clear path to the target
+			trace_t tr;
+			UTIL_TraceLine( GetAbsOrigin(), pOther->WorldSpaceCenter(), MASK_SHOT, this, COLLISION_GROUP_NONE, &tr );
+
+			if ( tr.fraction >= 1.0f || tr.m_pEnt == pOther )
+			{
+				if (asw_debug_mine.GetBool())
+					Msg("Mine triggered!\n");
+				m_bMineTriggered = true;
+				EmitSound("ASW_Mine.Flash");
+				SetNextThink( gpGlobals->curtime + ASW_MINE_EXPLODE_TIME );
+			}
 		}
 	}
 

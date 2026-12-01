@@ -20,9 +20,9 @@ public:
 	MainMenu(vgui::Panel *parent, const char *panelName);
 	~MainMenu();
 
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	void Activate();
-#endif //_GAMECONSOLE
+#endif //_X360
 
 	void UpdateVisibility();
 

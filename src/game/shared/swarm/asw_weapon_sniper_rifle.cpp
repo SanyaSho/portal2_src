@@ -10,6 +10,7 @@
 #include "asw_input.h"
 #include "iefx.h"
 #include "engine/ivdebugoverlay.h"
+#include "c_asw_fx.h"
 #else
 #include "asw_lag_compensation.h"
 #include "asw_marine.h"
@@ -62,7 +63,7 @@ BEGIN_DATADESC( CASW_Weapon_Sniper_Rifle )
 END_DATADESC()
 #endif
 
-LINK_ENTITY_TO_CLASS( asw_weapon_sniper_rifle, CASW_Weapon_Sniper_Rifle );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_weapon_sniper_rifle, ASW_Weapon_Sniper_Rifle );
 PRECACHE_WEAPON_REGISTER( asw_weapon_sniper_rifle );
 
 #ifndef CLIENT_DLL
@@ -190,14 +191,14 @@ void CASW_Weapon_Sniper_Rifle::PrimaryAttack( void )
 	{
 		iPenetration = 3;
 	}
-	pMarine->FirePenetratingBullets( info, iPenetration, 1.0f, 0 );
+	pMarine->FirePenetratingBullets( info, iPenetration, 3.5f, 0, true, NULL, false  );
 
 	// increment shooting stats
 #ifndef CLIENT_DLL
 	if (pMarine && pMarine->GetMarineResource())
 	{
 		pMarine->GetMarineResource()->UsedWeapon(this, 1);
-		pMarine->OnWeaponFired( this );
+		pMarine->OnWeaponFired( this, 1 );
 	}
 #endif
 	
@@ -254,13 +255,12 @@ void CASW_Weapon_Sniper_Rifle::ItemPostFrame( void )
 
 float CASW_Weapon_Sniper_Rifle::GetWeaponDamage()
 {
-	//float flDamage = 18.0f;
 	float flDamage = GetWeaponInfo()->m_flBaseDamage;
 
-	if (GetMarine())
-		flDamage = MarineSkills()->GetSkillBasedValueByMarine(GetMarine(), ASW_MARINE_SKILL_ACCURACY, ASW_MARINE_SUBSKILL_ACCURACY_SNIPER_RIFLE_DMG);
-
-	//CALL_ATTRIB_HOOK_FLOAT( flDamage, mod_damage_done );
+	if ( GetMarine() )
+	{
+		flDamage += MarineSkills()->GetSkillBasedValueByMarine(GetMarine(), ASW_MARINE_SKILL_ACCURACY, ASW_MARINE_SUBSKILL_ACCURACY_SNIPER_RIFLE_DMG);
+	}
 
 	return flDamage;
 }
@@ -332,5 +332,35 @@ void CASW_Weapon_Sniper_Rifle::ClientThink()
 	BaseClass::ClientThink();
 
 	UpdateDynamicLight();
+
+	if ( m_nEjectBrassCount > 0 && gpGlobals->curtime >= m_flEjectBrassTime )
+	{
+		int iAttachment = LookupAttachment( "eject1" );
+		if( iAttachment != -1 )
+		{
+			for ( int i = 0; i < m_nEjectBrassCount; i++ )
+			{
+				EjectParticleBrass( "weapon_shell_casing_rifle", iAttachment );
+			}
+		}
+		m_nEjectBrassCount = 0;
+	}
+}
+
+ConVar asw_sniper_shell_delay( "asw_sniper_shell_delay", "0.7", FCVAR_NONE, "Delay on shell casing after firing rifle" );
+
+void CASW_Weapon_Sniper_Rifle::OnMuzzleFlashed()
+{
+	BaseClass::OnMuzzleFlashed();
+
+	Vector attachOrigin;
+	QAngle attachAngles;
+
+	m_nEjectBrassCount++;
+	m_flEjectBrassTime = gpGlobals->curtime + asw_sniper_shell_delay.GetFloat();
+	if( GetAttachment( LookupAttachment("muzzle"), attachOrigin, attachAngles ) )
+	{
+		FX_ASW_ShotgunSmoke(attachOrigin, attachAngles);
+	}
 }
 #endif

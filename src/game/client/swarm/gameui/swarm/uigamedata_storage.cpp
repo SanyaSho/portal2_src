@@ -13,7 +13,7 @@
 #include "matchmaking/imatchframework.h"
 #include "filesystem.h"
 #include "fmtstr.h"
-#ifndef _GAMECONSOLE
+#ifndef _X360
 #include "steam/steam_api.h"
 #endif
 // memdbgon must be the last include file in a .cpp file!!!
@@ -407,7 +407,7 @@ private:
 
 void OnStorageDevicesChangedSelectNewDevice()
 {
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	int numChangedCtrlrs = 0;
 	int nChangedCtrlrs[2] = { -1, -1 };	// We can only have two users (split-screen)
 	for ( DWORD i = 0; i < XBX_GetNumGameUsers(); ++ i )
@@ -432,7 +432,7 @@ void OnStorageDevicesChangedSelectNewDevice()
 	{
 		CUIGameData::Get()->SelectStorageDevice( new CChangeStorageDeviceChained( nChangedCtrlrs ) );
 	}
-#endif // _GAMECONSOLE
+#endif // _X360
 }
 
 void CUIGameData::RunFrame_Storage()
@@ -476,7 +476,7 @@ void CUIGameData::RunFrame_Storage()
 
 void StorageDevice_SelectAllNow()
 {
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	int numChangedCtrlrs = 0;
 	int nChangedCtrlrs[2] = { -1, -1 };	// We can only have two users (split-screen)
 	for ( DWORD i = 0; i < XBX_GetNumGameUsers(); ++ i )
@@ -501,14 +501,14 @@ void StorageDevice_SelectAllNow()
 	{
 		CUIGameData::Get()->SelectStorageDevice( new CChangeStorageDeviceChained( nChangedCtrlrs ) );
 	}
-#endif // _GAMECONSOLE
+#endif // _X360
 }
 
 //=============================================================================
 //This is where we open the XUI pannel to let the user select the current storage device.
 bool CUIGameData::SelectStorageDevice( ISelectStorageDeviceClient *pSelectClient )
 {
-#ifdef _GAMECONSOLE 
+#ifdef _X360 
 
 	if ( !pSelectClient )
 		return false;
@@ -592,9 +592,9 @@ bool CUIGameData::SelectStorageDevice( ISelectStorageDeviceClient *pSelectClient
 		return false;	// Somebody already selecting a device
 	}
 
-#if defined( _DEMO ) && defined( _GAMECONSOLE )
+#if defined( _DEMO ) && defined( _X360 )
 	// Demo mode cannot have access to storage devices anyway
-	if ( IsGameConsole() )
+	if ( IsX360() )
 	{
 		m_iStorageID = XBX_STORAGE_DECLINED;
 		m_iStorageController = iController;
@@ -661,7 +661,7 @@ void CUIGameData::OnCompletedAsyncDeviceAttached( CAsyncCtxUIOnDeviceAttached * 
 	static ConVarRef mm_dlcs_mask_extras( "mm_dlcs_mask_extras" );
 	if ( mm_dlcs_mask_extras.IsValid() )
 	{
-#ifdef _GAMECONSOLE
+#ifdef _X360
 		int iDLCmask = mm_dlcs_mask_extras.GetInt();
 
 		if ( engine->IsLowViolence() && XGetGameRegion() == XC_GAME_REGION_EUROPE_REST )
@@ -732,7 +732,7 @@ void CUIGameData::ExecuteAsync( CAsyncJobContext *pAsync )
 	ThreadHandle_t hHandle = CreateSimpleThread( UIGameDataJobWrapperFn, reinterpret_cast< void * >( pAsync ) );
 	pAsync->m_hThreadHandle = hHandle;
 
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	ThreadSetAffinity( hHandle, XBOX_PROCESSOR_3 );
 #endif
 

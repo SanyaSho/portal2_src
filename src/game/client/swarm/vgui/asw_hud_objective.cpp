@@ -17,6 +17,8 @@
 #include "asw_gamerules.h"
 #include "tier0/vprof.h"
 #include <vgui/IVgui.h>
+#include "usermessages.h"
+#include "c_asw_player.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -29,6 +31,16 @@ using namespace vgui;
 #define LETTER_INTERVAL 0.05f
 
 DECLARE_HUDELEMENT( CASWHudObjective );
+
+
+static void MsgFunc_ShowObjectives( bf_read &msg )
+{
+	CASWHudObjective *pObjectives = GET_HUDELEMENT( CASWHudObjective );
+	if ( !pObjectives )
+		return;
+
+	pObjectives->ShowObjectives( msg.ReadFloat() );
+}
 
 void HudScaleChanged( IConVar *var, char const *pOldString, float flOldValue )
 {
@@ -59,6 +71,7 @@ CASWHudObjective::CASWHudObjective( const char *pElementName ) :
 	m_hSmallGlowFont = INVALID_FONT;
 	m_font = INVALID_FONT;
 	m_iNumLetters = 0;
+	m_bShowObjectives = false;
 	m_iLastNumLetters = -1;
 	m_fNextLetterTime = 0;
 	m_iLastHeight = 0;
@@ -66,6 +79,8 @@ CASWHudObjective::CASWHudObjective( const char *pElementName ) :
 	m_hObjectiveComplete = NULL;
 	m_flCurrentAlpha = 0;
 	m_fLastVisibleTime = 0;
+	m_flShowObjectivesTime = 0;
+	m_bLastSpectating = false;
 
 	m_pHeaderGlowLabel = new vgui::Label(this, "HeaderLabelGlow", "#asw_objectives");
 	m_pObjectiveGlowLabel = new vgui::Label(this, "ObjectiveGlowLabel", "");
@@ -97,6 +112,12 @@ CASWHudObjective::CASWHudObjective( const char *pElementName ) :
 	}
 
 	vgui::ivgui()->AddTickSignal( GetVPanel() );
+}
+
+void CASWHudObjective::Init()
+{
+	  CASW_HudElement::Init();
+	  usermessages->HookMessage( "ShowObjectives", MsgFunc_ShowObjectives );
 }
 
 void CASWHudObjective::ApplySchemeSettings( IScheme *scheme )
@@ -325,14 +346,31 @@ void CASWHudObjective::UpdateObjectiveList()
 		if (m_pTickBox[i]->IsVisible())
 			m_pTickBox[i]->SetVisible(false);
 	}
-	if (bNeedsLayout)
+	if ( IsSpectating() != m_bLastSpectating )
+	{
+		bNeedsLayout = true;
+	}
+
+	if ( bNeedsLayout )
+	{
 		LayoutObjectives();
+	}
 }
 
 void CASWHudObjective::PerformLayout()
 {
 	BaseClass::PerformLayout();
 	LayoutObjectives();
+}
+
+bool CASWHudObjective::IsSpectating()
+{
+	C_ASW_Player *pPlayer = C_ASW_Player::GetLocalASWPlayer();
+	if ( !pPlayer )
+		return false;
+
+	C_ASW_Marine *pSpectating = pPlayer->GetSpectatingMarine();
+	return pSpectating != NULL;
 }
 
 void CASWHudObjective::LayoutObjectives()
@@ -345,10 +383,17 @@ void CASWHudObjective::LayoutObjectives()
 	int label_x = border + tick_size + icon_size;
 	int font_tall = vgui::surface()->GetFontTall(m_font);
 	int header_y = 14.0f * fScale;
+	if ( IsSpectating() )
+	{
+		header_y += YRES( 32 );
+	}
+
 	int header_height = font_tall * 1.2f;
 	int row_height = MAX(font_tall, tick_size);
 	int label_y = header_y + header_height + 4.0f * fScale;
 	int label_width = 256.0f * fScale;
+
+	m_bLastSpectating = IsSpectating();
 
 	m_pHeaderLabel->SetBounds(border, header_y, label_width, header_height);
 	m_pHeaderGlowLabel->SetBounds(border, header_y, label_width, header_height);	
@@ -421,24 +466,27 @@ void CASWHudObjective::OnTick()
 		}
 	}
 
-	if ( !m_bPlayMissionCompleteSequence && !(ASWGameRules() && ASWGameRules()->IsTutorialMap()) )
+	bool bShowObjectives = ( m_flShowObjectivesTime > gpGlobals->curtime ) || m_bPlayMissionCompleteSequence || (ASWGameRules() && ASWGameRules()->IsTutorialMap());
+
+	if ( m_bShowObjectives != bShowObjectives )
 	{
-		if ( gpGlobals->curtime > (m_fLastVisibleTime + 6.0f) )
-		{
-			m_flCurrentAlpha = MAX( 0.0f, m_flCurrentAlpha - gpGlobals->frametime );
-			SetAlpha( m_flCurrentAlpha * 255.0f );
-		}
-		else
-		{
-			m_flCurrentAlpha = MIN( 1.0f, m_flCurrentAlpha + gpGlobals->frametime * 2.0f );
-			SetAlpha( m_flCurrentAlpha * 255.0f );
-		}
+		m_bShowObjectives = bShowObjectives;
+	}
+
+	if ( bShowObjectives )
+	{
+		m_fLastVisibleTime = gpGlobals->curtime;
+	}		
+
+	if ( gpGlobals->curtime > (m_fLastVisibleTime + 6.0f) )
+	{
+		m_flCurrentAlpha = MAX( 0.0f, m_flCurrentAlpha - gpGlobals->frametime );
+		SetAlpha( m_flCurrentAlpha * 255.0f );
 	}
 	else
 	{
 		m_flCurrentAlpha = MIN( 1.0f, m_flCurrentAlpha + gpGlobals->frametime * 2.0f );
 		SetAlpha( m_flCurrentAlpha * 255.0f );
-		m_fLastVisibleTime = gpGlobals->curtime;
 	}
 }
 
@@ -448,6 +496,12 @@ void CASWHudObjective::LevelShutdown()
 	m_fNextLetterTime = 0;
 	m_bPlayMissionCompleteSequence = false;
 	m_pObjectiveGlowLabel->SetAlpha(0);
+	m_flShowObjectivesTime = 0;
+}
+
+void CASWHudObjective::ShowObjectives( float fDuration )
+{
+	m_flShowObjectivesTime = gpGlobals->curtime + fDuration;
 }
 
 static const char* s_FontNames[]={

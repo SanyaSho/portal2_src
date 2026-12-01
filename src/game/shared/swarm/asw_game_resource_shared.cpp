@@ -29,80 +29,43 @@
 extern ConVar asw_debug_clientside_avoidance;
 #endif
 
-int CASW_Game_Resource::GetMarineSkill(int iProfileIndex, int iSkill)
+int CASW_Game_Resource::GetSlotForSkill( int nProfileIndex, ASW_Skill nSkillIndex )
 {
-	if (iProfileIndex < 0 || iProfileIndex > ASW_NUM_MARINE_PROFILES)
+	if (nProfileIndex < 0 || nProfileIndex > ASW_NUM_MARINE_PROFILES)
 		return -1;
 
-	switch (iSkill)
+	CASW_Marine_Profile *pProfile = MarineProfileList()->GetProfile( nProfileIndex );
+	if ( !pProfile )
+		return -1;
+
+	for ( int i = 0; i < ASW_NUM_SKILL_SLOTS - 1; i++ )
 	{
-		case ASW_MARINE_SKILL_CLASS1: return m_iSkillClass1[iProfileIndex]; break;
-		case ASW_MARINE_SKILL_CLASS2: return m_iSkillClass2[iProfileIndex]; break;
-		case ASW_MARINE_SKILL_CLASS3: return m_iSkillClass3[iProfileIndex]; break;
-		case ASW_MARINE_SKILL_ACCURACY: return m_iSkillAccuracy[iProfileIndex]; break;
-		case ASW_MARINE_SKILL_GRENADES: return m_iSkillGrenades[iProfileIndex]; break;
-		case ASW_MARINE_SKILL_HEALTH: return m_iSkillHealth[iProfileIndex]; break;
-		case ASW_MARINE_SKILL_MELEE: return m_iSkillMelee[iProfileIndex]; break;
-		case ASW_MARINE_SKILL_RELOADING: return m_iSkillReloading[iProfileIndex]; break;
-		case ASW_MARINE_SKILL_AGILITY: return m_iSkillAgility[iProfileIndex]; break;
-		case ASW_MARINE_SKILL_SPARE: return m_iSkillSpare[iProfileIndex]; break;
-		default: return -1; break;
+		if ( pProfile->GetSkillMapping( i ) == nSkillIndex )
+			return i;
 	}
 	return -1;
 }
 
-int CASW_Game_Resource::GetMarineSkill(CASW_Marine_Resource *m, int iSkill)
+int CASW_Game_Resource::GetMarineSkill( int nProfileIndex, int nSkillSlot )
 {
-	return GetMarineSkill(m->GetProfileIndex(), iSkill);
+	if (nProfileIndex < 0 || nProfileIndex > ASW_NUM_MARINE_PROFILES)
+		return -1;
+
+	switch ( nSkillSlot )
+	{
+		case ASW_SKILL_SLOT_0: return m_iSkillSlot0[ nProfileIndex ]; break;
+		case ASW_SKILL_SLOT_1: return m_iSkillSlot1[ nProfileIndex ]; break;
+		case ASW_SKILL_SLOT_2: return m_iSkillSlot2[ nProfileIndex ]; break;
+		case ASW_SKILL_SLOT_3: return m_iSkillSlot3[ nProfileIndex ]; break;
+		case ASW_SKILL_SLOT_4: return m_iSkillSlot4[ nProfileIndex ]; break;
+		case ASW_SKILL_SLOT_SPARE: return m_iSkillSlotSpare[ nProfileIndex ]; break;
+	}
+	return -1;
 }
 
-int CASW_Game_Resource::GetMaxSkillPoints(CASW_Marine_Profile* pProfile, int iSkillIndex)
+int CASW_Game_Resource::GetMarineSkill( CASW_Marine_Resource *m, int nSkillSlot )
 {
-	// return hardcoded values for the skill point cap on each skill
-	if (iSkillIndex < 3)
-	{
-		// class specific
-		if (pProfile->GetMarineClass() == MARINE_CLASS_NCO)
-		{
-			if (iSkillIndex == 0) { return 5; }
-			else if (iSkillIndex == 1) { return 5; }
-			else if (iSkillIndex == 2) { return 5; }
-		}
-		else if (pProfile->GetMarineClass() == MARINE_CLASS_SPECIAL_WEAPONS)
-		{
-			if (iSkillIndex == 0) { return 5; }
-			else if (iSkillIndex == 1) { return 5; }
-			else if (iSkillIndex == 2) { return 5; }
-		}
-		else if (pProfile->GetMarineClass() == MARINE_CLASS_MEDIC)
-		{
-			if (iSkillIndex == 0) { return 5; }
-			else if (iSkillIndex == 1) { return 3; }
-			else if (iSkillIndex == 2) { return 5; }
-		}
-		else if (pProfile->GetMarineClass() == MARINE_CLASS_TECH)
-		{
-			if (iSkillIndex == 0) { return 5; }
-			else if (iSkillIndex == 1) { return 3; }
-			else if (iSkillIndex == 2) { return 3; }
-		}
-	}
-	else
-	{
-		// shared skills
-		switch (iSkillIndex)
-		{
-		case 3: return 5; break;
-		case 4: return 5; break;
-		case 5: return 5; break;
-		case 6: return 5; break;
-		case 7: return 5; break;
-		case 8: return 5; break;
-		case 9: return 0; break;
-		default: return 0; break;
-		}
-	}
-	return 0;
+	return GetMarineSkill( m->GetProfileIndex(), nSkillSlot );
 }
 
 bool CASW_Game_Resource::AreAllOtherPlayersReady(int iPlayerEntIndex)

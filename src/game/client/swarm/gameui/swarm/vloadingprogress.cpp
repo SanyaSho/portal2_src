@@ -3,7 +3,7 @@
 // Purpose: 
 //
 //=====================================================================================//
-
+#include "cbase.h"
 #include "VLoadingProgress.h"
 #include "EngineInterface.h"
 #include "vgui_controls/Label.h"
@@ -62,7 +62,7 @@ LoadingProgress::LoadingProgress(Panel *parent, const char *panelName, LoadingWi
 	
 	memset( m_PlayerNames, 0, sizeof( m_PlayerNames ) );
 	// const char *pPlayerNames[NUM_LOADING_CHARACTERS] = { "#L4D360UI_NamVet", "#L4D360UI_TeenGirl", "#L4D360UI_Biker", "#L4D360UI_Manager" };
-	const char *pPlayerNames[NUM_LOADING_CHARACTERS] = { "#L4D360UI_Gambler", "#L4D360UI_Producer", "#L4D360UI_Coach", "#L4D360UI_Mechanic" };
+	const char *pPlayerNames[NUM_LOADING_CHARACTERS] = { "", "", "", "" };
 	for ( int k = 0; k < NUM_LOADING_CHARACTERS; ++ k )
 		Q_strncpy( m_PlayerNames[k], pPlayerNames[k], MAX_PLAYER_NAME_LENGTH );
 
@@ -74,7 +74,7 @@ LoadingProgress::LoadingProgress(Panel *parent, const char *panelName, LoadingWi
 	m_bDrawPoster = false;
 	m_bDrawProgress = false;
 	m_bDrawSpinner = false;
-	m_bFullscreenPoster = false;
+	m_bFullscreenPoster = true;
 
 	m_flLastEngineTime = 0;
 
@@ -91,7 +91,7 @@ LoadingProgress::LoadingProgress(Panel *parent, const char *panelName, LoadingWi
 	}
 
 	m_pTipPanel = NULL;
-	if ( IsGameConsole() )
+	if ( IsX360() )
 	{
 		m_pTipPanel = new CLoadingTipPanel( this );
 	}
@@ -300,8 +300,8 @@ void LoadingProgress::PaintBackground()
 		int x, y, wide, tall;
 
 		wide = tall = scheme()->GetProportionalScaledValue( 45 );
-		x = screenWide - scheme()->GetProportionalScaledValue( 85 ) - wide/2;
-		y = scheme()->GetProportionalScaledValue( 70 ) - tall/2;
+		x = scheme()->GetProportionalScaledValue( 45 ) - wide/2;
+		y = screenTall - scheme()->GetProportionalScaledValue( 32 ) - tall/2;
 
 		m_pWorkingAnim->GetImage()->SetFrame( m_pWorkingAnim->GetFrame() );
 
@@ -323,6 +323,11 @@ void LoadingProgress::PaintBackground()
 
 		// Textured bar
 		surface()->DrawSetColor( Color( 255, 255, 255, 255 ) );
+
+		// Texture BG
+		surface()->DrawSetTexture( m_textureID_LoadingBarBG );
+		surface()->DrawTexturedRect( x, y, x + wide, y + tall );
+
 		surface()->DrawSetTexture( m_textureID_LoadingBar );
 
 		// YWB 10/13/2009:  If we don't crop the texture coordinate down then we will see a jitter of the texture as the texture coordinate and the rounded width 
@@ -338,11 +343,7 @@ void LoadingProgress::PaintBackground()
 		params.y1 = y + tall;
 		params.s0 = 0;
 		params.s1 = flUsedFrac;
-		surface()->DrawTexturedRectEx( &params );
-
-		// Texture BG
-		surface()->DrawSetTexture( m_textureID_LoadingBarBG );
-		surface()->DrawTexturedRect( x, y, x + wide, y + tall );
+		surface()->DrawTexturedRectEx( &params );		
 	}
 
 	// Need to call this periodically to collect sign in and sign out notifications,
@@ -461,7 +462,7 @@ void LoadingProgress::SetupControlStates()
 
 	SetControlVisible( "PlayerNames", m_bDrawPoster );
 	SetControlVisible( "StarringLabel", m_bDrawPoster );
-	SetControlVisible( "GameModeLabel", m_bDrawPoster );
+	SetControlVisible( "GameModeLabel", false );
 
 	if ( m_LoadingType == LT_POSTER )
 	{
@@ -558,108 +559,67 @@ void LoadingProgress::SetupPoster( void )
 	int i;
 	
 	bool bNamesVisible = false;
+	vgui::ImagePanel *pPoster = dynamic_cast< vgui::ImagePanel* >( FindChildByName( "Poster" ) );
+	if ( pPoster )
+	{ 
+#if !defined( _X360 )
+		int screenWide, screenTall;
+		surface()->GetScreenSize( screenWide, screenTall );
+		float aspectRatio = (float)screenWide/(float)screenTall;
+		bool bIsWidescreen = aspectRatio >= 1.5999f;
+#else
+		static ConVarRef mat_xbox_iswidescreen( "mat_xbox_iswidescreen" );
+		bool bIsWidescreen = mat_xbox_iswidescreen.GetBool();
+#endif
+		const char *pszPosterImage;
+		int nChosenLoadingImage = RandomInt( 1, 4 );
+		switch( nChosenLoadingImage )
+		{
+			case 1: pszPosterImage = ( m_bFullscreenPoster && bIsWidescreen ) ? "swarm/loading/BGFX01_wide" : "swarm/loading/BGFX01"; break;
+			case 2: pszPosterImage = ( m_bFullscreenPoster && bIsWidescreen ) ? "swarm/loading/BGFX02_wide" : "swarm/loading/BGFX02"; break;
+			case 3: pszPosterImage = ( m_bFullscreenPoster && bIsWidescreen ) ? "swarm/loading/BGFX03_wide" : "swarm/loading/BGFX03"; break;
+			case 4:
+			default: pszPosterImage = ( m_bFullscreenPoster && bIsWidescreen ) ? "swarm/loading/BGFX04_wide" : "swarm/loading/BGFX04"; break;
+		}
 
-	// find the block in our settings that holds the player label positions for the map that we're loading
-	KeyValues *pKV = m_pMissionInfo ? m_pMissionInfo->FindKey( "poster" ) : NULL;
-	if ( !pKV || !pKV->GetString( "posterImage", NULL ) )
-	{
-		// lacking misson info, use the default
-		pKV = m_pDefaultPosterDataKV;
+		// if the image was cached this will just hook it up, otherwise it will load it
+		pPoster->SetImage( pszPosterImage );
+		if ( pPoster->GetImage() )
+		{
+			bNamesVisible = true;
+		}
 	}
 
-	if ( pKV )
+	bool bIsLocalized = false;
+#ifdef _X360
+	bIsLocalized = XBX_IsLocalized();
+#else
+	char uilanguage[ 64 ];
+	engine->GetUILanguage( uilanguage, sizeof( uilanguage ) );
+	if ( Q_stricmp( uilanguage, "english" ) )
 	{
-		vgui::ImagePanel *pPoster = dynamic_cast< vgui::ImagePanel* >( FindChildByName( "Poster" ) );
-		if ( pPoster )
-		{ 
-#if !defined( _GAMECONSOLE )
-			int screenWide, screenTall;
-			surface()->GetScreenSize( screenWide, screenTall );
-			float aspectRatio = (float)screenWide/(float)screenTall;
-			bool bIsWidescreen = aspectRatio >= 1.5999f;
-#else
-			static ConVarRef mat_xbox_iswidescreen( "mat_xbox_iswidescreen" );
-			bool bIsWidescreen = mat_xbox_iswidescreen.GetBool();
-#endif
-			m_bFullscreenPoster = pKV->GetBool( "fullscreen", false );
-
-			const char *pszPosterImage = NULL;
-
-#if defined ( SUPPORT_DEFAULT_LOADING_POSTER )
-			char imageFilename[MAX_PATH];
-			if ( IsGameConsole() && ( pKV == m_pDefaultPosterDataKV ) && ( m_textureID_DefaultPosterImage != -1 ) )
-			{
-				// using the default poster, must use the cached image
-				// get back the name we cached it under
-				if ( vgui::surface()->DrawGetTextureFile( m_textureID_DefaultPosterImage, imageFilename, sizeof( imageFilename ) ) )
-				{
-					// got it, its valid
-					// undo the prefix, which gets auto-tacked on
-					pszPosterImage = imageFilename;
-					if ( !V_strnicmp( pszPosterImage, "vgui/", 5 ) )
-					{
-						pszPosterImage += 5;
-					}
-				}
-			}
-#endif
-		
-			if ( !pszPosterImage )
-			{
-				pszPosterImage = ( m_bFullscreenPoster && bIsWidescreen ) ? pKV->GetString( "posterImage_widescreen" ) : pKV->GetString( "posterImage" );
-			}
-
-			// if the image was cached this will just hook it up, otherwise it will load it
-			pPoster->SetImage( pszPosterImage );
-			if ( pPoster->GetImage() )
-			{
-				bNamesVisible = true;
-			}
-		}
-
-		bool bIsLocalized = false;
-#ifdef _GAMECONSOLE
-		bIsLocalized = XBX_IsLocalized();
-#else
-		char uilanguage[ 64 ];
-		engine->GetUILanguage( uilanguage, sizeof( uilanguage ) );
-		if ( Q_stricmp( uilanguage, "english" ) )
-		{
-			bIsLocalized = true;
-		}
-#endif
-		if ( bIsLocalized )
-		{
-			const char *pCampaignName = pKV->GetString( "posterTitle" );
-			const wchar_t *pszPosterTitle = g_pVGuiLocalize->Find( pCampaignName );
-			if ( pszPosterTitle )
-			{
-				SetControlString( "LocalizedCampaignName", pszPosterTitle );
-				SetControlVisible( "LocalizedCampaignName", true );
-			}
-			else
-			{
-				SetControlVisible( "LocalizedCampaignName", false );
-			}
-
-			const wchar_t *pszPosterTagline =  g_pVGuiLocalize->Find( pKV->GetString( "posterTagline" ) );
-			if ( pszPosterTagline )
-			{
-				SetControlString( "LocalizedCampaignTagline", pszPosterTagline );
-				SetControlVisible( "LocalizedCampaignTagline", true );
-			}
-			else
-			{
-				SetControlVisible( "LocalizedCampaignTagline", false );
-			}
-		}
+		bIsLocalized = true;
 	}
-	
+#endif
+
+	SetControlVisible( "LocalizedCampaignName", false );
+	SetControlVisible( "LocalizedCampaignTagline", false );
+
 	wchar_t szPlayerNames[MAX_PATH];
 	Q_memset( szPlayerNames, 0, sizeof( szPlayerNames ) );
 
+	int nNumNames = 0;
 	for ( i=0;i<NUM_LOADING_CHARACTERS;i++ )
 	{
+		if ( !m_PlayerNames[i] || !m_PlayerNames[i][0] )
+		{
+			continue;
+		}
+
+		if ( nNumNames != 0 )
+		{
+			wcsncat( szPlayerNames, L", ", sizeof( szPlayerNames ) );
+		}
 		wchar_t szName[64];
 
 		if ( m_PlayerNames[i] && m_PlayerNames[i][0] == '#' )
@@ -674,31 +634,30 @@ void LoadingProgress::SetupPoster( void )
 			{
 				Q_wcsncpy( szName, pName, sizeof( szName ) );
 			}
+			nNumNames++;
 		}
 		else
 		{
 			g_pVGuiLocalize->ConvertANSIToUnicode( m_PlayerNames[i], szName, sizeof( szPlayerNames ) );
+			nNumNames++;
 		}
 
-		Q_wcsncat( szPlayerNames, szName, sizeof( szPlayerNames ) );
+		wcsncat( szPlayerNames, szName, sizeof( szPlayerNames ) );
+	}
 
-		if ( i != NUM_LOADING_CHARACTERS-1 )
-		{
-			Q_wcsncat( szPlayerNames, L", ", sizeof( szPlayerNames ) );
-		}
+	if ( nNumNames != 0 )
+	{
+		wcsncat( szPlayerNames, L".", sizeof( szPlayerNames ) );
 	}
 
 	SetControlString( "GameModeLabel", m_szGameMode );
 
-	//SetControlVisible( "PlayerNames", true );
-	//SetControlVisible( "StarringLabel", true );
+	SetControlVisible( "PlayerNames", ( nNumNames > 1 ) );
 
-	// hiding these.  TODO: Remove or re-enable with player names?
-	SetControlVisible( "PlayerNames", false );
-	SetControlVisible( "StarringLabel", false );
-	SetControlVisible( "GameModeLabel", true );
+	SetControlVisible( "StarringLabel", ( nNumNames > 1 ) );
+	SetControlVisible( "GameModeLabel", false );
 
 	SetControlString( "playernames", szPlayerNames );
 
-	SetControlEnabled( "LoadingTipPanel", IsGameConsole() );
+	SetControlEnabled( "LoadingTipPanel", false );
 }

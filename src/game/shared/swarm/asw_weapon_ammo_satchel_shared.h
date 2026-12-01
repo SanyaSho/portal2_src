@@ -33,18 +33,22 @@ public:
 	virtual bool	OffhandActivate();
 	void	DeployAmmoDrop();
 
+	virtual bool			UsesClipsForAmmo1( void ) const { return false; }
+
 #ifndef CLIENT_DLL
 	DECLARE_DATADESC();
 
 	int		CapabilitiesGet( void ) { return 0; }
 
 	virtual const char* GetPickupClass() { return "asw_pickup_ammo_satchel"; }
-	void	SetAmmoDrops( int nAmmoDrops ) { m_nAmmoDrops = nAmmoDrops; }
+	void	SetAmmoDrops( int nAmmoDrops ) { m_iClip1 = nAmmoDrops; }
 #endif
-	int m_nAmmoDrops;
+	//int m_nAmmoDrops;
 	float m_fLastAmmoDropTime;
 
 	virtual bool IsOffensiveWeapon() { return false; }
+
+	virtual Class_T Classify( void ) { return (Class_T)CLASS_ASW_AMMO_SATCHEL; }
 };
 
 #endif /* _INCLUDED_ASW_WEAPON_AMMO_SATCHEL_H */

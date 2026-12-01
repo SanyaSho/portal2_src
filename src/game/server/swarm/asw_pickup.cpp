@@ -55,8 +55,11 @@ void CASW_Pickup::Spawn( void )
 	}
 }
 
-void CASW_Pickup::ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton )
+void CASW_Pickup::ActivateUseIcon( CASW_Marine* pMarine, int nHoldType )
 {
+	if ( nHoldType == 1 /*ASW_USE_HOLD_START*/ )
+		return;
+
 	// player has used this item
 	Msg("Player has activated a pickup\n");
 }

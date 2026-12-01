@@ -12,6 +12,8 @@
 
 #include "basemodui.h"
 
+class CNB_Button;
+
 namespace BaseModUI {
 
 class GenericConfirmation : public CBaseModFrame
@@ -57,7 +59,7 @@ protected:
 	virtual void ApplySchemeSettings(vgui::IScheme *pScheme);
 	virtual void OnCommand(const char *command);
 	virtual void OnKeyCodePressed(vgui::KeyCode code);
-#ifndef _GAMECONSOLE
+#ifndef _X360
 	virtual void OnKeyCodeTyped( vgui::KeyCode code );
 #endif
 	virtual void OnOpen();
@@ -70,6 +72,9 @@ protected:
 	vgui::Label *m_pLblCancelText;
 	vgui::Panel *m_pPnlLowerGarnish;
 	vgui::CvarToggleCheckButton<CGameUIConVarRef> *m_pCheckBox;
+
+	CNB_Button* m_pBtnOK;
+	CNB_Button* m_pBtnCancel;
 
 private:
 	vgui::Label *m_pLblMessage;

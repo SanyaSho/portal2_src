@@ -79,7 +79,7 @@ ConVar asw_flare_anim_speed("asw_flare_anim_speed", "1.5f", FCVAR_REPLICATED, "P
 ConVar asw_fixed_movement_playback_rate("asw_fixed_movement_playback_rate", "0", FCVAR_REPLICATED, "Movement animation playback is always unscaled");
 ConVar asw_feetyawrate("asw_feetyawrate", "300",  FCVAR_REPLICATED, "How many degrees per second that we can turn our feet or upper body." );
 ConVar asw_facefronttime( "asw_facefronttime", "2.0", FCVAR_REPLICATED, "How many seconds before marine faces front when standing still." );
-ConVar asw_max_body_yaw( "asw_max_body_yaw", "42", FCVAR_REPLICATED, "Max angle body yaw can turn either side before feet snap." );
+ConVar asw_max_body_yaw( "asw_max_body_yaw", "30", FCVAR_REPLICATED, "Max angle body yaw can turn either side before feet snap." );
 extern ConVar asw_melee_debug;
 
 #define ASW_WALK_SPEED asw_walk_speed.GetFloat()
@@ -127,6 +127,7 @@ public:
 
 	void InitASW( CBaseAnimatingOverlay *pPlayer, IASWPlayerAnimStateHelpers *pHelpers, LegAnimType_t legAnimType, bool bUseAimSequences );
 	virtual bool IsAnimatingReload();
+	virtual bool IsDoingEmoteGesture();
 	virtual bool IsAnimatingJump();
 	bool IsCarryingSuitcase();
 
@@ -202,6 +203,7 @@ private:
 										// until it completes.
 	int m_iFireSequence;				// (For any sequences in the fire layer, including grenade throw).
 	float m_flFireCycle;
+	bool m_bPlayingEmoteGesture;
 
 	IASWPlayerAnimStateHelpers *m_pHelpers;
 
@@ -229,6 +231,7 @@ CASWPlayerAnimState::CASWPlayerAnimState()
 	m_pOuter = NULL;
 	m_pMarine = NULL;
 	m_bReloading = false;
+	m_bPlayingEmoteGesture = false;
 	m_bWeaponSwitching = false;
 	m_flMiscBlendOut = 0.1f;
 	m_flMiscBlendIn = 0.1f;
@@ -260,6 +263,7 @@ void CASWPlayerAnimState::ClearAnimationState()
 	m_bJumping = false;
 	m_bFiring = false;
 	m_bReloading = false;
+	m_bPlayingEmoteGesture = false;
 	m_bWeaponSwitching = false;
 	m_bPlayingMisc = false;
 	BaseClass::ClearAnimationState();
@@ -293,6 +297,7 @@ void CASWPlayerAnimState::DoAnimationEvent( PlayerAnimEvent_t event )
 		{
 			// clear other events that might be playing in our layer
 			m_bWeaponSwitching = false;
+			m_bPlayingEmoteGesture = false;
 			bool bShortReloadAnim = false;
 
 #ifdef CLIENT_DLL
@@ -365,6 +370,7 @@ bool CASWPlayerAnimState::DoAnimationEventForMiscLayer( PlayerAnimEvent_t event 
 
 		m_bPlayingMisc = true;
 		m_bReloading = false;
+		m_bPlayingEmoteGesture = false;
 		m_flMiscCycle = 0;
 		m_bMiscOnlyWhenStill = false;
 		m_bMiscNoOverride = true;
@@ -394,6 +400,7 @@ bool CASWPlayerAnimState::DoAnimationEventForMiscLayer( PlayerAnimEvent_t event 
 					// clear other events that might be playing in our layer
 					m_bPlayingMisc = false;
 					m_bReloading = false;
+					m_bPlayingEmoteGesture = false;
 
 					m_bWeaponSwitching = true;
 					m_flWeaponSwitchCycle = 0;
@@ -431,6 +438,7 @@ bool CASWPlayerAnimState::DoAnimationEventForMiscLayer( PlayerAnimEvent_t event 
 			m_bMiscOnlyWhenStill = false;
 			m_bMiscNoOverride = false;
 			m_fMiscPlaybackRate = 1.0f;
+			m_bPlayingEmoteGesture = true;
 		}
 		return true;
 	}
@@ -446,6 +454,7 @@ bool CASWPlayerAnimState::DoAnimationEventForMiscLayer( PlayerAnimEvent_t event 
 			m_bMiscOnlyWhenStill = false;
 			m_bMiscNoOverride = false;
 			m_fMiscPlaybackRate = 1.0f;
+			m_bPlayingEmoteGesture = true;
 		}
 		return true;
 	}
@@ -461,6 +470,7 @@ bool CASWPlayerAnimState::DoAnimationEventForMiscLayer( PlayerAnimEvent_t event 
 			m_bMiscOnlyWhenStill = false;
 			m_bMiscNoOverride = false;
 			m_fMiscPlaybackRate = 1.0f;
+			m_bPlayingEmoteGesture = true;
 		}
 		return true;
 	}
@@ -476,6 +486,7 @@ bool CASWPlayerAnimState::DoAnimationEventForMiscLayer( PlayerAnimEvent_t event 
 			m_bMiscOnlyWhenStill = false;
 			m_bMiscNoOverride = false;
 			m_fMiscPlaybackRate = 1.0f;
+			m_bPlayingEmoteGesture = true;
 		}
 		return true;
 	}
@@ -498,6 +509,7 @@ bool CASWPlayerAnimState::DoAnimationEventForMiscLayer( PlayerAnimEvent_t event 
 			m_flMiscBlendIn = 0.1f;
 			m_bMiscOnlyWhenStill = false;
 			m_bMiscNoOverride = true;
+			m_bPlayingEmoteGesture = false;
 			m_fMiscPlaybackRate = 1.0f;
 #ifdef CLIENT_DLL
 			C_ASW_Marine* pMarine = dynamic_cast<C_ASW_Marine*>(GetOuter());
@@ -522,6 +534,7 @@ bool CASWPlayerAnimState::DoAnimationEventForMiscLayer( PlayerAnimEvent_t event 
 			m_bMiscOnlyWhenStill = false;
 			m_bMiscNoOverride = true;
 			m_fMiscPlaybackRate = 1.0f;
+			m_bPlayingEmoteGesture = false;
 		}
 		return true;
 	}
@@ -537,6 +550,7 @@ bool CASWPlayerAnimState::DoAnimationEventForMiscLayer( PlayerAnimEvent_t event 
 			m_bMiscOnlyWhenStill = false;
 			m_bMiscNoOverride = true;
 			m_fMiscPlaybackRate = 1.0f;
+			m_bPlayingEmoteGesture = false;
 		}
 		return true;
 	}
@@ -551,6 +565,7 @@ bool CASWPlayerAnimState::DoAnimationEventForMiscLayer( PlayerAnimEvent_t event 
 			m_flMiscBlendIn = 0.15f;
 			m_bMiscOnlyWhenStill = false;
 			m_bMiscNoOverride = true;
+			m_bPlayingEmoteGesture = true;
 			m_fMiscPlaybackRate = asw_flare_anim_speed.GetFloat();
 		}
 		return true;
@@ -656,6 +671,11 @@ void CASWPlayerAnimState::UpdateLayerSequenceGeneric( int iLayer, bool &bEnabled
 
 	if ( flCurCycle > 1 && !bLooping )
 	{
+		if ( iLayer == RELOADSEQUENCE_LAYER )
+		{
+			m_bPlayingEmoteGesture = false;
+			m_bReloading = false;
+		}
 		if ( bWaitAtEnd )
 		{
 			flCurCycle = 1;
@@ -839,8 +859,10 @@ float CASWPlayerAnimState::GetCurrentMaxGroundSpeed()
 	if ( iMoveX < 0 || iMoveY < 0 )
 			return 1.0f;
 
-	float prevX = m_vLastMovePose.x; //GetOuter()->GetPoseParameter( iMoveX );
-	float prevY = m_vLastMovePose.y; //GetOuter()->GetPoseParameter( iMoveY );
+	//float prevX = m_vLastMovePose.x; //GetOuter()->GetPoseParameter( iMoveX );
+	//float prevY = m_vLastMovePose.y; //GetOuter()->GetPoseParameter( iMoveY );
+	float prevX = GetOuter()->GetPoseParameter( iMoveX );
+	float prevY = GetOuter()->GetPoseParameter( iMoveY );
 
 	float d = sqrt( prevX * prevX + prevY * prevY );
 	float newX, newY;
@@ -861,20 +883,20 @@ float CASWPlayerAnimState::GetCurrentMaxGroundSpeed()
 	m_vLastNextMovePose.y = newY;
 	m_flLastD = d;
 
-	float flSequenceSpeed = 0;
-	if ( iMoveX > 0 && iMoveY > 0 )
-	{
-		GetOuter()->SetPoseParameter( pStudioHdr, iMoveX, newX );
-		GetOuter()->SetPoseParameter( pStudioHdr, iMoveY, newY );
+	GetOuter()->SetPoseParameter( pStudioHdr, iMoveX, newX );
+	GetOuter()->SetPoseParameter( pStudioHdr, iMoveY, newY );
 
-		flSequenceSpeed = GetOuter()->GetSequenceGroundSpeed( GetOuter()->GetSequence() );
+	float flSequenceSpeed = GetOuter()->GetSequenceGroundSpeed( GetOuter()->GetSequence() );
 
-		GetOuter()->SetPoseParameter( pStudioHdr, iMoveX, prevX );		// restore pose params
-		GetOuter()->SetPoseParameter( pStudioHdr, iMoveY, prevY );
-	}
-	else
+	GetOuter()->SetPoseParameter( pStudioHdr, iMoveX, prevX );		// restore pose params
+	GetOuter()->SetPoseParameter( pStudioHdr, iMoveY, prevY );
+
+	//if ( flSequenceSpeed > 0 )
 	{
-		flSequenceSpeed = GetOuter()->GetSequenceGroundSpeed( GetOuter()->GetSequence() );
+#ifdef CLIENT_DLL
+		//Msg( "GetCurrentMaxGroundSpeed: d = %f new_x = %f prevX = %f flSequenceSpeed = %f seq = %d iMoveX = %d iMoveY = %d\n",
+			//d, newX, prevX, flSequenceSpeed, GetOuter()->GetSequence(), iMoveX, iMoveY );
+#endif
 	}
 
 	if (asw_marine_speed_type.GetInt() == 2)	// just using the sequence speed
@@ -1021,18 +1043,19 @@ Activity CASWPlayerAnimState::CalcMainActivity()
 		{
 			if ( flOuterSpeed > 0.1f )
 			{
-				if ( flOuterSpeed > ASW_WALK_POINT )
+				if ( flOuterSpeed <= ASW_WALK_POINT 
+					//&& ( pMarine->m_bWalking.Get() ) //|| IsAnimatingReload() || pMarine->IsFiring() )
+					)
 				{
-					idealActivity = ACT_RUN;
+					idealActivity = ACT_WALK;	
 				}
 				else
 				{
-					idealActivity = ACT_WALK;					
+					idealActivity = ACT_RUN;
 				}
 			}
 			else
 			{
-				
 				// TODO: Move CROUCHIDLE to activity modifiers, if we want to keep this AI behavior
 				if (pMarine && pMarine->GetASWOrders() == ASW_ORDER_HOLD_POSITION && !pMarine->IsInhabited())
 				{
@@ -1067,6 +1090,10 @@ Activity CASWPlayerAnimState::CalcMainActivity()
 #else
 					idealActivity = ACT_CROUCHIDLE;
 #endif
+				}
+				else if ( pMarine->m_bWalking.Get() || ( !pMarine->IsInhabited() && pMarine->m_bAICrouch.Get() ) )
+				{
+					idealActivity = ACT_CROUCHIDLE;
 				}
 			}
 		}
@@ -1292,6 +1319,11 @@ bool CASWPlayerAnimState::IsAnimatingReload()
 bool CASWPlayerAnimState::IsAnimatingJump()
 {
 	return m_bJumping;
+}
+
+bool CASWPlayerAnimState::IsDoingEmoteGesture()
+{
+	return m_bPlayingEmoteGesture;
 }
 
 Activity CASWPlayerAnimState::TranslateActivity(Activity actDesired)

@@ -15,11 +15,12 @@
 #include "ammodef.h"
 #include "asw_weapon_ammo_bag_shared.h"
 #include "particle_parse.h"
+#include "asw_achievements.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
-#define AMMO_DROP_MODEL "models/props/terror/ammo_stack.mdl"
+#define AMMO_DROP_MODEL "models/items/Ammobag/AmmoBag.mdl"
 
 LINK_ENTITY_TO_CLASS( asw_ammo_drop, CASW_Ammo_Drop );
 PRECACHE_WEAPON_REGISTER( asw_ammo_drop );
@@ -30,6 +31,7 @@ END_SEND_TABLE()
 
 BEGIN_DATADESC( CASW_Ammo_Drop )
 	DEFINE_FIELD( m_iAmmoUnitsRemaining, FIELD_INTEGER ),
+	DEFINE_FIELD( m_bSuppliedAmmo, FIELD_BOOLEAN ),
 END_DATADESC()
 
 IMPLEMENT_AUTO_LIST( IAmmoDropAutoList );
@@ -89,6 +91,9 @@ void CASW_Ammo_Drop::Precache()
 	PrecacheScriptSound( "ASW_Ammobag.Pickup_med" );
 	PrecacheScriptSound( "ASW_Ammobag.Pickup_lrg" );
 	PrecacheScriptSound( "ASW_Ammobag.Fail" );
+	PrecacheParticleSystem( "ammo_satchel_take_sml" );
+	PrecacheParticleSystem( "ammo_satchel_take_med" );
+	PrecacheParticleSystem( "ammo_satchel_take_lrg" );
 
 	BaseClass::Precache();
 }
@@ -104,36 +109,35 @@ int CASW_Ammo_Drop::UpdateTransmitState()
 	return SetTransmitState( FL_EDICT_FULLCHECK );
 }
 
-void CASW_Ammo_Drop::ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton )
+void CASW_Ammo_Drop::ActivateUseIcon( CASW_Marine* pMarine, int nHoldType )
 {
-	if( AllowedToPickup( pMarine ) )
+	if ( nHoldType == ASW_USE_HOLD_START )
+		return;
+
+	CASW_Weapon *pWeapon = GetAmmoUseUnits( pMarine );
+
+	if( pWeapon )
 	{
-		CASW_Weapon *pWeapon = pMarine->GetActiveASWWeapon();
 		int iAmmoType = pWeapon->GetPrimaryAmmoType();
 		int iGuns = pMarine->GetNumberOfWeaponsUsingAmmo( iAmmoType );
 		int iMaxAmmoCount = GetAmmoDef()->MaxCarry( iAmmoType, pMarine ) * iGuns;
 		int iBullets = pMarine->GetAmmoCount( iAmmoType );
 		int iAmmoCost = GetAmmoUnitCost( iAmmoType );
+		int iClipsToGive = CASW_Ammo_Drop_Shared::GetAmmoClipsToGive( iAmmoType );
 
-		pMarine->SetAmmoCount( MIN( iBullets + pWeapon->GetMaxClip1(), iMaxAmmoCount ), iAmmoType );
+		pMarine->SetAmmoCount( MIN( iBullets + pWeapon->GetMaxClip1() * iClipsToGive, iMaxAmmoCount ), iAmmoType );
 		m_iAmmoUnitsRemaining -= iAmmoCost;
 
 		pMarine->GetMarineSpeech()->Chatter(CHATTER_USE);
 
-		if ( iAmmoCost < 20 )
+		IGameEvent * event = gameeventmanager->CreateEvent( "ammo_pickup" );
+		if ( event )
 		{
-			EmitSound( "ASW_Ammobag.Pickup_sml" );
-			DispatchParticleEffect( "ammo_satchel_take_sml", GetAbsOrigin() + Vector( 0, 0, 4 ), vec3_angle );
-		}
-		else if ( iAmmoCost < 75 )
-		{
-			EmitSound( "ASW_Ammobag.Pickup_med" );
-			DispatchParticleEffect( "ammo_satchel_take_med", GetAbsOrigin() + Vector( 0, 0, 4 ), vec3_angle );
-		}
-		else
-		{
-			EmitSound( "ASW_Ammobag.Pickup_lrg" );
-			DispatchParticleEffect( "ammo_satchel_take_lrg", GetAbsOrigin() + Vector( 0, 0, 4 ), vec3_angle );
+			CASW_Player *pPlayer = pMarine->GetCommander();
+			event->SetInt( "userid", ( pPlayer ? pPlayer->GetUserID() : 0 ) );
+			event->SetInt( "entindex", pMarine->entindex() );
+
+			gameeventmanager->FireEvent( event );
 		}
 
 		if ( m_iAmmoUnitsRemaining <= 0 )
@@ -143,9 +147,16 @@ void CASW_Ammo_Drop::ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton )
 			BaseClass::Event_Killed( info );
 		}
 
-		// have the marine bend over to pick it up
-		pMarine->SetStopTime( gpGlobals->curtime + 1.0f );
-		pMarine->DoAnimationEvent( PLAYERANIMEVENT_PICKUP );
+		CASW_Marine *pDeployer = m_hDeployer.Get();
+
+		if ( pDeployer && pMarine != pDeployer && !m_bSuppliedAmmo )
+		{
+			m_bSuppliedAmmo = true;
+			//if ( pDeployer->GetCommander() )
+			//{
+			//	pDeployer->GetCommander()->AwardAchievement( ACHIEVEMENT_ASW_AMMO_RESUPPLY );
+			//}
+		}
 	}
 	else
 	{
@@ -183,30 +194,49 @@ int CASW_Ammo_Drop::GetAmmoUnitCost( int iAmmoType )
 	return CASW_Ammo_Drop_Shared::GetAmmoUnitCost( iAmmoType );
 }
 
-int CASW_Ammo_Drop::GetAmmoUseUnits( CASW_Marine *pMarine )
+CASW_Weapon* CASW_Ammo_Drop::GetAmmoUseUnits( CASW_Marine *pMarine )
 {
 	if ( pMarine )
 	{
 		CASW_Weapon *pWeapon = pMarine->GetActiveASWWeapon();
+		if ( !pWeapon || pWeapon->Classify() == CLASS_ASW_AMMO_SATCHEL )
+		{
+			//pWeapon
+			CASW_Weapon *pOtherWeapon = pMarine->GetASWWeapon( 0 );
+			if ( pOtherWeapon && pOtherWeapon->Classify() != CLASS_ASW_AMMO_SATCHEL )
+			{
+				pWeapon = pOtherWeapon;
+			}
+			else
+			{
+				pOtherWeapon = pMarine->GetASWWeapon( 1 );
+				if ( pOtherWeapon && pOtherWeapon->Classify() != CLASS_ASW_AMMO_SATCHEL )
+				{
+					pWeapon = pOtherWeapon;
+				}
+			}
+		}
 
 		if ( pWeapon && pWeapon->IsOffensiveWeapon() )
 		{
+			if ( pWeapon->Classify() == CLASS_ASW_CHAINSAW )
+				return NULL;
+
 			int iAmmoType = pWeapon->GetPrimaryAmmoType();
 			int iGuns = pMarine->GetNumberOfWeaponsUsingAmmo( iAmmoType );
 			int iMaxAmmoCount = GetAmmoDef()->MaxCarry( iAmmoType, pMarine ) * iGuns;
 			int iBullets = pMarine->GetAmmoCount( iAmmoType );
-			int iAmmoCost = GetAmmoUnitCost( iAmmoType );
+			int iAmmoCost = CASW_Ammo_Drop_Shared::GetAmmoUnitCost( iAmmoType );
 
 			if ( ( iBullets < iMaxAmmoCount ) && ( m_iAmmoUnitsRemaining >= iAmmoCost ) )
 			{
-				return iAmmoCost;
+				return pWeapon;
 			}
 		}
 	}
 
-	return 0;
+	return NULL;
 }
-
 int CASW_Ammo_Drop::GetWeaponAmmoInUnits( CASW_Marine *pMarine )
 {
 	if ( pMarine )
@@ -240,5 +270,5 @@ bool CASW_Ammo_Drop::NeedsAmmoMoreThan( CASW_Marine *pFirstMarine, CASW_Marine *
 bool CASW_Ammo_Drop::AllowedToPickup( CASW_Marine *pMarine )
 {
 	// if the marine can't use it, the use portion is zero
-	return ( GetAmmoUseUnits( pMarine ) > 0 );
+	return ( GetAmmoUseUnits( pMarine ) != NULL );
 }

@@ -17,6 +17,9 @@
 #include "cdll_int.h"
 #include "eiface.h"
 #include "igameevents.h"
+//#ifdef SWARM_DLL
+#include "missionchooser/iasw_mission_chooser.h"
+//#endif
 #ifdef _X360
 #include "ixboxsystem.h"
 #endif
@@ -65,6 +68,9 @@ public:
 	IVEngineServer * GetIVEngineServer() { return m_exts.m_pIVEngineServer; }
 	IServerGameDLL * GetIServerGameDLL() { return m_exts.m_pIServerGameDLL; }
 	IGameEventManager2 * GetIGameEventManager2() { return m_exts.m_pIGameEventManager2; }
+//#ifdef SWARM_DLL
+	IASW_Mission_Chooser * GetIASW_Mission_Chooser() { return m_exts.m_pIASW_Mission_Chooser; }
+//#endif
 #ifdef _X360
 	IXboxSystem * GetIXboxSystem() { return m_exts.m_pIXboxSystem; }
 	IXOnline * GetIXOnline() { return m_exts.m_pIXOnline; }
@@ -83,6 +89,9 @@ protected:
 		IVEngineServer *m_pIVEngineServer;
 		IServerGameDLL *m_pIServerGameDLL;
 		IGameEventManager2 *m_pIGameEventManager2;
+//#ifdef SWARM_DLL
+		IASW_Mission_Chooser* m_pIASW_Mission_Chooser;
+//#endif
 #ifdef _X360
 		IXboxSystem *m_pIXboxSystem;
 		IXOnline *m_pIXOnline;

@@ -9,7 +9,9 @@
 #include "vguimatsurface/imatsystemsurface.h"
 #include "asw_util_shared.h"
 #include "ammodef.h"
-//#include "asw_weapon_ammo_bag_shared.h"
+#include "c_asw_player.h"
+#include "asw_input.h"
+#include "asw_hud_use_icon.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -30,10 +32,13 @@ CUtlVector<C_ASW_Ammo_Drop*>	g_AmmoDrops;
 vgui::HFont C_ASW_Ammo_Drop::s_hAmmoFont = vgui::INVALID_FONT;
 
 C_ASW_Ammo_Drop::C_ASW_Ammo_Drop()
+	//: m_GlowObject( this, Vector( 0.0f, 0.4f, 0.75f ), 1.0f, false, true )
 {
 	m_iAmmoUnitsRemaining = DEFAULT_AMMO_DROP_UNITS;
 
 	g_AmmoDrops.AddToTail( this );
+
+	m_bEnoughAmmo = false;
 }
 
 
@@ -79,7 +84,7 @@ bool C_ASW_Ammo_Drop::GetUseAction(ASWUseAction &action, C_ASW_Marine *pUser)
 
 	if ( !AllowedToPickup( pUser ) )
 	{
-		if ( pUser->CanPickupPrimaryAmmo() )
+		if ( !m_bEnoughAmmo )
 		{
 			TryLocalize( "#asw_not_enough_ammo_drop", action.wszText, sizeof( action.wszText ) );
 		}
@@ -116,57 +121,29 @@ bool C_ASW_Ammo_Drop::GetUseAction(ASWUseAction &action, C_ASW_Marine *pUser)
 	return true;
 }
 
-void C_ASW_Ammo_Drop::CustomPaint(int ix, int iy, int alpha)
+void C_ASW_Ammo_Drop::CustomPaint(int ix, int iy, int alpha, vgui::Panel *pUseIcon)
 {
 	if (s_hAmmoFont == vgui::INVALID_FONT)
 	{
 		vgui::HScheme scheme = vgui::scheme()->LoadSchemeFromFile("resource/SwarmSchemeNew.res", "SwarmSchemeNew");
 		vgui::IScheme *pScheme = vgui::scheme()->GetIScheme(scheme);
 		if (pScheme)
-			s_hAmmoFont = vgui::scheme()->GetIScheme(scheme)->GetFont("DefaultSmall");
+			s_hAmmoFont = vgui::scheme()->GetIScheme(scheme)->GetFont("DefaultSmall", true);
 	}
 
 	if (s_hAmmoFont == vgui::INVALID_FONT || alpha <= 0)
 		return;
 
-	int r, g, b;
-	r = g = b = 255;
+	Color textColor( 255, 255, 255, 255 );
 
-	float fScale = ScreenHeight() / 768.0f;
-
-	int ft = vgui::surface()->GetFontTall(s_hAmmoFont);
-
-	// inset the ammo counter
-	ix += fScale * 3.0f;
-	iy += fScale * 3.0f;
-
-	const wchar_t *pwchAmmoDropLabel = g_pVGuiLocalize->Find( "#asw_ammo_label" );
-
-	char szAmmoPercent[ 64 ];
-	V_snprintf( szAmmoPercent, sizeof( szAmmoPercent ), "%d", GetAmmoUnitsRemaining() );
-	wchar_t wszAmmoPercent[ 64 ];
-	g_pVGuiLocalize->ConvertANSIToUnicode( szAmmoPercent, wszAmmoPercent, sizeof( wszAmmoPercent ) );
-
-	wchar_t wszBuff[ 64 ];
-	g_pVGuiLocalize->ConstructString( wszBuff, sizeof( wszBuff ), g_pVGuiLocalize->Find( "#asw_ammo_percent_amount" ), 1, wszAmmoPercent );
-
-	vgui::surface()->DrawSetTextFont( s_hAmmoFont );
-
-	// drop shadow
-	vgui::surface()->DrawSetTextColor( 0, 0, 0, alpha );
-	vgui::surface()->DrawSetTextPos( ix+1, iy+1 );
-	vgui::surface()->DrawPrintText( pwchAmmoDropLabel, V_wcslen( pwchAmmoDropLabel ) );
-
-	vgui::surface()->DrawSetTextPos( ix+1, iy+1+ft );
-	vgui::surface()->DrawPrintText( wszBuff, V_wcslen( wszBuff ) );
-
-	// actual text
-	vgui::surface()->DrawSetTextColor( r, g, b, alpha );
-	vgui::surface()->DrawSetTextPos( ix, iy );
-	vgui::surface()->DrawPrintText( pwchAmmoDropLabel, V_wcslen( pwchAmmoDropLabel ) );
-
-	vgui::surface()->DrawSetTextPos( ix, iy+ft );
-	vgui::surface()->DrawPrintText( wszBuff, V_wcslen( wszBuff ) );
+	if ( pUseIcon )
+	{
+		CASW_HUD_Use_Icon *pUseIconPanel = static_cast<CASW_HUD_Use_Icon*>(pUseIcon);
+		float flProgress = (float) GetAmmoUnitsRemaining() / 100.0f;
+		char szCountText[64];
+		Q_snprintf( szCountText, sizeof( szCountText ), "%d%%", MAX( GetAmmoUnitsRemaining(), 0 ) );
+		pUseIconPanel->CustomPaintProgressBar( ix, iy, alpha / 255.0f, flProgress, szCountText, s_hAmmoFont, textColor, "#asw_ammo_label" );
+	}
 }
 
 int C_ASW_Ammo_Drop::GetAmmoUnitCost( int iAmmoType )
@@ -174,11 +151,28 @@ int C_ASW_Ammo_Drop::GetAmmoUnitCost( int iAmmoType )
 	return CASW_Ammo_Drop_Shared::GetAmmoUnitCost( iAmmoType );
 }
 
-int C_ASW_Ammo_Drop::GetAmmoUseUnits( C_ASW_Marine *pMarine )
+C_ASW_Weapon* C_ASW_Ammo_Drop::GetAmmoUseUnits( C_ASW_Marine *pMarine )
 {
 	if ( pMarine )
 	{
-		C_ASW_Weapon *pWeapon = pMarine->GetActiveASWWeapon();
+		CASW_Weapon *pWeapon = pMarine->GetActiveASWWeapon();
+		if ( !pWeapon || pWeapon->Classify() == CLASS_ASW_AMMO_SATCHEL )
+		{
+			//pWeapon
+			C_ASW_Weapon *pOtherWeapon = pMarine->GetASWWeapon( 0 );
+			if ( pOtherWeapon && pOtherWeapon != pWeapon )
+			{
+				pWeapon = pOtherWeapon;
+			}
+			else
+			{
+				pOtherWeapon = pMarine->GetASWWeapon( 1 );
+				if ( pOtherWeapon && pOtherWeapon != pWeapon )
+				{
+					pWeapon = pOtherWeapon;
+				}
+			}
+		}
 
 		if ( pWeapon && pWeapon->IsOffensiveWeapon() )
 		{
@@ -186,20 +180,54 @@ int C_ASW_Ammo_Drop::GetAmmoUseUnits( C_ASW_Marine *pMarine )
 			int iGuns = pMarine->GetNumberOfWeaponsUsingAmmo( iAmmoType );
 			int iMaxAmmoCount = GetAmmoDef()->MaxCarry( iAmmoType, pMarine ) * iGuns;
 			int iBullets = pMarine->GetAmmoCount( iAmmoType );
-			int iAmmoCost = GetAmmoUnitCost( iAmmoType );
+			int iAmmoCost = CASW_Ammo_Drop_Shared::GetAmmoUnitCost( iAmmoType );
 
-			if ( ( iBullets < iMaxAmmoCount ) && ( m_iAmmoUnitsRemaining >= iAmmoCost ) )
+			m_bEnoughAmmo = m_iAmmoUnitsRemaining >= iAmmoCost;
+
+			if ( ( iBullets < iMaxAmmoCount ) && m_bEnoughAmmo )
 			{
-				return iAmmoCost;
+				return pWeapon;
 			}
 		}
 	}
 
-	return 0;
+	return NULL;
 }
 
 bool C_ASW_Ammo_Drop::AllowedToPickup( C_ASW_Marine *pMarine )
 {
 	// if the marine can't use it, the use portion is zero
-	return ( GetAmmoUseUnits( pMarine ) > 0 );
+	return ( GetAmmoUseUnits( pMarine ) != NULL );
+}
+
+void C_ASW_Ammo_Drop::OnDataChanged( DataUpdateType_t updateType )
+{
+	BaseClass::OnDataChanged( updateType );
+
+	if ( updateType == DATA_UPDATE_CREATED )
+	{
+		SetNextClientThink( CLIENT_THINK_ALWAYS );
+	}
+}
+
+void C_ASW_Ammo_Drop::ClientThink()
+{
+	bool bShouldGlow = false;
+	float flDistanceToMarineSqr = 0.0f;
+	float flWithinDistSqr = (ASW_MARINE_USE_RADIUS*4)*(ASW_MARINE_USE_RADIUS*4);
+
+	C_ASW_Player *pLocalPlayer = C_ASW_Player::GetLocalASWPlayer();
+	if ( pLocalPlayer && pLocalPlayer->GetMarine() && ASWInput()->GetUseGlowEntity() != this && AllowedToPickup( pLocalPlayer->GetMarine() ) )
+	{
+		flDistanceToMarineSqr = (pLocalPlayer->GetMarine()->GetAbsOrigin() - WorldSpaceCenter()).LengthSqr();
+		if ( flDistanceToMarineSqr < flWithinDistSqr )
+			bShouldGlow = true;
+	}
+
+	//m_GlowObject.SetRenderFlags( false, bShouldGlow );
+
+	//if ( m_GlowObject.IsRendering() )
+	//{
+	//	m_GlowObject.SetAlpha( MIN( 0.7f, (1.0f - (flDistanceToMarineSqr / flWithinDistSqr)) * 1.0f) );
+	//}
 }

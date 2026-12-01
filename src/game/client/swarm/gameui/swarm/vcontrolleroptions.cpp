@@ -114,7 +114,7 @@ void ControllerOptions::Activate()
 
 	SetGameUIActiveSplitScreenPlayerSlot( m_iActiveUserSlot );
 
-#if defined ( _GAMECONSOLE )
+#if defined ( _X360 )
 	vgui::Panel * firstPanel = FindChildByName( "BtnEditButtons" );
 	if ( firstPanel )
 	{
@@ -286,7 +286,7 @@ void ControllerOptions::ResetToDefaults( void )
 
 	engine->ExecuteClientCmd( "exec joy_preset_1.cfg" );
 
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	int iCtrlr = XBX_GetUserId( m_iActiveUserSlot );
 	UserProfileData const &upd = g_pMatchFramework->GetMatchSystem()->GetPlayerManager()
 		->GetLocalPlayer( iCtrlr )->GetPlayerProfileData();

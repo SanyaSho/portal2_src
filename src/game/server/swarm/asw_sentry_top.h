@@ -32,7 +32,7 @@ public:
 	void UpdateGoal();
 	void TurnToGoal(float deltatime);
 	void FindEnemy();
-	virtual bool IsValidEnemy( CAI_BaseNPC *pNPC ) { return true; }
+	virtual bool IsValidEnemy( CAI_BaseNPC *pNPC );
 	virtual void CheckFiring();
 	virtual void Fire( void );
 	virtual void MakeTracer( const Vector &vecTracerSrc, const trace_t &tr, int iTracerType );
@@ -94,6 +94,7 @@ public:
 
 protected:
 	// helper function used by FindEnemy
+	Vector GetEnemyVelocity( CBaseEntity *pEnemy = NULL );
 	virtual CAI_BaseNPC *SelectOptimalEnemy() ;
 
 	float m_flShootRange;

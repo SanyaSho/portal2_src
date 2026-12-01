@@ -19,8 +19,8 @@ CASW_VGUI_Fast_Reload::CASW_VGUI_Fast_Reload( vgui::Panel *pParent, const char *
 
 	m_flLastReloadProgress = 0;
 	m_flLastNextAttack = 0;
-	m_flLastActiveReloadStart = 0;
-	m_flLastActiveReloadEnd = 0;
+	m_flLastFastReloadStart = 0;
+	m_flLastFastReloadEnd = 0;
 }
 
 CASW_VGUI_Fast_Reload::~CASW_VGUI_Fast_Reload()
@@ -52,8 +52,8 @@ void CASW_VGUI_Fast_Reload::PositionBars( C_ASW_Weapon *pWeapon )
 	if ( !pWeapon )
 		return;
 
-	bool bFailure = pWeapon->m_bActiveReloadFailure;
-	bool bSuccess = pWeapon->m_bActiveReloadSuccess;
+	bool bFailure = pWeapon->m_bFastReloadFailure;
+	bool bSuccess = pWeapon->m_bFastReloadSuccess;
 
 	float flBGAlpha = 255.0f;
 	Color colorBG =		Color( 32, 32, 32, flBGAlpha );
@@ -86,8 +86,8 @@ void CASW_VGUI_Fast_Reload::PositionBars( C_ASW_Weapon *pWeapon )
 	if ( !bFailure && !bSuccess )
 	{
 		m_flLastReloadProgress = flProgress;
-		m_flLastActiveReloadStart = ((pWeapon->m_fFastReloadStart - fStart) / fTotalTime)+0.015f;
-		m_flLastActiveReloadEnd = ((pWeapon->m_fFastReloadEnd - fStart) / fTotalTime)-0.015f;
+		m_flLastFastReloadStart = ((pWeapon->m_fFastReloadStart - fStart) / fTotalTime)+0.015f;
+		m_flLastFastReloadEnd = ((pWeapon->m_fFastReloadEnd - fStart) / fTotalTime)-0.015f;
 	}
 	//Msg( "C: %f - %f - %f Reload Progress = %f\n", gpGlobals->curtime, fFastStart, fFastEnd, flProgress );
 
@@ -117,7 +117,7 @@ void CASW_VGUI_Fast_Reload::PositionBars( C_ASW_Weapon *pWeapon )
 	m_pProgress->SetBgColor( colorBar );
 	m_pProgress->SetAlpha( 255 * flAlphaFade );
 
-	m_pFastSection->SetBounds(iXPos+w*m_flLastActiveReloadStart, iYPos+3, w * (m_flLastActiveReloadEnd - m_flLastActiveReloadStart), t-6);
+	m_pFastSection->SetBounds(iXPos+w*m_flLastFastReloadStart, iYPos+3, w * (m_flLastFastReloadEnd - m_flLastFastReloadStart), t-6);
 	m_pProgress->SetBounds(iXPos+w*(MAX(m_flLastReloadProgress-0.01f,0)), 0, w*0.01f, t);
 }
 

@@ -31,7 +31,7 @@ CASW_VGUI_Ammo_List::CASW_VGUI_Ammo_List( vgui::Panel *pParent, const char *pEle
 		m_pAmmoCount[i]->SetContentAlignment(vgui::Label::a_northeast);
 		m_pAmmoIcon[i] = new vgui::ImagePanel( this, "AmmoIcon" );
 		m_pAmmoIcon[i]->SetShouldScaleImage(true);
-		m_pAmmoIcon[i]->SetImage( "swarm/HUD/ClipsIcon" );
+		m_pAmmoIcon[i]->SetImage( "hud/GameUI/hud_ammo_clip_empty" );
 		m_iAmmoCount[i] = 0;
 	}
 	// set names and images

@@ -25,9 +25,11 @@ public:
 	CASWHudObjective( const char *pElementName );
 	virtual void OnThink();
 	virtual void OnTick();
+	virtual void Init();
 	virtual void PerformLayout();		
 	virtual void LevelShutdown();
 	virtual bool ShouldDraw( void ) { return asw_draw_hud.GetBool() && CASW_HudElement::ShouldDraw(); }
+	void ShowObjectives( float fDuration );
 
 	void LayoutObjectives();
 	void UpdateObjectiveList();
@@ -38,6 +40,7 @@ public:
 	vgui::HFont m_hSmallFont;	
 	vgui::HFont m_hSmallGlowFont;
 	int m_iLastHeight;
+	bool IsSpectating();
 
 	C_ASW_Objective* GetObjective( int i );
 
@@ -50,6 +53,7 @@ protected:
 	bool m_bPlayMissionCompleteSequence;
 	int m_iObjectiveCompleteSequencePos;
 	int m_iNumObjectivesListed;
+	bool m_bShowObjectives;
 	vgui::Label* m_pCompleteLabel;
 	vgui::Label* m_pCompleteLabelBD;
 	CPanelAnimationVar( vgui::HFont, m_font, "ObjectiveFont", "Default" );
@@ -68,6 +72,8 @@ protected:
 	bool m_bObjectiveTitleEmpty[ASW_MAX_OBJECTIVES];
 	float m_flCurrentAlpha;
 	float m_fLastVisibleTime;
+	float m_flShowObjectivesTime;
+	bool m_bLastSpectating;
 
 	CPanelAnimationVarAliasType( int, m_nBlackBarTexture, "BlackBarTexture", "vgui/swarm/HUD/ASWHUDBlackBar", "textureid" );
 };

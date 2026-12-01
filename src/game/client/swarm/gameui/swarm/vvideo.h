@@ -15,6 +15,7 @@
 #define MAX_DYNAMIC_AA_MODES 10
 #define MAX_DYNAMIC_VIDEO_MODES 15
 
+class CNB_Header_Footer;
 
 namespace BaseModUI {
 
@@ -47,6 +48,8 @@ public:
 	virtual void OnNotifyChildFocus( vgui::Panel* child );
 	virtual void OnFlyoutMenuClose( vgui::Panel* flyTo );
 	virtual void OnFlyoutMenuCancelled();
+
+	virtual void PerformLayout();
 
 	Panel* NavigateBack();
 
@@ -81,6 +84,7 @@ private:
 	DropDownMenu		*m_drpAspectRatio;
 	DropDownMenu		*m_drpResolution;
 	DropDownMenu		*m_drpDisplayMode;
+	DropDownMenu		*m_drpLockMouse;
 	SliderControl		*m_sldFilmGrain;
 
 	BaseModHybridButton	*m_btnAdvanced;
@@ -93,6 +97,8 @@ private:
 	DropDownMenu		*m_drpQueuedMode;
 	DropDownMenu		*m_drpShaderDetail;
 	DropDownMenu		*m_drpCPUDetail;
+
+	CNB_Header_Footer *m_pHeaderFooter;
 
 	BaseModHybridButton	*m_btnUseRecommended;
 	BaseModHybridButton	*m_btnCancel;
@@ -122,6 +128,7 @@ private:
 	int		m_iGPUDetail;
 	int		m_iCPUDetail;
 	int		m_flFilmGrain;
+	bool	m_bLockMouse;
 
 	float	m_flFilmGrainInitialValue;
 

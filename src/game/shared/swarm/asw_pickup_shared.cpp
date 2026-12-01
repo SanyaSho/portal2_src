@@ -51,5 +51,9 @@ bool CASW_Pickup_Weapon::AllowedToPickup(CASW_Marine *pMarine)
 	// first check if the gamerules will allow it
 	bool bAllowed = ASWGameRules()->MarineCanPickup(pMarine->GetMarineResource(), GetWeaponClass(), szSwappingClass);
 
+#ifdef CLIENT_DLL
+	m_bSwappingWeapon = ( pWeapon != NULL );
+#endif
+
 	return bAllowed;
 }

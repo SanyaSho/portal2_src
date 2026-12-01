@@ -25,6 +25,10 @@
 #include "vgui/iinput.h"
 #include "inputsystem/iinputsystem.h"
 
+#ifdef SWARM_DLL
+#include "clientsteamcontext.h"
+#endif
+
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -1086,7 +1090,9 @@ CLocatorPanel::CLocatorPanel( Panel *parent, const char *name ) : EditablePanel(
 	m_textureID_ArrowDown = -1;
 	m_textureID_SimpleArrow = -1;
 
+#if defined ( PORTAL2 )
 	SetScheme( "basemodui_scheme" );
+#endif
 }
 
 //-----------------------------------------------------------------------------

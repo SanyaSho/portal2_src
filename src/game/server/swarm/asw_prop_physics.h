@@ -2,7 +2,7 @@
 #define _INCLUDED_ASW_PROP_PHYSICS_H
 
 #include "props.h"
-
+#include "asw_shareddefs.h"
 
 class CASW_Prop_Physics : public CPhysicsProp
 {
@@ -16,6 +16,8 @@ public:
 
 	static bool KickingVismonCallback( CBaseEntity *pPhysProp, CBasePlayer *pViewingPlayer );
 	static bool DetonateVismonCallback( CBaseEntity *pPhysProp, CBasePlayer *pViewingPlayer );
+
+	virtual Class_T		Classify( void ) { return (Class_T) CLASS_ASW_PHYSICS_PROP; }
 
 protected:
 	virtual void	OnBreak( const Vector &vecVelocity, const AngularImpulse &angVel, CBaseEntity *pBreaker );

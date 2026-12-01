@@ -16,6 +16,7 @@
 #include <vgui_controls/Panel.h>
 #include <vgui/ILocalize.h>
 #include "c_asw_sentry_base.h"
+#include "asw_hud_use_icon.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -31,6 +32,7 @@ enum
 IMPLEMENT_CLIENTCLASS_DT( C_ASW_TeslaTrap, DT_ASW_TeslaTrap, CASW_TeslaTrap )
 	RecvPropInt( RECVINFO( m_iTrapState )),
 	RecvPropInt( RECVINFO( m_iAmmo )),
+	RecvPropInt( RECVINFO( m_iMaxAmmo )),
 	RecvPropFloat( RECVINFO( m_flRadius )),
 	RecvPropFloat( RECVINFO( m_flDamage )),
 	RecvPropFloat( RECVINFO( m_flNextFullChargeTime )),
@@ -177,7 +179,7 @@ int C_ASW_TeslaTrap::GetTeslaIconTextureID()
 	{
 		// load the textures
 		s_nTeslaIconTextureID = vgui::surface()->CreateNewTextureID();		
-		vgui::surface()->DrawSetTextureFile( s_nTeslaIconTextureID, "vgui/swarm/UseIcons/UseIconSentry", true, false);
+		vgui::surface()->DrawSetTextureFile( s_nTeslaIconTextureID, "vgui/swarm/EquipIcons/EquipTeslaTrap", true, false);
 		s_bLoadedTeslaIcon = true;
 	}
 
@@ -195,62 +197,43 @@ bool C_ASW_TeslaTrap::GetUseAction(ASWUseAction &action, C_ASW_Marine *pUser)
 	TryLocalize( "#asw_tesla_ammo", action.wszText, sizeof( action.wszText ) );
 	action.UseTarget = this;
 	action.fProgress = -1;
-	action.UseIconRed = 255;
-	action.UseIconGreen = 255;
-	action.UseIconBlue = 255;
+	action.UseIconRed = 66;
+	action.UseIconGreen = 142;
+	action.UseIconBlue = 192;
 	action.bShowUseKey = false;
 	action.iInventorySlot = -1;
 	return true;
 }
 
-void C_ASW_TeslaTrap::CustomPaint(int ix, int iy, int alpha)
+void C_ASW_TeslaTrap::CustomPaint(int ix, int iy, int alpha, vgui::Panel *pUseIcon)
 {
-	if ( C_ASW_Sentry_Base::s_hAmmoFont == vgui::INVALID_FONT)
+	if ( !m_bAssembled )
+		return;
+
+	if (C_ASW_Sentry_Base::s_hAmmoFont == vgui::INVALID_FONT)
 	{
 		vgui::HScheme scheme = vgui::scheme()->LoadSchemeFromFile("resource/SwarmSchemeNew.res", "SwarmSchemeNew");
 		vgui::IScheme *pScheme = vgui::scheme()->GetIScheme(scheme);
 		if (pScheme)
-			C_ASW_Sentry_Base::s_hAmmoFont = vgui::scheme()->GetIScheme(scheme)->GetFont("DefaultSmall");
+			C_ASW_Sentry_Base::s_hAmmoFont = vgui::scheme()->GetIScheme(scheme)->GetFont("DefaultSmall", true);
 	}
 
 	if (C_ASW_Sentry_Base::s_hAmmoFont == vgui::INVALID_FONT || alpha <= 0)
 		return;
 
-	int r, g, b;
-	r = g = b = 255;
-	if (GetAmmo() < 50)	// make ammo counter red if we're low
-		g = b = 0;
+	int nAmmo = MAX( 0, GetAmmo() );
+	Color textColor( 255, 255, 255, 255 );
+	if ( nAmmo < 10 )
+	{
+		textColor = Color( 255, 255, 0, 255 );
+	}
 
-	float fScale = ScreenHeight() / 768.0f;
-
-	int ft = vgui::surface()->GetFontTall(C_ASW_Sentry_Base::s_hAmmoFont);
-
-	// inset the ammo counter
-	ix += fScale * 3.0f;
-	iy += fScale * 3.0f;
-
-	const wchar_t *pwchAmmoDropLabel = g_pVGuiLocalize->Find( "#asw_ammo_label" );
-
-	char szAmmoPercent[ 64 ];
-	V_snprintf( szAmmoPercent, sizeof( szAmmoPercent ), "%d", GetAmmo() );
-	wchar_t wszAmmoPercent[ 64 ];
-	g_pVGuiLocalize->ConvertANSIToUnicode( szAmmoPercent, wszAmmoPercent, sizeof( wszAmmoPercent ) );
-
-	vgui::surface()->DrawSetTextFont( C_ASW_Sentry_Base::s_hAmmoFont );
-
-	// drop shadow
-	vgui::surface()->DrawSetTextColor( 0, 0, 0, alpha );
-	vgui::surface()->DrawSetTextPos( ix+1, iy+1 );
-	vgui::surface()->DrawPrintText( pwchAmmoDropLabel, V_wcslen( pwchAmmoDropLabel ) );
-
-	vgui::surface()->DrawSetTextPos( ix+1, iy+1+ft );
-	vgui::surface()->DrawPrintText( wszAmmoPercent, V_wcslen( wszAmmoPercent ) );
-
-	// actual text
-	vgui::surface()->DrawSetTextColor( r, g, b, alpha );
-	vgui::surface()->DrawSetTextPos( ix, iy );
-	vgui::surface()->DrawPrintText( pwchAmmoDropLabel, V_wcslen( pwchAmmoDropLabel ) );
-
-	vgui::surface()->DrawSetTextPos( ix, iy+ft );
-	vgui::surface()->DrawPrintText( wszAmmoPercent, V_wcslen( wszAmmoPercent ) );
+	if ( pUseIcon )
+	{
+		CASW_HUD_Use_Icon *pUseIconPanel = static_cast<CASW_HUD_Use_Icon*>(pUseIcon);
+		float flProgress = (float) nAmmo / (float) GetMaxAmmo();
+		char szCountText[64];
+		Q_snprintf( szCountText, sizeof( szCountText ), "%d", MAX( nAmmo, 0 ) );
+		pUseIconPanel->CustomPaintProgressBar( ix, iy, alpha / 255.0f, flProgress, szCountText, C_ASW_Sentry_Base::s_hAmmoFont, textColor, "#asw_ammo_label" );
+	}
 }

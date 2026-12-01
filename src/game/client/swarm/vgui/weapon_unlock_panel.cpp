@@ -62,6 +62,12 @@ void WeaponUnlockPanel::OnThink()
 		Vector vecPos = Vector( -275.0, 0.0, 170.0 );
 		QAngle angRot = QAngle( 32.0, 0.0, 0.0 );
 
+		CASW_WeaponInfo* pWeaponData = ASWEquipmentList()->GetWeaponDataFor( m_szWeaponClass );
+		if ( pWeaponData )
+		{
+			vecPos.z += pWeaponData->m_flModelPanelZOffset;
+		}
+
 		Vector vecBoundsMins, vecBoundsMax;
 		m_pItemModelPanel->GetBoundingBox( vecBoundsMins, vecBoundsMax );
 		int iMaxBounds = -vecBoundsMins.x + vecBoundsMax.x;
@@ -111,14 +117,19 @@ void WeaponUnlockPanel::UpdateWeaponDetails()
 		m_pItemModelPanel->SetMDL( pWeaponData->szWorldModel );
 	}
 
-	//m_pItemModelPanel->SetSkin( pScriptCreatedItem->GetInventoryModelSkin() );
+	int nSkin = 0;
+	if ( pWeaponData->m_iDisplayModelSkin > 0 )
+		nSkin = pWeaponData->m_iDisplayModelSkin;
+	else
+		nSkin = pWeaponData->m_iPlayerModelSkin;
+
+	m_pItemModelPanel->SetSkin( nSkin );
 	m_pItemModelPanel->SetModelAnim( m_pItemModelPanel->FindAnimByName( "idle" ) );
 	m_pItemModelPanel->m_bShouldPaint = true;
 	m_pItemModelPanel->SetVisible( true );
 
 	m_pUnlockLabel->SetVisible( true );
 	m_pWeaponLabel->SetVisible( true );
-	m_pLevelRequirementLabel->SetVisible( true );
 
 	
 	int iRequiredLevel = pPlayer->GetWeaponLevelRequirement( m_szWeaponClass );
@@ -128,12 +139,14 @@ void WeaponUnlockPanel::UpdateWeaponDetails()
 		m_pUnlockLabel->SetText( "#asw_weapon_unlocked" );
 		m_pLockedIcon->SetVisible( false );
 		m_pLockedBG->SetVisible( true );
+		m_pLevelRequirementLabel->SetVisible( false );
 	}
 	else
 	{
 		m_pUnlockLabel->SetText( "#asw_next_weapon_unlock" );
 		m_pLockedIcon->SetVisible( true );
 		m_pLockedBG->SetVisible( true );
+		m_pLevelRequirementLabel->SetVisible( true );
 	}
 	m_pWeaponLabel->SetText( pWeaponData->szEquipLongName );
 	

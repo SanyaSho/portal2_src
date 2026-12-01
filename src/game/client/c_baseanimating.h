@@ -640,6 +640,11 @@ protected:
 	// True if bone setup should latch bones for demo polish subsystem
 	bool							m_bBonePolishSetup;
 
+#ifdef SWARM_DLL
+	CBoneMergeCache					*m_pBoneMergeCache;	// This caches the strcmp lookups that it has to do
+														// when merg
+#endif
+
 	virtual bool UpdateBlending( int flags, const RenderableInstance_t &instance );
 	
 	void CheckIfEntityShouldForceRTTShadows( void );
@@ -652,8 +657,10 @@ private:
 
 	float							m_flOldModelScale;
 	int								m_nOldSequence;
+#ifndef SWARM_DLL
 	CBoneMergeCache					*m_pBoneMergeCache;	// This caches the strcmp lookups that it has to do
 														// when merg
+#endif
 	
 	CUtlVector< matrix3x4a_t, CUtlMemoryAligned<matrix3x4a_t,16> >		m_CachedBoneData; // never access this directly. Use m_BoneAccessor.
 	float							m_flLastBoneSetupTime;
@@ -745,6 +752,11 @@ public:
 	// returns true if we are of type C_ClientRagdoll
 	virtual bool					IsClientRagdoll() const { return true; }
 
+#ifdef SWARM_DLL
+protected:
+	bool m_bReleaseRagdoll;
+#endif
+
 private:
 	int m_iCurrentFriction;
 	int m_iMinFriction;
@@ -753,7 +765,9 @@ private:
 	float m_flFrictionTime;
 
 	int  m_iFrictionAnimState;
+#ifndef SWARM_DLL
 	bool m_bReleaseRagdoll;
+#endif
 
 	bool m_bFadingOut;
 

@@ -224,6 +224,10 @@ bool CAI_ASW_FlinchBehavior::ShouldStumble( const CTakeDamageInfo &info )
 	if ( ( info.GetDamageType() & DMG_BLAST ) != 0 )
 		return true;
 
+	// dots never cause flinching
+	if ( ( info.GetDamageType() & DMG_DIRECT ) != 0 )
+		return false;
+
 	if ( info.GetAttacker() && info.GetAttacker()->Classify() == CLASS_ASW_MARINE )
 	{
 		CASW_Marine *pMarine = assert_cast<CASW_Marine*>( info.GetAttacker() );

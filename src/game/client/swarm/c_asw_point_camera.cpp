@@ -26,10 +26,12 @@ void C_ASW_PointCamera::ApplyStimCamSettings()
 	m_FOV = 90;
 	m_bFogEnable = true;
 	m_bUseScreenAspectRatio = false;
-	m_flFogStart = 2048;
-	m_flFogEnd = 4096;
+	m_flFogStart = 400;
+	m_flFogEnd = 800;
 	m_FogColor.r = 0;
 	m_FogColor.g = 0;
 	m_FogColor.b = 0;
 	m_Resolution = 0;
+	m_bNoSky = true;
+	m_fBrightness = 0.125f;
 }

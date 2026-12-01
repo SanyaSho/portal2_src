@@ -58,7 +58,9 @@ public:
 
 private:
 	DECLARE_DATADESC();
-
+#ifdef _XBOX
+protected:
+#endif
 	DEFINE_CUSTOM_AI;
 };
 

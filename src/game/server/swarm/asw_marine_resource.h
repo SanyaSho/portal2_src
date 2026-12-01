@@ -47,7 +47,7 @@ public:
 	CNetworkVar( int, m_iServerFiring );
 
 	// stats
-	CNetworkVar( int, m_iShotsFired );	
+	int m_iShotsFired;	
 	int m_iShotsMissed;
 	int m_iPlayerShotsFired;	// NOTE: player shots are not increased if you hit a junk item (so accuracy is only based on alien hits and misses)
 	int m_iPlayerShotsMissed;
@@ -55,8 +55,13 @@ public:
 	float m_fDamageTaken;
 	CNetworkVar( int, m_iAliensKilled );
 	int m_iAliensKilledByBouncingBullets;
+	int m_iAliensKilledSinceLastFriendlyFireIncident;
+	bool m_bAwardedFFPartialAchievement;
+	bool m_bAwardedHealBeaconAchievement;
+	bool m_bDealtNonMeleeDamage;
 	Vector m_vecOutOfAmmoSpot;
 	int m_iHealCount;	// how many times this marine received a heal
+	int m_iDamageTakenDuringHack;
 
 	CNetworkVarEmbedded( CTimeline, m_TimelineFriendlyFire );
 	CNetworkVarEmbedded( CTimeline, m_TimelineKillsTotal );
@@ -71,6 +76,9 @@ public:
 	virtual int				ShouldTransmit( const CCheckTransmitInfo *pInfo );
 	void SetCommander(CASW_Player* commander);
 	CASW_Player* GetCommander();
+
+	void GetDisplayName( char *pwchDisplayName, int nMaxBytes );
+
 	void SetMarineEntity(CASW_Marine* marine);
 	CASW_Marine* GetMarineEntity();
 	void SetProfileIndex(int ProfileIndex);
@@ -118,6 +126,14 @@ public:
 	int m_iGrubKills;
 	int m_iBarrelKills;
 	int m_iFiresPutOut;
+	bool m_bDidFastReloadsInARow;
+	bool m_bDamageAmpMedal;
+	bool m_bKilledBoomerEarly;
+	bool m_bStunGrenadeMedal;
+	bool m_bFreezeGrenadeMedal;
+	bool m_bDodgedRanger;
+	bool m_bProtectedTech;
+	bool m_bMeleeParasiteKill;
 	int m_iAliensKicked;
 	int m_iFastDoorHacks;
 	int m_iFastComputerHacks;
@@ -125,6 +141,8 @@ public:
 
 	// medals awarded during the debrief
 	CNetworkString( m_MedalsAwarded, 255 );
+	bool m_bAwardedMedals;
+	CUtlVector<int>	m_aAchievementsEarned;
 
 	// char array of medals awarded (used for stats upload)
 	CUtlVector<unsigned char> m_CharMedals;

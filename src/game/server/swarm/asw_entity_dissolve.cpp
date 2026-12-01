@@ -3,6 +3,7 @@
 #include "baseanimating.h"
 #include "physics_prop_ragdoll.h"
 #include "ai_basenpc.h"
+#include "particle_parse.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -17,9 +18,9 @@ static const char *s_pElectroThinkContext = "ElectroThinkContext";
 #define ASW_DISSOLVE_FADE_IN_START_TIME			0.0f
 #define ASW_DISSOLVE_FADE_IN_END_TIME			1.0f
 #define ASW_DISSOLVE_FADE_OUT_MODEL_START_TIME	1.0f
-#define ASW_DISSOLVE_FADE_OUT_MODEL_END_TIME	1.25f
+#define ASW_DISSOLVE_FADE_OUT_MODEL_END_TIME	2.5f
 #define ASW_DISSOLVE_FADE_OUT_START_TIME		1.0f
-#define ASW_DISSOLVE_FADE_OUT_END_TIME			1.25f
+#define ASW_DISSOLVE_FADE_OUT_END_TIME			2.5f
 
 //-----------------------------------------------------------------------------
 // Model 
@@ -101,7 +102,11 @@ void CASW_Entity_Dissolve::Spawn()
 {
 	BaseClass::Spawn();
 	Precache();
-	UTIL_SetModel( this, STRING( GetModelName() ) );
+
+	if ( NULL_STRING != GetModelName() )
+	{
+		UTIL_SetModel( this, STRING( GetModelName() ) );
+	}
 
 	if ( (m_nDissolveType == ENTITY_DISSOLVE_ELECTRICAL) || (m_nDissolveType == ENTITY_DISSOLVE_ELECTRICAL_LIGHT) )
 	{
@@ -232,7 +237,12 @@ CASW_Entity_Dissolve *CASW_Entity_Dissolve::Create( CBaseEntity *pTarget, const 
 		}
 	}
 
-	pDissolve->SetModelName( AllocPooledString(pMaterialName) );
+	if ( nDissolveType == ENTITY_DISSOLVE_NORMAL ) // this is used by the biomass
+	{
+		DispatchParticleEffect( "biomass_dissolve", PATTACH_ABSORIGIN, pTarget );
+	}
+
+	//pDissolve->SetModelName( AllocPooledString(pMaterialName) );
 	pDissolve->AttachToEntity( pTarget );
 	pDissolve->SetStartTime( flStartTime );
 	pDissolve->Spawn();

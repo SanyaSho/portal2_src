@@ -12,7 +12,6 @@ class C_ASW_Computer_Area : public C_ASW_Use_Area
 	DECLARE_CLIENTCLASS();
 public:
 	C_ASW_Computer_Area();
-	void OnDataChanged( DataUpdateType_t updateType );
 
 	bool IsLocked() { return m_bIsLocked; }
 	int GetHackLevel() { return m_iHackLevel; }
@@ -22,19 +21,21 @@ public:
 	
 	// accessors for icons
 	int GetLockedIconTextureID();
-	const char* GetLockedIconText() { return m_szLockedIconText; }
+	const char* GetLockedIconText() { return "#asw_attempt_access"; }
 	int GetOpenIconTextureID();
-	const char* GetOpenIconText() { return m_szOpenIconText; }
+	const char* GetOpenIconText() { return "#asw_open"; }
 	int GetCloseIconTextureID();
-	const char* GetCloseIconText() { return m_szCloseIconText; }
+	const char* GetCloseIconText() { return "#asw_close"; }
 	int GetUseIconTextureID();
-	const char* GetUseIconText() { return m_szUseIconText; }
+	const char* GetUseIconText() { return "#asw_access_terminal"; }
 	int GetHackIconTextureID();
-	const char* GetHackIconText() { return m_szHackIconText; }
+	const char* GetHackIconText() { return "#asw_access_terminal"; }
+	int GetUseIconPDATextureID();
+	const char* GetUseIconPDAText() { return "#asw_access_pda"; }
 
 	virtual float GetTumblerProgress(C_ASW_Marine *pUser);
 	virtual bool GetUseAction(ASWUseAction &action, C_ASW_Marine *pUser);
-	virtual void CustomPaint(int ix, int iy, int alpha) { }
+	virtual void CustomPaint( int ix, int iy, int alpha, vgui::Panel *pUseIcon ) { }
 	virtual C_BaseEntity* GetGlowEntity() { return m_hPanelProp.Get(); }
 
 	int GetNumMenuOptions();
@@ -73,7 +74,6 @@ public:
 	CNetworkVar(float, m_fHackProgress);
 
 	bool IsWaitingForInput( void ) const { return m_bWaitingForInput; }
-
 	int m_iActiveCam;
 
 	// does this computer area represent a PDA instead of a typical computer?
@@ -82,8 +82,6 @@ public:
 	void PlayPositiveSound(C_ASW_Player *pPlayer);
 	void PlayNegativeSound(C_ASW_Player *pPlayer);
 	float m_fLastPositiveSoundTime;
-
-	CNetworkHandle( C_BaseEntity, m_hPanelProp );
 
 protected:
 	bool m_bIsLocked;
@@ -94,30 +92,23 @@ protected:
 	C_ASW_Computer_Area( const C_ASW_Computer_Area & ); // not defined, not accessible		
 
 	// icons used to interact with computers
-	char m_szLockedIconTexture[96];
-	char m_szLockedIconText[32];
 	static bool s_bLoadedLockedIconTexture;
 	static int s_nLockedIconTextureID;
 
-	char m_szOpenIconTexture[96];
-	char m_szOpenIconText[32];
 	static bool s_bLoadedOpenIconTexture;
 	static int s_nOpenIconTextureID;
 
-	char m_szCloseIconTexture[96];
-	char m_szCloseIconText[32];
 	static bool s_bLoadedCloseIconTexture;
 	static int s_nCloseIconTextureID;
 
-	char m_szUseIconTexture[96];
-	char m_szUseIconText[32];
 	static bool s_bLoadedUseIconTexture;
 	static int s_nUseIconTextureID;
 
-	char m_szHackIconTexture[96];
-	char m_szHackIconText[32];
 	static bool s_bLoadedHackIconTexture;
 	static int s_nHackIconTextureID;
+
+	static bool s_bLoadedUseIconPDA;
+	static int s_nUseIconPDA;
 };
 
 #endif /* _DEFINED_C_ASW_COMPUTER_AREA_H */

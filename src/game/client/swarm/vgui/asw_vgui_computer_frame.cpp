@@ -10,6 +10,7 @@
 #include <vgui_controls/ImagePanel.h>
 #include "ImageButton.h"
 #include "controller_focus.h"
+#include "asw_gamerules.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -19,6 +20,8 @@ CASW_VGUI_Computer_Frame::CASW_VGUI_Computer_Frame( vgui::Panel *pParent, const 
 	CASW_VGUI_Ingame_Panel(),
 	m_pHackComputer( pHackComputer )
 {
+	m_bHideLogoffButton = false;
+
 	SetKeyBoardInputEnabled(true);
 	m_fLastThinkTime = gpGlobals->curtime;
 	m_pCurrentPanel = NULL;
@@ -172,7 +175,8 @@ void CASW_VGUI_Computer_Frame::PerformLayout()
 		m_pMenuPanel->InvalidateLayout(true);
 
 	m_pLogoffLabel->SetSize(128 * m_fScale, 28 * m_fScale);
-	m_pLogoffLabel->SetPos(w*0.05, h*0.9);
+	//m_pLogoffLabel->SetPos(w*0.05, h*0.9);
+	m_pLogoffLabel->SetPos( w * 0.75, h*0.9 );
 	m_pLogoffLabel->SetZPos(200);
 }
 
@@ -185,7 +189,7 @@ void CASW_VGUI_Computer_Frame::ApplySchemeSettings(vgui::IScheme *pScheme)
 	SetBgColor( Color(0,0,0,255) );
 	SetMouseInputEnabled(true);
 
-	vgui::HFont LabelFont = pScheme->GetFont( "Verdana", IsProportional() );
+	vgui::HFont LabelFont = pScheme->GetFont( "Default", IsProportional() );
 	Color white(255,255,255,255);
 	Color blue(19,20,40, 255);
 	m_pLogoffLabel->SetFont(LabelFont);
@@ -238,7 +242,9 @@ void CASW_VGUI_Computer_Frame::OnThink()
 		}
 	}
 
-	if (m_pLogoffLabel->IsCursorOver())
+	m_pLogoffLabel->SetVisible( !IsPDA() && !m_bHideLogoffButton );
+
+	if (m_pLogoffLabel->IsCursorOver() && m_pLogoffLabel->IsVisible() )
 	{
 		m_pLogoffLabel->SetBgColor(Color(255,255,255,255));
 		m_pLogoffLabel->SetFgColor(Color(0,0,0,255));
@@ -293,7 +299,7 @@ void CASW_VGUI_Computer_Frame::PaintBackground()
 
 bool CASW_VGUI_Computer_Frame::MouseClick(int x, int y, bool bRightClick, bool bDown)
 {
-	if (m_pLogoffLabel->IsCursorOver())
+	if (m_pLogoffLabel->IsCursorOver() && m_pLogoffLabel->IsVisible() )
 	{
 		C_ASW_Player *pPlayer = C_ASW_Player::GetLocalASWPlayer();
 		if (pPlayer)
@@ -356,4 +362,22 @@ void CASW_VGUI_Computer_Container::PerformLayout()
 void CASW_VGUI_Computer_Container::ApplySchemeSettings(vgui::IScheme *scheme)
 {
 	BaseClass::ApplySchemeSettings(scheme);
+}
+
+void CASW_VGUI_Computer_Container::OnThink()
+{
+	BaseClass::OnThink();
+
+	float fDeathCamInterp = ASWGameRules()->GetMarineDeathCamInterp();
+
+	if ( fDeathCamInterp > 0.0f && GetAlpha() >= 255 )
+	{
+		SetAlpha( 254 );
+		vgui::GetAnimationController()->RunAnimationCommand(this, "Alpha", 0, 0, 0.5f, vgui::AnimationController::INTERPOLATOR_LINEAR);
+	}
+	else if ( fDeathCamInterp <= 0.0f && GetAlpha() <= 0 )
+	{
+		SetAlpha( 1 );
+		vgui::GetAnimationController()->RunAnimationCommand(this, "Alpha", 255, 0, 0.5f, vgui::AnimationController::INTERPOLATOR_LINEAR);
+	}
 }

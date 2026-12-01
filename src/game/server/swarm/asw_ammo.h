@@ -34,7 +34,7 @@ public:
 
 	virtual void Spawn( void );
 	virtual void Precache( void );
-	virtual void ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton );	// player has used this item
+	virtual void ActivateUseIcon( CASW_Marine* pMarine, int nHoldType );	// player has used this item
 
 	// Classification
 	virtual Class_T		Classify( void ) { return (Class_T) CLASS_ASW_AMMO_RIFLE; }
@@ -49,7 +49,7 @@ public:
 
 	virtual void Spawn( void );
 	virtual void Precache( void );
-	virtual void ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton );	// player has used this item
+	virtual void ActivateUseIcon( CASW_Marine* pMarine, int nHoldType );	// player has used this item
 
 	// Classification
 	virtual Class_T		Classify( void ) { return (Class_T) CLASS_ASW_AMMO_AUTOGUN; }
@@ -64,7 +64,7 @@ public:
 
 	virtual void Spawn( void );
 	virtual void Precache( void );
-	virtual void ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton );	// player has used this item
+	virtual void ActivateUseIcon( CASW_Marine* pMarine, int nHoldType );	// player has used this item
 
 	// Classification
 	virtual Class_T		Classify( void ) { return (Class_T) CLASS_ASW_AMMO_SHOTGUN; }
@@ -79,7 +79,7 @@ public:
 
 	virtual void Spawn( void );
 	virtual void Precache( void );
-	virtual void ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton );	// player has used this item
+	virtual void ActivateUseIcon( CASW_Marine* pMarine, int nHoldType );	// player has used this item
 
 	// Classification
 	virtual Class_T		Classify( void ) { return (Class_T) CLASS_ASW_AMMO_ASSAULT_SHOTGUN; }
@@ -94,7 +94,7 @@ public:
 
 	virtual void Spawn( void );
 	virtual void Precache( void );
-	virtual void ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton );	// player has used this item
+	virtual void ActivateUseIcon( CASW_Marine* pMarine, int nHoldType );	// player has used this item
 
 	// Classification
 	virtual Class_T		Classify( void ) { return (Class_T) CLASS_ASW_AMMO_PISTOL; }
@@ -109,7 +109,7 @@ public:
 
 	virtual void Spawn( void );
 	virtual void Precache( void );
-	virtual void ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton );	// player has used this item
+	virtual void ActivateUseIcon( CASW_Marine* pMarine, int nHoldType );	// player has used this item
 
 	// Classification
 	virtual Class_T		Classify( void ) { return (Class_T) CLASS_ASW_AMMO_PISTOL; }
@@ -124,7 +124,7 @@ public:
 
 	virtual void Spawn( void );
 	virtual void Precache( void );
-	virtual void ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton );	// player has used this item
+	virtual void ActivateUseIcon( CASW_Marine* pMarine, int nHoldType );	// player has used this item
 
 	// Classification
 	virtual Class_T		Classify( void ) { return (Class_T) CLASS_ASW_AMMO_MINING_LASER; }
@@ -139,7 +139,7 @@ public:
 
 	virtual void Spawn( void );
 	virtual void Precache( void );
-	virtual void ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton );	// player has used this item
+	virtual void ActivateUseIcon( CASW_Marine* pMarine, int nHoldType );	// player has used this item
 
 	// Classification
 	virtual Class_T		Classify( void ) { return (Class_T) CLASS_ASW_AMMO_RAILGUN; }
@@ -154,7 +154,7 @@ public:
 
 	virtual void Spawn( void );
 	virtual void Precache( void );
-	virtual void ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton );	// player has used this item
+	virtual void ActivateUseIcon( CASW_Marine* pMarine, int nHoldType );	// player has used this item
 
 	// Classification
 	virtual Class_T		Classify( void ) { return (Class_T) CLASS_ASW_AMMO_CHAINSAW; }
@@ -169,7 +169,7 @@ public:
 
 	virtual void Spawn( void );
 	virtual void Precache( void );
-	virtual void ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton );	// player has used this item
+	virtual void ActivateUseIcon( CASW_Marine* pMarine, int nHoldType );	// player has used this item
 
 	// Classification
 	virtual Class_T		Classify( void ) { return (Class_T) CLASS_ASW_AMMO_PDW; }

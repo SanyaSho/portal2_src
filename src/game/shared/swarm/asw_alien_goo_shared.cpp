@@ -56,8 +56,6 @@ LINK_ENTITY_TO_CLASS( asw_alien_goo, CASW_Alien_Goo );
 PRECACHE_WEAPON_REGISTER(asw_alien_goo);
 #endif
 
-#define ASW_GOO_MODEL "models/swarm/AlienGoo/tendril256a.mdl"
-
 #ifndef CLIENT_DLL
 
 //---------------------------------------------------------
@@ -202,16 +200,18 @@ void CASW_Alien_Goo::Event_Killed( const CTakeDamageInfo &info )
 
 void CASW_Alien_Goo::Precache()
 {
-	if ( GetModelName() == NULL_STRING )
-	{
-		Msg( "%s at (%.3f, %.3f, %.3f) has no model name!\n", GetClassname(), GetAbsOrigin().x, GetAbsOrigin().y, GetAbsOrigin().z );
-		SetModelName( AllocPooledString( "models/error.mdl" ) );
-	}
+	PrecacheModel( "models/aliens/biomass/biomasshelix.mdl" );
+	PrecacheModel( "models/aliens/biomass/biomassl.mdl" );
+	PrecacheModel( "models/aliens/biomass/biomasss.mdl" );
+	PrecacheModel( "models/aliens/biomass/biomassu.mdl" );
 
-	PrecacheModel( STRING( GetModelName() ) );
 	PrecacheScriptSound("ASWGoo.GooLoop");
 	PrecacheScriptSound("ASWGoo.GooScream");
+	PrecacheScriptSound("ASWGoo.GooDissolve");	
 	PrecacheScriptSound("ASWFire.AcidBurn");	
+	PrecacheParticleSystem( "biomass_dissolve" );
+	PrecacheParticleSystem( "acid_touch" );
+	PrecacheParticleSystem( "grubsack_death" );
 	UTIL_PrecacheOther( "asw_grub" );
 
 	BaseClass::Precache();
@@ -231,7 +231,7 @@ int CASW_Alien_Goo::OnTakeDamage( const CTakeDamageInfo &info )
 	}
 
 	// goo is only damaged by fire!
-	if (!(info.GetDamageType() & DMG_BURN))
+	if ( !( info.GetDamageType() & DMG_BURN ) && !( info.GetDamageType() & DMG_ENERGYBEAM ) )
 		return 0;
 
 	// notify the marine that he's hurting this, so his accuracy doesn't drop
@@ -409,13 +409,15 @@ void CASW_Alien_Goo::GooAcidTouch(CBaseEntity* pOther)
 			VectorNormalize( killDir );
 
 			info.SetDamageForce( killDir );
-			info.SetDamagePosition( GetAbsOrigin() );
+			Vector vecDamagePos = pOther->GetAbsOrigin() -killDir * 32.0f;
+			info.SetDamagePosition( vecDamagePos );
 			pOther->TakeDamage(info);
 
 			EmitSound("ASWFire.AcidBurn");
 
 			CEffectData	data;			
-			data.m_vOrigin = pOther->GetAbsOrigin() -killDir * 25.0f;
+			data.m_vOrigin = vecDamagePos;
+			data.m_nOtherEntIndex = pOther->entindex();
 			DispatchEffect( "ASWAcidBurn", data );		
 		}
 	}
@@ -501,7 +503,8 @@ void CASW_Alien_Goo::SpawnGrubs()
 	}
 
 	EmitSound("ASW_Parasite.EggBurst");
-	UTIL_ASW_DroneBleed( WorldSpaceCenter(), Vector(0,0,1), 4 );
+
+	UTIL_ASW_EggGibs( WorldSpaceCenter(), EGG_FLAG_GRUBSACK_DIE, entindex() );
 
 	trace_t	ptr;
 	Vector vecDir( 0, 0, -1.0f );
@@ -591,6 +594,8 @@ bool CASW_Alien_Goo::Dissolve( const char *pMaterialName, float flStartTime, boo
 
 		AddFlag( FL_DISSOLVING );
 //		m_flDissolveStartTime = flStartTime;
+
+		EmitSound( "ASWGoo.GooDissolve" );
 	}
 
 	return bRagdollCreated;

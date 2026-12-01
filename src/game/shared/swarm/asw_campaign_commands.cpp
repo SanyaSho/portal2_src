@@ -91,7 +91,7 @@ void ASW_StartNewCampaign_cc( const CCommand &args )
 
 	// Use an arg to detect MP (would be better to check maxplayers here, but we can't?)
 	bool bMulti = (!Q_strnicmp( args[3], "MP", 2 ));
-	if (!pSource->ASW_Campaign_CreateNewSaveGame(&buffer[0], sizeof(buffer), args[1], bMulti))
+	if (!pSource->ASW_Campaign_CreateNewSaveGame(&buffer[0], sizeof(buffer), args[1], bMulti, NULL))
 	{
 		Msg( "Unable to create new save game.\n" );
 		return;

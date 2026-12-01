@@ -27,6 +27,8 @@ static ConVar asw_boomer_blob_child_fuse_min( "asw_boomer_blob_child_fuse_min", 
 static ConVar asw_boomer_blob_child_fuse_max( "asw_boomer_blob_child_fuse_max", "1.0", FCVAR_CHEAT, "Cluster grenade child cluster's maximum fuse length" );
 static ConVar asw_boomer_blob_gravity( "asw_boomer_blob_gravity", "0.8f", FCVAR_CHEAT, "Gravity of mortar bug's mortar" );
 
+CUtlVector<CBaseEntity*> g_aExplosiveProjectiles;
+
 LINK_ENTITY_TO_CLASS( asw_boomer_blob, CASW_Boomer_Blob );
 
 PRECACHE_REGISTER( asw_boomer_blob );
@@ -39,6 +41,16 @@ BEGIN_DATADESC( CASW_Boomer_Blob )
 END_DATADESC()
 
 extern int	g_sModelIndexFireball;			// (in combatweapon.cpp) holds the index for the smoke cloud
+
+CASW_Boomer_Blob::CASW_Boomer_Blob()
+{
+	g_aExplosiveProjectiles.AddToTail( this );
+}
+
+CASW_Boomer_Blob::~CASW_Boomer_Blob()
+{
+	g_aExplosiveProjectiles.FindAndRemove( this );
+}
 
 void CASW_Boomer_Blob::Spawn( void )
 {
@@ -82,6 +94,7 @@ void CASW_Boomer_Blob::Spawn( void )
 
 	//EmitSound( "ASWGrenade.Alarm" );
 	SetFuseLength( asw_boomer_blob_fuse.GetFloat() + RandomFloat( -0.25, 0.66f ) );	
+	
 
 	if ( m_fDetonateTime <= gpGlobals->curtime + asw_boomer_blob_radius_check_interval.GetFloat() )
 	{
@@ -102,7 +115,7 @@ void CASW_Boomer_Blob::Precache( )
 	PrecacheModel( ASW_BOOMER_BLOB_MODEL );
 	//PrecacheScriptSound( "ASWGrenade.Alarm" );
 	PrecacheScriptSound( "ASW_Boomer_Grenade.Explode" );
-	PrecacheParticleSystem( "ExplosionCore" );	// death
+	PrecacheScriptSound( "ASW_Boomer_Projectile.Spawned" );
 	PrecacheParticleSystem( "boomer_projectile_main_trail" );
 	PrecacheParticleSystem( "boomer_drop_explosion" );
 	PrecacheParticleSystem( "boomer_grenade_open" );
@@ -340,4 +353,5 @@ void CASW_Boomer_Blob::CreateEffects()
 	CPASFilter filter( data.m_vOrigin );
 	filter.SetIgnorePredictionCull(true);
 	DispatchParticleEffect( "boomer_projectile_main_trail", PATTACH_ABSORIGIN_FOLLOW, this, -1, false, -1, &filter );
+	EmitSound( "ASW_Boomer_Projectile.Spawned" );
 }

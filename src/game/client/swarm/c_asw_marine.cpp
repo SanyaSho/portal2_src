@@ -92,20 +92,31 @@ void RecvProxy_Marine_LocalVelocityZ( const CRecvProxyData *pData, void *pStruct
 IMPLEMENT_NETWORKCLASS_ALIASED( ASW_Marine, DT_ASW_Marine )
 
 BEGIN_NETWORK_TABLE( CASW_Marine, DT_ASW_Marine )
-	RecvPropVector		( RECVINFO_NAME( m_vecNetworkOrigin, m_vecOrigin ) ),
+	RecvPropVectorXY( RECVINFO_NAME( m_vecNetworkOrigin, m_vecOrigin ), 0, C_BasePlayer::RecvProxy_LocalOriginXY ),
+	RecvPropFloat( RECVINFO_NAME( m_vecNetworkOrigin[2], m_vecOrigin[2] ), 0, C_BasePlayer::RecvProxy_LocalOriginZ ),
+
 	RecvPropFloat		( RECVINFO( m_vecVelocity[0] ), 0, RecvProxy_Marine_LocalVelocityX ),
 	RecvPropFloat		( RECVINFO( m_vecVelocity[1] ), 0, RecvProxy_Marine_LocalVelocityY ),
 	RecvPropFloat		( RECVINFO( m_vecVelocity[2] ), 0, RecvProxy_Marine_LocalVelocityZ ),
+
+	//RecvPropFloat( RECVINFO_NAME( m_angNetworkAngles[0], m_angRotation[0] ) ),
+	//RecvPropFloat( RECVINFO_NAME( m_angNetworkAngles[1], m_angRotation[1] ) ),
+	//RecvPropFloat( RECVINFO_NAME( m_angNetworkAngles[2], m_angRotation[2] ) ),
+	RecvPropQAngles( RECVINFO_NAME( m_angNetworkAngles, m_angRotation ) ),
+
 	RecvPropFloat		( RECVINFO( m_fAIPitch ) ),
 	RecvPropInt			( RECVINFO( m_fFlags) ),
 	RecvPropInt			( RECVINFO( m_iHealth) ),
 	RecvPropInt			( RECVINFO( m_iMaxHealth ) ),
-	RecvPropFloat		( RECVINFO( m_fInfestedTime ) ),	
+	RecvPropFloat		( RECVINFO( m_fInfestedTime ) ),
+	RecvPropFloat		( RECVINFO( m_fInfestedStartTime ) ),
 	RecvPropInt			( RECVINFO( m_ASWOrders), 4),	
 	RecvPropEHandle		( RECVINFO( m_Commander) ),
 	RecvPropArray3		( RECVINFO_ARRAY( m_iAmmo ), RecvPropInt( RECVINFO( m_iAmmo[0] ) ) ),
 	RecvPropBool		( RECVINFO( m_bSlowHeal ) ),	
+	RecvPropInt			( RECVINFO( m_iSlowHealAmount ) ),
 	RecvPropBool		( RECVINFO( m_bPreventMovement ) ),
+	RecvPropBool		( RECVINFO( m_bWalking ) ),
 	RecvPropFloat		( RECVINFO( m_fFFGuardTime ) ),	
 	RecvPropEHandle		( RECVINFO( m_hUsingEntity ) ),
 	RecvPropVector		( RECVINFO( m_vecFacingPointFromServer ) ),
@@ -147,7 +158,9 @@ BEGIN_NETWORK_TABLE( CASW_Marine, DT_ASW_Marine )
 	RecvPropFloat( RECVINFO(m_vecViewOffset[0]) ),
 	RecvPropFloat( RECVINFO(m_vecViewOffset[1]) ),
 	RecvPropFloat( RECVINFO(m_vecViewOffset[2]) ),
+#ifdef MELEE_CHARGE_ATTACKS
 	RecvPropFloat	( RECVINFO( m_flMeleeHeavyKeyHoldStart ) ),
+#endif
 	RecvPropInt( RECVINFO( m_iForcedActionRequest ) ),
 	RecvPropBool	( RECVINFO( m_bReflectingProjectiles ) ),
 	RecvPropTime( RECVINFO( m_flDamageBuffEndTime ) ),
@@ -159,7 +172,10 @@ BEGIN_NETWORK_TABLE( CASW_Marine, DT_ASW_Marine )
 	RecvPropFloat	( RECVINFO( m_flKnockdownYaw ) ),
 	RecvPropFloat	( RECVINFO( m_flMeleeYaw ) ),
 	RecvPropBool	( RECVINFO( m_bFaceMeleeYaw ) ),
+	RecvPropFloat	( RECVINFO( m_flPreventLaserSightTime ) ),
+	RecvPropBool	( RECVINFO( m_bAICrouch ) ),
 	
+	RecvPropInt		( RECVINFO( m_iJumpJetting ) ),	
 END_RECV_TABLE()
 
 BEGIN_PREDICTION_DATA( C_ASW_Marine )
@@ -175,11 +191,16 @@ BEGIN_PREDICTION_DATA( C_ASW_Marine )
 	DEFINE_PRED_FIELD_TOL( m_flNextAttack, FIELD_FLOAT, FTYPEDESC_INSENDTABLE, TD_MSECTOLERANCE ),		
 	DEFINE_PRED_FIELD( m_iEFlags, FIELD_INTEGER, FTYPEDESC_OVERRIDE | FTYPEDESC_PRIVATE | FTYPEDESC_NOERRORCHECK ),
 	DEFINE_PRED_FIELD( m_iMeleeAttackID, FIELD_INTEGER, FTYPEDESC_INSENDTABLE ),
+#ifdef MELEE_CHARGE_ATTACKS
 	DEFINE_PRED_FIELD_TOL( m_flMeleeHeavyKeyHoldStart, FIELD_FLOAT, FTYPEDESC_INSENDTABLE, TD_MSECTOLERANCE ),
+#endif
 	DEFINE_PRED_FIELD( m_iForcedActionRequest, FIELD_INTEGER, FTYPEDESC_INSENDTABLE ),
 	DEFINE_PRED_FIELD( m_bReflectingProjectiles, FIELD_BOOLEAN, FTYPEDESC_INSENDTABLE ),
 	DEFINE_PRED_FIELD( m_flMeleeYaw, FIELD_FLOAT, FTYPEDESC_INSENDTABLE ),
 	DEFINE_PRED_FIELD( m_bFaceMeleeYaw, FIELD_BOOLEAN, FTYPEDESC_INSENDTABLE ),
+	DEFINE_PRED_FIELD( m_bWalking, FIELD_BOOLEAN, FTYPEDESC_INSENDTABLE ),
+	DEFINE_PRED_FIELD_TOL( m_flPreventLaserSightTime, FIELD_FLOAT, FTYPEDESC_INSENDTABLE, TD_MSECTOLERANCE ),
+	DEFINE_PRED_FIELD( m_iJumpJetting, FIELD_INTEGER, FTYPEDESC_INSENDTABLE ),
 
 	DEFINE_FIELD( m_nOldButtons, FIELD_INTEGER ),
 	DEFINE_FIELD( m_surfaceFriction, FIELD_FLOAT ),
@@ -195,12 +216,19 @@ BEGIN_PREDICTION_DATA( C_ASW_Marine )
 	DEFINE_FIELD( m_iUsableItemsOnMeleePress, FIELD_INTEGER ),
 	DEFINE_FIELD( m_iMeleeAllowMovement, FIELD_INTEGER ),
 	DEFINE_FIELD( m_bMeleeKeyReleased, FIELD_BOOLEAN ),
+	DEFINE_FIELD( m_bPlayedMeleeHitSound, FIELD_BOOLEAN ),
+#ifdef MELEE_CHARGE_ATTACKS
 	DEFINE_FIELD( m_bMeleeHeavyKeyHeld, FIELD_BOOLEAN ),
+#endif
 	DEFINE_FIELD( m_bMeleeChargeActivate, FIELD_BOOLEAN ),
 	DEFINE_AUTO_ARRAY( m_iPredictedEvent, FIELD_INTEGER ),
 	DEFINE_AUTO_ARRAY( m_flPredictedEventTime, FIELD_FLOAT ),
 	DEFINE_FIELD( m_iNumPredictedEvents, FIELD_INTEGER ),
 	DEFINE_FIELD( m_iOnLandMeleeAttackID, FIELD_INTEGER ),
+	DEFINE_FIELD( m_vecJumpJetStart, FIELD_VECTOR ),
+	DEFINE_FIELD( m_vecJumpJetEnd, FIELD_VECTOR ),
+	DEFINE_FIELD( m_flJumpJetStartTime, FIELD_FLOAT ),
+	DEFINE_FIELD( m_flJumpJetEndTime, FIELD_FLOAT ),
 
 	/*
 	DEFINE_FIELD( m_bSlowHeal, FIELD_BOOLEAN ),
@@ -253,6 +281,7 @@ BEGIN_PREDICTION_DATA( C_ASW_Marine )
 	DEFINE_FIELD( m_bOnFire, FIELD_BOOLEAN),
 	DEFINE_FIELD( m_bClientOnFire, FIELD_BOOLEAN),
 	DEFINE_FIELD( m_fInfestedTime, FIELD_FLOAT),
+	DEFINE_FIELD( m_fInfestedStartTime, FIELD_FLOAT),
 	DEFINE_FIELD( m_fRedNamePulse, FIELD_FLOAT),
 	DEFINE_FIELD( m_bRedNamePulseUp, FIELD_BOOLEAN),
 	DEFINE_FIELD( m_vecFacingPoint, FIELD_VECTOR),
@@ -367,8 +396,9 @@ void RecvProxy_Marine_LocalVelocityZ( const CRecvProxyData *pData, void *pStruct
 }
 
 C_ASW_Marine::C_ASW_Marine() :
-m_MotionBlurObject( this, asw_marine_object_motion_blur_scale.GetFloat() ),
-m_vLaserSightDirection( 0, 0, 0 )
+	m_MotionBlurObject( this, asw_marine_object_motion_blur_scale.GetFloat() ),
+	m_vLaserSightCorrection( 0, 0, 0 ),
+	m_flLaserSightLength( 0 )
 {
 	m_hShoulderCone = NULL;
 	m_PlayerAnimState = CreatePlayerAnimState(this, this, LEGANIM_9WAY, false);
@@ -408,9 +438,13 @@ m_vLaserSightDirection( 0, 0, 0 )
 	m_pFlashlightBeam = NULL;
 	m_pFlashlightDLight = NULL;	
 	m_fNextMeleeTime = 0;
+#ifdef MELEE_CHARGE_ATTACKS
 	m_flMeleeHeavyKeyHoldStart = 0;
+#endif
 	m_bClientOnFire = false;
 	m_pBurningEffect = NULL;
+	m_pJumpJetEffect[0] = NULL;
+	m_pJumpJetEffect[1] = NULL;
 	m_hOrderArrow = C_ASW_Order_Arrow::CreateOrderArrow();
 	m_fRedNamePulse = 0;
 	m_bRedNamePulseUp = true;
@@ -575,9 +609,11 @@ void C_ASW_Marine::UpdateClientSideAnimation()
 	}
 }
 
+
 const Vector& C_ASW_Marine::GetRenderOrigin()
 {
 	m_vecCustomRenderOrigin = GetAbsOrigin();
+
 	/*
 	if (m_PlayerAnimState && !m_PlayerAnimState->IsAnimatingJump())
 	{
@@ -724,7 +760,7 @@ void C_ASW_Marine::ClientThink()
 
 	if (IsInhabited())
 	{
-		m_vecLastRenderedPos = GetRenderOrigin();
+		//m_vecLastRenderedPos = GetRenderOrigin();
 	}
 	if (asw_DebugAutoAim.GetInt() == 3)
 	{
@@ -748,6 +784,12 @@ void C_ASW_Marine::ClientThink()
 	{
 		m_CurrentBlipStrength = 0;
 		m_CurrentBlipDirection = - m_CurrentBlipDirection;
+	}
+
+	if ( IsInfested() )
+	{
+		// Predict
+		m_fInfestedTime -= deltatime;
 	}
 	
 	//Vector light_pos = engine->GetClosestLightLocation(GetAbsOrigin());
@@ -879,6 +921,7 @@ void C_ASW_Marine::ClientThink()
 	TickRedName(deltatime);
 
 	UpdateFireEmitters();
+	UpdateJumpJetEffects();
 	UpdateElectrifiedArmor();
 
 	//SetNextClientThink( gpGlobals->curtime + 0.1f );
@@ -1444,6 +1487,11 @@ bool C_ASW_Marine::IsAnimatingReload()
 	return m_PlayerAnimState->IsAnimatingReload();
 }
 
+bool C_ASW_Marine::IsDoingEmoteGesture()
+{
+	return m_PlayerAnimState->IsDoingEmoteGesture();
+}
+
 void C_ASW_Marine::PostThink()
 {
 
@@ -1943,6 +1991,8 @@ int C_ASW_Marine::DrawModel( int flags, const RenderableInstance_t &instance )
 
 	int iResult = BaseClass::DrawModel(flags, instance);
 
+	m_vecLastRenderedPos = GetRenderOrigin();
+
 	return iResult;
 }
 
@@ -2314,7 +2364,7 @@ C_BaseAnimating *C_ASW_Marine::BecomeRagdollOnClient()
 	C_BaseAnimating *pRagdoll = BaseClass::BecomeRagdollOnClient();
 	if ( pRagdoll )
 	{
-		pRagdoll->ParticleProp()->Create( "smallsplatBRIGHT", PATTACH_ABSORIGIN_FOLLOW );
+		pRagdoll->ParticleProp()->Create( "marine_death_ragdoll", PATTACH_ABSORIGIN_FOLLOW );
 	}
 	return pRagdoll;
 }
@@ -2334,11 +2384,22 @@ void C_ASW_Marine::UpdateElectrifiedArmor()
 
 	if ( bElectrified != m_bClientElectrifiedArmor )
 	{
+		bool bLocalPlayer = false;
+		C_ASW_Player *pPlayer = GetCommander();
+		C_ASW_Player *pLocalPlayer = C_ASW_Player::GetLocalASWPlayer();
+		if ( pPlayer == pLocalPlayer && IsInhabited() )
+			bLocalPlayer = true;
+
 		m_bClientElectrifiedArmor = bElectrified;
 		if ( m_bClientElectrifiedArmor )
 		{
 			EmitSound( "ASW_ElectrifiedSuit.TurnOn" );
-			EmitSound( "ASW_ElectrifiedSuit.Loop" );
+
+			if ( bLocalPlayer )
+				EmitSound( "ASW_ElectrifiedSuit.LoopFP" );
+			else
+				EmitSound( "ASW_ElectrifiedSuit.Loop" );
+
 
 			if ( !m_pElectrifiedArmorEmitter )
 			{
@@ -2347,7 +2408,15 @@ void C_ASW_Marine::UpdateElectrifiedArmor()
 		}
 		else
 		{
-			StopSound( "ASW_ElectrifiedSuit.Loop" );
+			if ( bLocalPlayer )
+			{
+				StopSound( "ASW_ElectrifiedSuit.LoopFP" );
+				EmitSound( "ASW_ElectrifiedSuit.OffFP" );
+			}
+			else
+			{
+				StopSound( "ASW_ElectrifiedSuit.Loop" );
+			}
 
 			if ( m_pElectrifiedArmorEmitter )
 			{
@@ -2356,4 +2425,29 @@ void C_ASW_Marine::UpdateElectrifiedArmor()
 			}
 		}	
 	} 
+}
+
+void C_ASW_Marine::UpdateJumpJetEffects()
+{
+	if ( m_iJumpJetting == JJ_JUMP_JETS || m_iJumpJetting == JJ_CHARGE )
+	{
+		if ( !m_pJumpJetEffect[0] )
+		{
+			const char *pszEffect = "jj_trail_small";
+			m_pJumpJetEffect[0] = ParticleProp()->Create( pszEffect, PATTACH_POINT_FOLLOW, "jump_jet_l" );
+			m_pJumpJetEffect[1] = ParticleProp()->Create( pszEffect, PATTACH_POINT_FOLLOW, "jump_jet_r" );
+
+			CLocalPlayerFilter filter;
+			EmitSound( filter, entindex(), "ASW_JumpJet.Activate" );
+			EmitSound( filter, entindex(), "ASW_JumpJet.Loop" );
+		}
+	}
+	else if ( m_pJumpJetEffect[0] )
+	{
+		StopSound( "ASW_JumpJet.Loop" );
+		ParticleProp()->StopEmission( m_pJumpJetEffect[0] );
+		m_pJumpJetEffect[0] = NULL;
+		ParticleProp()->StopEmission( m_pJumpJetEffect[1] );
+		m_pJumpJetEffect[1] = NULL;
+	}
 }

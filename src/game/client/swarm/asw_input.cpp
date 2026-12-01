@@ -22,6 +22,10 @@
 #include "in_buttons.h"
 #include "asw_gamerules.h"
 #include "asw_melee_system.h"
+#ifdef _WIN32
+#undef INVALID_HANDLE_VALUE
+#include <windows.h>
+#endif
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -43,6 +47,7 @@ ConVar joy_cursor_scale( "joy_cursor_scale", "1.3f", FCVAR_NONE, "Cursor extent 
 ConVar joy_radius_snap_factor( "joy_radius_snap_factor", "2.0f", FCVAR_NONE, "Rate at which joystick targeting radius tracks the current cursor radius" );
 ConVar joy_aim_to_movement_time( "joy_aim_to_movement_time", "1.0f", FCVAR_NONE, "Time before the player automatically aims in the direction of movement." );
 ConVar joy_tilted_view( "joy_tilted_view", "0", FCVAR_NONE, "Set to 1 when using maps with tilted view to rotate player movement." );
+ConVar asw_horizontal_autoaim( "asw_horizontal_autoaim", "1", FCVAR_CHEAT, "Applies horizontal correction towards best aim ent." );
 
 ConVar joy_disable_movement_in_ui( "joy_disable_movement_in_ui", "1", 0, "Disables joystick character movement when UI is active." );
 
@@ -67,6 +72,8 @@ CASWInput *ASWInput()
 	return &g_Input;
 }
 
+
+
 void GetVGUICursorPos( int& x, int& y );
 
 #define ASW_NUM_HUMAN_READABLE 5
@@ -78,7 +85,7 @@ static char const *s_HumanKeynames[ASW_NUM_HUMAN_READABLE][2]={
 	{"MOUSE3", "#asw_mouse3"},
 };
 
-#ifdef _GAMECONSOLE
+#ifdef _X360
 
 // human readable names for xbox 360 controller buttons on Xbox360
 #define ASW_NUM_360_READABLE 24
@@ -109,7 +116,7 @@ static char const *s_360Keynames[ASW_NUM_360_READABLE][2]={
 	{"S2_UP", "#asw_360_right_stick_up"},
 };
 
-#else // !_GAMECONSOLE
+#else // !_X360
 
 // human readable names for xbox 360 controller buttons under windows
 #define ASW_NUM_360_READABLE 24
@@ -350,19 +357,27 @@ C_BaseEntity* HUDToWorld(float screenx, float screeny,
 	if (!pPlayer)
 		return NULL;
 
+	ASWInput()->SetAutoaimEntity( NULL );
+
 	C_ASW_Marine* pMarine = pPlayer->GetMarine();
+	C_ASW_Weapon *pWeapon = pMarine ? pMarine->GetActiveASWWeapon() : NULL;
+	float flWeaponRadiusScale = pWeapon ? pWeapon->GetAutoAimRadiusScale() : 1.0f;
+	bool bWeaponHasRadiusScale = ( flWeaponRadiusScale > 1.0f );
 
 	// our source firing point
 	Vector marineScreenPos, alienScreenPos, bestAlienScreenPos;
 	Vector vWorldSpaceCameraToCursor;
 	IASW_Client_Aim_Target* pBestAlien = NULL;
 	IASW_Client_Aim_Target* pHighlightAlien = NULL;  // this the ent our cursor is over
+	float flBestAlienRadius = 0;
+	bool bBestAlienUsingFlareAutoaim = false;
 	int omx, omy;
 	Vector vCameraLocation;
 	QAngle cameraAngle;
 	Vector vTraceEnd;
 	int nTraceMask = (CONTENTS_SOLID|CONTENTS_MOVEABLE|CONTENTS_WINDOW|CONTENTS_MONSTER|CONTENTS_GRATE);		// CONTENTS_PLAYERCLIP
 	trace_t tr;
+	int nDebugLine = 3;
 
 	ASWInput()->ASW_GetCameraLocation(pPlayer, vCameraLocation, cameraAngle, omx, omy, false);
 
@@ -386,7 +401,7 @@ C_BaseEntity* HUDToWorld(float screenx, float screeny,
 		if (!pMarine)
 			return NULL;
 
-		float flFloorZ = ( pMarine->m_vecLastRenderedPos + Vector( 0,0, ASW_MARINE_GUN_OFFSET_Z ) ).z;
+		float flFloorZ = ( pMarine->GetRenderOrigin() + Vector( 0,0, ASW_MARINE_GUN_OFFSET_Z ) ).z;
 		float trace_dist_to_ground = -(vCameraLocation.z - flFloorZ) / vWorldSpaceCameraToCursor.z;
 		HitLocation = vCameraLocation + vWorldSpaceCameraToCursor * trace_dist_to_ground;
 	}
@@ -403,7 +418,7 @@ C_BaseEntity* HUDToWorld(float screenx, float screeny,
 		return NULL;
 	}
 
-	Vector vecWeaponPos = pMarine->m_vecLastRenderedPos + Vector( 0,0, ASW_MARINE_GUN_OFFSET_Z );
+	Vector vecWeaponPos = pMarine->GetRenderOrigin() + Vector( 0,0, ASW_MARINE_GUN_OFFSET_Z );
 	float fFloorZ = vecWeaponPos.z;	// normally aim flat
 
 	if ( !bIgnoreCursorPosition )
@@ -446,6 +461,16 @@ C_BaseEntity* HUDToWorld(float screenx, float screeny,
 			pHighlightAlien = pBestAlien;
 			pBestAlien = NULL;
 		}
+		else
+		{
+			if ( !bWeaponHasRadiusScale )
+			{
+				if ( ASWGameRules()->CanFlareAutoaimAt( pMarine, pEnt ) )
+				{
+					bBestAlienUsingFlareAutoaim = true;
+				}
+			}
+		}
 	}
 
 	if ( !pBestAlien && !pHighlightAlien )		// if we don't already have an ideal aim target from above, do the loop
@@ -464,10 +489,33 @@ C_BaseEntity* HUDToWorld(float screenx, float screeny,
 			Vector vecAlienPos = pAimTarget->GetAimTargetRadiusPos(vecWeaponPos); //pEnt->WorldSpaceCenter();
 			if ( vecAlienPos.DistToSqr(vecWeaponPos) > ASW_MAX_AUTO_AIM_RANGE )
 				continue;
+
+			Vector vDirection = vecAlienPos - vecWeaponPos;
+			float fZDist = vDirection.z;
+			if ( fZDist > 250.0f )
+			{
+				VectorNormalize( vDirection );
+				if ( vDirection.z > 0.85f )
+				{
+					// Don't aim at stuff that's high up and directly above us
+					continue;
+				}
+			}
+
 			debugoverlay->ScreenPosition( vecAlienPos, alienScreenPos );
 
 			Vector AlienEdgeScreenPos;
 			float flRadiusScale = ASWInput()->ControllerModeActive() ? 2.0f : 1.0f;
+			flRadiusScale *= flWeaponRadiusScale;
+			bool bFlareAutoaim = false;
+			if ( !bWeaponHasRadiusScale )
+			{
+				if ( ASWGameRules()->CanFlareAutoaimAt( pMarine, pEnt ) )
+				{
+					flRadiusScale *= 2.0f;
+					bFlareAutoaim = true;
+				}
+			}
 			debugoverlay->ScreenPosition( vecAlienPos + Vector( pAimTarget->GetRadius() * flRadiusScale, 0, 0 ), AlienEdgeScreenPos);
 			float alien_radius = (alienScreenPos - AlienEdgeScreenPos).Length2D();
 			if (alien_radius <= 0)
@@ -522,6 +570,8 @@ C_BaseEntity* HUDToWorld(float screenx, float screeny,
 							best_d = dist;
 							pBestAlien = pAimTarget;
 							bestAlienScreenPos = alienScreenPos;
+							bBestAlienUsingFlareAutoaim = bFlareAutoaim;
+							flBestAlienRadius = alien_radius;
 						}
 					}
 				}
@@ -537,21 +587,13 @@ C_BaseEntity* HUDToWorld(float screenx, float screeny,
 	// we found something to aim at
 	if ( pBestAlien )
 	{
-		if (asw_DebugAutoAim.GetBool())
-			debugoverlay->AddLineOverlay(pBestAlien->GetAimTargetPos(vecWeaponPos, bPreferFlatAiming), pBestAlien->GetAimTargetPos(vecWeaponPos, bPreferFlatAiming) + Vector(10,10,1),
-				0, 0, 255, true, 0.01f);
-
-		// set our floor height appropriately
-		Vector2D alien_diff(bestAlienScreenPos.x - marineScreenPos.x, bestAlienScreenPos.y - marineScreenPos.y);
-		Vector2D crosshair_diff(omx - marineScreenPos.x, omy - marineScreenPos.y);
-		float alien_distance = alien_diff.Length();
-		float crosshair_distance = crosshair_diff.Length();	
-		if (alien_distance != 0)
-		{			
-			float zdiff = (pBestAlien->GetAimTargetPos(vecWeaponPos, bPreferFlatAiming).z - fFloorZ);
-			float zchange = zdiff * (crosshair_distance / alien_distance);			
-			fFloorZ +=  zchange;
+		if ( asw_DebugAutoAim.GetBool() )
+		{
+			debugoverlay->AddLineOverlay( pBestAlien->GetAimTargetPos(vecWeaponPos, bPreferFlatAiming), pBestAlien->GetAimTargetPos(vecWeaponPos, bPreferFlatAiming) + Vector(10,10,1),
+				0, 0, 255, true, 0.01f );
 		}
+
+		fFloorZ = pBestAlien->GetAimTargetPos( vecWeaponPos, bPreferFlatAiming ).z;
 		pAutoAimEnt = pBestAlien;
 	}
 
@@ -561,11 +603,10 @@ C_BaseEntity* HUDToWorld(float screenx, float screeny,
 		HitLocation = pBestAlien->GetAimTargetPos( vecWeaponPos, bPreferFlatAiming );
 
 		if ( asw_DebugAutoAim.GetBool() )
-		{
-			int line = 3;
+		{			
 			C_BaseEntity *pEnt = pBestAlien ? pBestAlien->GetEntity() : NULL;
-			engine->Con_NPrintf( line++, "BestAlien = %d (%s)", pEnt ? pEnt->entindex() : 0, pEnt ? pEnt->GetClassname() : "NULL" );
-			engine->Con_NPrintf( line++, "CONTROLLER AA" );
+			engine->Con_NPrintf( nDebugLine++, "BestAlien = %d (%s)", pEnt ? pEnt->entindex() : 0, pEnt ? pEnt->GetClassname() : "NULL" );
+			engine->Con_NPrintf( nDebugLine++, "CONTROLLER AA" );
 		}
 
 		pAutoAimEnt = pBestAlien;
@@ -574,10 +615,9 @@ C_BaseEntity* HUDToWorld(float screenx, float screeny,
 
 	if ( asw_DebugAutoAim.GetBool() )
 	{
-		int line = 3;
 		C_BaseEntity *pEnt = pBestAlien ? pBestAlien->GetEntity() : NULL;
-		engine->Con_NPrintf( line++, "BestAlien = %d (%s)", pEnt ? pEnt->entindex() : 0, pEnt ? pEnt->GetClassname() : "NULL" );
-		engine->Con_NPrintf( line++, "fFloorZ = %f", fFloorZ );
+		engine->Con_NPrintf( nDebugLine++, "BestAlien = %d (%s)", pEnt ? pEnt->entindex() : 0, pEnt ? pEnt->GetClassname() : "NULL" );
+		engine->Con_NPrintf( nDebugLine++, "fFloorZ = %f", fFloorZ );
 	}
 
 	// calculate where our trace direction intersects with a simulated floor
@@ -591,11 +631,30 @@ C_BaseEntity* HUDToWorld(float screenx, float screeny,
 		
 		// just do a little bit of additional x/y auto aim
 		Vector vecHitLoc = vecFlatAim;
-		if ( pBestAlien )
+		if ( pBestAlien && asw_horizontal_autoaim.GetBool() && pBestAlien->GetEntity() && pBestAlien->GetEntity()->IsNPC() )
 		{
-			Vector vecDiff = ( pBestAlien->GetAimTargetPos( vecWeaponPos, bPreferFlatAiming ) ) - vecFlatAim;
-			vecHitLoc = vecFlatAim + ( vecDiff / 2.4 );
-			vecHitLoc.z = vecFlatAim.z;
+			if ( bWeaponHasRadiusScale || bBestAlienUsingFlareAutoaim )
+			{
+				Vector vecAimTargetPos = pBestAlien->GetAimTargetPos( vecWeaponPos, bPreferFlatAiming );
+				vecHitLoc.x = vecAimTargetPos.x;
+				vecHitLoc.y = vecAimTargetPos.y;
+				if ( asw_DebugAutoAim.GetBool() )
+				{
+					Vector vMarineForward, vMarineRight, vMarineUp;
+					QAngle ang = pPlayer->EyeAngles();
+					ang[PITCH] = 0;
+					ang[ROLL] = 0;
+					AngleVectors( ang, &vMarineForward, &vMarineRight, &vMarineUp );
+
+					Vector vecDebugStartPos = pMarine->GetRenderOrigin()
+						+ vMarineForward * ASW_MARINE_GUN_OFFSET_X
+						+ vMarineRight * ASW_MARINE_GUN_OFFSET_Y 
+						+ vMarineUp * ASW_MARINE_GUN_OFFSET_Z;
+					debugoverlay->AddLineOverlay( vecDebugStartPos, vecHitLoc,
+						12, 255, 255, true, 0.01f);
+				}
+				ASWInput()->SetAutoaimEntity( pBestAlien->GetEntity() );
+			}
 		}
 
 		HitLocation = vecHitLoc;
@@ -721,10 +780,10 @@ m_bCursorPlacement( false ),
 m_nRelativeCursorX( 0 ),
 m_nRelativeCursorY( 0 ),
 m_flDesiredCursorRadius( 0.0f ),
-m_flTimeSinceLastTurn( 0.0f ),
-//m_MouseOverGlowObject( NULL, Vector( 1.0f, 0.5f, 0.0f ), 0.5f, true, true ),
-m_HighLightGlowObject( NULL, Vector( 0.4f, 0.7f, 0.9f ), 0.8f, true, true ),
-m_UseGlowObject( NULL, Vector( 0.4f, 0.7f, 0.9f ), 0.8f, true, true )
+m_flTimeSinceLastTurn( 0.0f )//,
+////m_MouseOverGlowObject( NULL, Vector( 1.0f, 0.5f, 0.0f ), 0.5f, true, true ),
+//m_HighLightGlowObject( NULL, Vector( 0.4f, 0.7f, 0.9f ), 0.8f, true, true ),
+//m_UseGlowObject( NULL, Vector( 0.4f, 0.7f, 0.9f ), 0.8f, true, true )
 {
 	m_fJoypadPitch = 0;
 	m_fJoypadYaw = 0;
@@ -738,6 +797,13 @@ m_UseGlowObject( NULL, Vector( 0.4f, 0.7f, 0.9f ), 0.8f, true, true )
 	m_bAutoAttacking = false;
 
 	cl_entitylist->AddListenerEntity( this );
+
+#ifdef _WIN32
+// 	HWND mainWnd = (HWND)g_pEngineWindow->GetWindowHandle();
+// 	RECT windowClip;
+// 	GetWindowRect( mainWnd, &windowClip );
+// 	ClipCursor( &windowClip );
+#endif
 }
 
 void CASWInput::ComputeNewMarineFacing( C_ASW_Player *pPlayer, const Vector &HitLocation, C_BaseEntity *pHitEnt, IASW_Client_Aim_Target* pAutoAimEnt, bool bPreferFlatAiming, float *pPitch, Vector *pNewMarineFacing )
@@ -747,7 +813,7 @@ void CASWInput::ComputeNewMarineFacing( C_ASW_Player *pPlayer, const Vector &Hit
 	{	
 		C_ASW_Marine *pMarine = pPlayer->GetMarine();
 
-		Vector vecMarinePos = (pMarine->m_vecLastRenderedPos + Vector( 0,0,ASW_MARINE_GUN_OFFSET_Z ) );
+		Vector vecMarinePos = (pMarine->GetRenderOrigin() + Vector( 0,0,ASW_MARINE_GUN_OFFSET_Z ) );
 
 		m_vecCrosshairAimingPos = HitLocation;
 		if ( !pHitEnt && pAutoAimEnt )
@@ -825,11 +891,11 @@ void CASWInput::ComputeNewMarineFacing( C_ASW_Player *pPlayer, const Vector &Hit
 		Vector vecHitPos = HitLocation;
 		if (pAutoAimEnt)
 		{
-			vecHitPos = pAutoAimEnt->GetAimTargetPos(vMuzzlePosition, bPreferFlatAiming);	
+			//vecHitPos = pAutoAimEnt->GetAimTargetPos(vMuzzlePosition, bPreferFlatAiming);	
 		}
 
 		// Use the standard bullet start position to try and figure out the exact weapon pitch needed
-		vecMarinePos = pMarine->m_vecLastRenderedPos
+		vecMarinePos = pMarine->GetRenderOrigin()
 			+ vMarineForward * ASW_MARINE_GUN_OFFSET_X
 			+ vMarineRight * ASW_MARINE_GUN_OFFSET_Y 
 			+ vMarineUp * ASW_MARINE_GUN_OFFSET_Z;
@@ -837,11 +903,14 @@ void CASWInput::ComputeNewMarineFacing( C_ASW_Player *pPlayer, const Vector &Hit
 		// The yaw of this vector is not quite right (hence "approximate") but the pitch is correct
 		Vector vApproximateMarineFacingVector = vecHitPos - vecMarinePos;
 		// Approximate a better laser sight direction; this will be used so long as it does not deviate from the marine's forward direction by too much
-		pMarine->m_vLaserSightDirection = vecHitPos - vMuzzlePosition;
+		Vector vecLaserDir = ( vecHitPos - vMuzzlePosition );
+		pMarine->m_flLaserSightLength = vecLaserDir.NormalizeInPlace();
+		//pMarine->m_vLaserSightCorrection = vecLaserDir - vNewForward;
+		pMarine->m_vLaserSightCorrection = vecLaserDir;
 
 		if ( fabsf( vApproximateMarineFacingVector.z ) > 1e-3f )
 		{					
-			if (asw_DebugAutoAim.GetBool())
+			if (asw_DebugAutoAim.GetInt()==3)
 				FX_MicroExplosion(vecHitPos, Vector(0,0,1));					
 
 			*pPitch = UTIL_VecToPitch(vApproximateMarineFacingVector);
@@ -866,6 +935,12 @@ void CASWInput::ComputeNewMarineFacing( C_ASW_Player *pPlayer, const Vector &Hit
 void CASWInput::TurnTowardMouse(QAngle& viewangles, CUserCmd *cmd)
 {
 	VPROF_BUDGET( "CASWInput::TurnTowardMouse", VPROF_BUDGETGROUP_ASW_CLIENT );
+
+	if ( !engine->IsActiveApp() )
+	{
+		return;
+	}
+
 	float mx, my;
 
 	C_ASW_Player *pPlayer = C_ASW_Player::GetLocalASWPlayer();	
@@ -876,11 +951,18 @@ void CASWInput::TurnTowardMouse(QAngle& viewangles, CUserCmd *cmd)
 	int iScreenWidth, iScreenHeight;
 	engine->GetScreenSize( iScreenWidth, iScreenHeight );
 
+	if ( iScreenWidth <= 0 || iScreenHeight <= 0 )
+	{
+		return;
+	}
+
 	int x, y;
 	GetWindowCenter( x,  y );
 
 	int current_posx, current_posy;
 	GetMousePos(current_posx, current_posy);
+
+	//current_posy -= ( 0.020833f * iScreenHeight ); // slight vertical correction to account for the gun being lower than the marine's eyes
 
 	// don't change the marine's yaw if the mouse cursor hasn't moved and marine is still
 	//  (this allows the player to switch between his marines without messing up their facing)
@@ -895,7 +977,11 @@ void CASWInput::TurnTowardMouse(QAngle& viewangles, CUserCmd *cmd)
 		{
 			m_bDontTurnMarine = false;
 			m_LastMouseX = current_posx;
-			m_LastMouseY = current_posy;
+			m_LastMouseY = current_posy;			
+		}
+		else
+		{
+			pPlayer->GetMarine()->m_bUseLastRenderedEyePosition = true;
 		}
 
 		C_ASW_Weapon *pWeapon = pPlayer->GetMarine()->GetActiveASWWeapon();
@@ -903,8 +989,6 @@ void CASWInput::TurnTowardMouse(QAngle& viewangles, CUserCmd *cmd)
 		{
 			bPreferFlatAiming = true;
 		}
-
-		pPlayer->GetMarine()->m_bUseLastRenderedEyePosition = true;
 	}
 
 	mx = current_posx - x;
@@ -937,7 +1021,7 @@ void CASWInput::TurnTowardMouse(QAngle& viewangles, CUserCmd *cmd)
 		CBaseEntity* pUsing = pPlayer->GetMarine()->m_hUsingEntity;
 		if (pUsing)
 		{
-			vNewMarineFacing = pUsing->GetAbsOrigin() - pPlayer->GetMarine()->m_vecLastRenderedPos;
+			vNewMarineFacing = pUsing->GetAbsOrigin() - pPlayer->GetMarine()->GetRenderOrigin();
 			vNewMarineFacing.z = 0;
 			yaw = UTIL_VecToYaw(vNewMarineFacing);
 			if (!IsFinite(yaw))
@@ -945,7 +1029,7 @@ void CASWInput::TurnTowardMouse(QAngle& viewangles, CUserCmd *cmd)
 		}
 		else if ( pMarine->GetFacingPoint() != vec3_origin )
 		{
-			vNewMarineFacing = pMarine->GetFacingPoint() - pMarine->m_vecLastRenderedPos;
+			vNewMarineFacing = pMarine->GetFacingPoint() - pMarine->GetRenderOrigin();
 			vNewMarineFacing.z = 0;
 			yaw = UTIL_VecToYaw( vNewMarineFacing );
 			if ( !IsFinite( yaw ) )
@@ -1023,8 +1107,6 @@ void CASWInput::TurnTowardController(QAngle& viewangles)
 		{
 			bPreferFlatAiming = true;
 		}
-		//pPlayer->GetMarine()->m_vecLastRenderedPos = pPlayer->GetMarine()->GetNetworkOrigin(); //GetRenderOrigin();
-		pPlayer->GetMarine()->m_bUseLastRenderedEyePosition = true;
 	}
 	IASW_Client_Aim_Target* pAutoAimEnt = NULL;
 	C_BaseEntity *pHitEnt = HUDToWorld(-mx_ratio * 0.5f, -my_ratio * 0.5f, HitLocation, pAutoAimEnt, bPreferFlatAiming, true );
@@ -1042,7 +1124,7 @@ void CASWInput::TurnTowardController(QAngle& viewangles)
 	{
 		if (pPlayer->GetMarine()->GetFacingPoint() != vec3_origin)
 		{
-			vNewMarineFacing = pPlayer->GetMarine()->GetFacingPoint() - pPlayer->GetMarine()->m_vecLastRenderedPos;
+			vNewMarineFacing = pPlayer->GetMarine()->GetFacingPoint() - pPlayer->GetMarine()->GetRenderOrigin();
 			vNewMarineFacing.z = 0;
 			yaw = UTIL_VecToYaw(vNewMarineFacing);
 			if (!IsFinite(yaw))
@@ -1298,17 +1380,26 @@ const char* MakeHumanReadable(const char *key)
 
 // this alters the viewangle to aim at the ground (normally weapons aim parallel to the ground, rather than shooting into it)
 //   used when player is firing grenades with the 'shoot at ground' option turned on (so they can make use of splash damage, etc.)
-void ASW_AdjustViewAngleForGroundShooting(QAngle &viewangles)
+void ASW_AdjustViewAngleForGroundShooting( QAngle &viewangles )
 {
 	C_ASW_Player* pPlayer = C_ASW_Player::GetLocalASWPlayer();
-	if (!pPlayer)
+	if ( !pPlayer )
 		return;
+
 	// first check if we're using a weapon that supports ground alt-shooting
 	C_ASW_Marine *pMarine = pPlayer->GetMarine();
-	if (!pMarine)
+	if ( !pMarine )
 		return;
+
+	// Don't adjust if they already have a near target
+	IASW_Client_Aim_Target *pTarget = dynamic_cast< IASW_Client_Aim_Target* >( ASWInput()->GetMouseOverEntity() );
+	if ( pTarget && pTarget->GetEntity()->GetAbsOrigin().DistTo( pMarine->GetAbsOrigin() ) < 512.0f )
+	{
+		return;
+	}
+
 	C_ASW_Weapon *pWeapon = pMarine->GetActiveASWWeapon();	
-	if (!pWeapon || !pWeapon->SupportsGroundShooting() || gpGlobals->curtime < pWeapon->m_flNextSecondaryAttack )
+	if ( !pWeapon || !pWeapon->SupportsGroundShooting() || gpGlobals->curtime < pWeapon->m_flNextSecondaryAttack )
 		return;
 	
 	// now find a spot to aim at
@@ -1336,11 +1427,72 @@ void ASW_AdjustViewAngleForGroundShooting(QAngle &viewangles)
 	Vector vecGrenadePos = vec3_origin;
 	HUDTraceToWorld(-mx_ratio * 0.5f, -my_ratio * 0.5f, vecGrenadePos);	// store the spot we'll send a marine to
 
-	if (vecGrenadePos != vec3_origin)
+	float fOriginalPitch = viewangles.x;
+	float fYawMin = viewangles.y - 5.0f;
+	float fYawMax = viewangles.y + 5.0f;
+
+	if ( vecGrenadePos != vec3_origin )
 	{
 		Vector dir = vecGrenadePos - pMarine->Weapon_ShootPosition();
 		dir.NormalizeInPlace();
-		VectorAngles(dir, viewangles);
+		VectorAngles( dir, viewangles );
+
+		// Don't let it change the pitch or yaw too much (aiming above walls or directly at feet)
+		if ( fOriginalPitch > 180.0f )
+		{
+			fOriginalPitch -= 360.0f;
+		}
+
+		if ( viewangles.x > 180.0f )
+		{
+			viewangles.x -= 360.0f;
+		}
+
+		viewangles.x = clamp( viewangles.x, fOriginalPitch - 5.0f, fOriginalPitch + 15.0f );
+
+		if ( viewangles.x < 0.0f )
+		{
+			viewangles.x += 360.0f;
+		}
+
+		float fLowDistance = 360.0f;
+		float fHighDistance = 360.0f;
+		bool bValid = false;
+
+		if ( viewangles.y > fYawMin && viewangles.y < fYawMax )
+		{
+			bValid = true;
+		}
+		else
+		{
+			float fCurrentShiftUp = viewangles.y + 360.0f;
+			float fCurrentShiftDown = viewangles.y - 360.0f;
+
+			if ( fCurrentShiftUp > fYawMin && fCurrentShiftUp < fYawMax )
+			{
+				bValid = true;
+			}
+			else if ( fCurrentShiftDown > fYawMin && fCurrentShiftDown < fYawMax )
+			{
+				bValid = true;
+			}
+			else
+			{
+				fLowDistance = MIN( fLowDistance, fabsf( viewangles.y - fYawMin ) );
+				fLowDistance = MIN( fLowDistance, fabsf( fCurrentShiftUp - fYawMin ) );
+				fLowDistance = MIN( fLowDistance, fabsf( fCurrentShiftDown - fYawMin ) );
+
+				fHighDistance = MIN( fHighDistance, fabsf( viewangles.y - fYawMax ) );
+				fHighDistance = MIN( fHighDistance, fabsf( fCurrentShiftUp - fYawMax ) );
+				fHighDistance = MIN( fHighDistance, fabsf( fCurrentShiftDown - fYawMax ) );
+			}
+		}
+
+		if ( !bValid )
+		{
+			viewangles.y = ( fLowDistance < fHighDistance ? fYawMin : fYawMax );
+			viewangles.y = AngleNormalize( viewangles.y );
+		}
 	}
 }
 
@@ -1630,17 +1782,28 @@ void CASWInput::OnEntityDeleted( C_BaseEntity *pEntity )
 {
 	if ( pEntity )
 	{
-		if ( pEntity == m_hMouseOverEntity.Get() )
-		{
-			//m_MouseOverGlowObject.SetEntity( NULL );
-		}
-		if ( pEntity == m_hHighlightEntity.Get() )
-		{
-			m_HighLightGlowObject.SetEntity( NULL );
-		}
-		if ( pEntity == m_hUseGlowEntity.Get() )
-		{
-			m_UseGlowObject.SetEntity( NULL );
-		}
+		//if ( pEntity == m_hMouseOverEntity.Get() )
+		//{
+		//	//m_MouseOverGlowObject.SetEntity( NULL );
+		//}
+		//if ( pEntity == m_hHighlightEntity.Get() )
+		//{
+		//	m_HighLightGlowObject.SetEntity( NULL );
+		//}
+		//if ( pEntity == m_hUseGlowEntity.Get() )
+		//{
+		//	m_UseGlowObject.SetEntity( NULL );
+		//}
 	}
+}
+
+int CASWInput::CAM_IsThirdPerson( int nSlot )
+{
+	C_ASW_Marine *pMarine = C_ASW_Marine::GetLocalMarine();
+	if ( pMarine && pMarine->IsControllingTurret() )
+	{
+		return 0;
+	}
+	
+	return CInput::CAM_IsThirdPerson( nSlot );
 }

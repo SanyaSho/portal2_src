@@ -12,6 +12,7 @@ public:
 protected:
 	float m_fFadeInTime;
 	float m_fFadeOutTime;
+	char *m_szDefaultMusic;
 };
 
 #endif // #ifndef _DEFINED_ASW_JUKEBOX_H

@@ -42,6 +42,7 @@
 #include "asw_gamestats.h"
 #include "asw_director.h"
 #include "asw_weapon.h"
+#include "asw_game_resource.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -79,8 +80,9 @@
 
 ConVar	sk_asw_buzzer_health( "sk_asw_buzzer_health","30", FCVAR_CHEAT, "Health of the buzzer");
 ConVar	sk_asw_buzzer_melee_dmg( "sk_asw_buzzer_melee_dmg","15", FCVAR_CHEAT, "Damage caused by buzzer");
+ConVar	sk_asw_buzzer_melee_interval( "sk_asw_buzzer_melee_interval", "1.5", FCVAR_CHEAT, "Min time between causing damage to marines");
 ConVar	sk_asw_buzzer_v2( "sk_asw_buzzer_v2","1", FCVAR_CHEAT, "");
-ConVar asw_buzzer_poison_duration("asw_buzzer_poison_duration", "0.8f", FCVAR_CHEAT, "Base buzzer poison blur duration");
+ConVar asw_buzzer_poison_duration("asw_buzzer_poison_duration", "0.6f", FCVAR_CHEAT, "Base buzzer poison blur duration. This scales up to double the value based on mission difficulty.");
 extern ConVar showhitlocation;
 extern ConVar asw_debug_alien_damage;
 extern ConVar asw_alien_speed_scale_easy;
@@ -164,7 +166,7 @@ BEGIN_DATADESC( CASW_Buzzer )
 	DEFINE_FIELD( m_bGib,					FIELD_BOOLEAN),
 	DEFINE_FIELD( m_bHeld,					FIELD_BOOLEAN),	
 	DEFINE_FIELD( m_vecLoiterPosition,		FIELD_POSITION_VECTOR),
-	DEFINE_FIELD( m_fTimeNextLoiterPulse,	FIELD_TIME),
+	DEFINE_FIELD( m_fSuicideTime,	FIELD_TIME),
 
 	DEFINE_FIELD( m_flWingFlapSpeed,				FIELD_FLOAT),	
 
@@ -195,6 +197,7 @@ BEGIN_DATADESC( CASW_Buzzer )
 	DEFINE_FIELD( m_flNextMoanSound, FIELD_TIME ),
 	DEFINE_FIELD( m_bOnFire, FIELD_BOOLEAN ),
 	DEFINE_FIELD(m_fHurtSlowMoveTime, FIELD_TIME),
+	DEFINE_FIELD(m_flElectroStunSlowMoveTime, FIELD_TIME),
 	DEFINE_FIELD(m_bElectroStunned, FIELD_BOOLEAN),
 	DEFINE_FIELD( m_bHoldoutAlien, FIELD_BOOLEAN ),
 
@@ -223,12 +226,13 @@ CASW_Buzzer::CASW_Buzzer()
 #endif
 	m_bDirtyPitch = true;
 	m_nLastWaterLevel = 0;
-	m_nEnginePitch1 = -1;
+	m_nEnginePitch1 = 0;
 	m_flEnginePitch1Time = 0;
 	m_flEnginePitch1Time = 0;
 	m_bDoSwarmBehavior = true;
 	m_fNextPainSound = 0;
 	m_bHoldoutAlien = false;
+	m_flLastDamageTime = 0;
 }
 
 CASW_Buzzer::~CASW_Buzzer()
@@ -371,7 +375,7 @@ void CASW_Buzzer::TraceAttack( const CTakeDamageInfo &info, const Vector &vecDir
 
 	if ( subInfo.GetDamage() >= 1.0 && !(subInfo.GetDamageType() & DMG_SHOCK ) )
 	{
-		if( !IsPlayer() || ( IsPlayer() && g_pGameRules->IsMultiplayer() ) )
+		if( !IsPlayer() || ( IsPlayer() && gpGlobals->maxClients > 1 ) )
 		{
 			// NPC's always bleed. Players only bleed in multiplayer.
 			SpawnBlood( ptr->endpos, vecDir, BloodColor(), subInfo.GetDamage() );// a little surface blood.
@@ -527,18 +531,9 @@ void CASW_Buzzer::Event_Killed( const CTakeDamageInfo &info )
 	// turn off the blur!
 	SetBodygroup( ASW_BUZZER_BODYGROUP_BLUR, ASW_BUZZER_BODYGROUP_OFF );
 
-	// Sparks
-	for (int i = 0; i < 3; i++)
-	{
-		Vector sparkPos = GetAbsOrigin();
-		sparkPos.x += random->RandomFloat(-12,12);
-		sparkPos.y += random->RandomFloat(-12,12);
-		sparkPos.z += random->RandomFloat(-12,12);
-		//g_pEffects->Sparks( sparkPos, 2 );
-		UTIL_ASW_DroneBleed( sparkPos, Vector(0,0,1), 4 );
-	}	
+	UTIL_ASW_BuzzerDeath( GetAbsOrigin() );
 
-	if ( m_nEnginePitch1 < 0 )
+	if ( m_nEnginePitch1 <= 0 )
 	{
 		// Probably this buzzer was killed immediately after spawning. Turn the sound
 		// on right now so that we can pitch it up for the crash!
@@ -556,6 +551,8 @@ void CASW_Buzzer::Event_Killed( const CTakeDamageInfo &info )
 	}
 
 	BaseClass::Event_Killed( info );
+
+	UTIL_Remove( this );
 }
 
 void CASW_Buzzer::HitPhysicsObject( CBaseEntity *pOther )
@@ -579,40 +576,6 @@ void CASW_Buzzer::HitPhysicsObject( CBaseEntity *pOther )
 	// force is a 30kg object going 100 in/s
 	pOtherPhysics->ApplyForceOffset( cross * 30 * 100, pos );
 }
-
-
-//-----------------------------------------------------------------------------
-// Take damage from being thrown by a physcannon 
-//-----------------------------------------------------------------------------
-#define ASW_BUZZER_SMASH_SPEED 500.0	// How fast a buzzer must slam into something to take full damage
-void CASW_Buzzer::TakeDamageFromPhyscannon( CBasePlayer *pPlayer )
-{
-	CTakeDamageInfo info;
-	info.SetDamageType( DMG_GENERIC );
-	info.SetInflictor( this );
-	info.SetAttacker( pPlayer );
-	info.SetDamagePosition( GetAbsOrigin() );
-	info.SetDamageForce( Vector( 1.0, 1.0, 1.0 ) );
-
-	// Convert velocity into damage.
-	Vector vel;
-	VPhysicsGetObject()->GetVelocity( &vel, NULL );
-	float flSpeed = vel.Length();
-
-	float flFactor = flSpeed / ASW_BUZZER_SMASH_SPEED;
-
-	// Clamp. Don't inflict negative damage or massive damage!
-	flFactor = clamp( flFactor, 0.0f, 2.0f );
-	float flDamage = m_iMaxHealth * flFactor;
-
-#if 0
-	Msg("Doing %f damage for %f speed!\n", flDamage, flSpeed );
-#endif
-
-	info.SetDamage( flDamage );
-	TakeDamage( info );
-}
-
 
 //-----------------------------------------------------------------------------
 // Take damage from a vehicle; it's like a really big crowbar 
@@ -684,42 +647,12 @@ void CASW_Buzzer::VPhysicsCollision( int index, gamevcollisionevent_t *pEvent )
 	int otherIndex = !index;
 	CBaseEntity *pHitEntity = pEvent->pEntities[otherIndex];
 
-	CBasePlayer *pPlayer = HasPhysicsAttacker( ASW_BUZZER_SMASH_TIME );
-	if( pPlayer )
-	{
-		if (!pHitEntity)
-		{
-			TakeDamageFromPhyscannon( pPlayer );
-			StopBurst( true );
-			return;
-		}
-
-		// Don't take damage from NPCs or server ragdolls killed by the buzzer
-		CRagdollProp *pRagdollProp = dynamic_cast<CRagdollProp*>(pHitEntity);
-		if (!pHitEntity->IsNPC() && (!pRagdollProp || pRagdollProp->GetKiller() != this))
-		{
-			TakeDamageFromPhyscannon( pPlayer );
-			StopBurst( true );
-			return;
-		}
-	}
-
 	if ( pHitEntity )
 	{
 		// It can take physics damage if it rams into a vehicle
 		if ( pHitEntity->GetServerVehicle() )
 		{
 			TakeDamageFromVehicle( index, pEvent );
-		}
-		else if ( pHitEntity->HasPhysicsAttacker( 0.5f ) )
-		{
-			// It also can take physics damage from things thrown by the player.
-			TakeDamageFromPhysicsImpact( index, pEvent );
-		}
-		else if ( FClassnameIs( pHitEntity, "prop_combine_ball" ) )
-		{
-			// It also can take physics damage from a combine ball.
-			TakeDamageFromPhysicsImpact( index, pEvent );
 		}
 		else if ( m_iHealth <= 0 )
 		{
@@ -767,101 +700,24 @@ int	CASW_Buzzer::OnTakeDamage_Alive( const CTakeDamageInfo &info )
 		}
 	}
 	
-	if (info.GetDamageType() & DMG_CLUB)
-	{
-		// Being hit by a club means a couple of things:
-		//
-		//		-I'm going to be knocked away from the person that clubbed me.
-		//		 if fudging this vector a little bit could help me slam into a physics object,
-		//		 then make that adjustment. This is a simple heuristic. The buzzer will be
-		//		 directed towards the physics object that is closest to g_vecAttackDir
-		//
+	
+	m_flWingFlapSpeed = 20.0;
 
-		//		-Take 150% damage from club attacks. This makes crowbar duels take two hits.
-		
-		tdInfo.ScaleDamage( 1.50 );
+	Vector vecDamageDir = tdInfo.GetDamageForce();
+	VectorNormalize( vecDamageDir );
 
-#define ASW_BUZZER_PHYS_SEARCH_SIZE		64
-#define	ASW_BUZZER_PHYSICS_SEARCH_RADIUS	128
 
-		CBaseEntity *pList[ ASW_BUZZER_PHYS_SEARCH_SIZE ];
+	// no being knocked back by shots
+	m_vForceVelocity = vec3_origin;	//vecDamageDir * info.GetDamage() * 20.0f;
 
-		Vector attackDir = info.GetDamageForce();
-		VectorNormalize( attackDir );
+	tdInfo.SetDamageForce( vecDamageDir ); //tdInfo.GetDamageForce() * 20 );
 
-		Vector testCenter = GetAbsOrigin() + ( attackDir * ASW_BUZZER_PHYSICS_SEARCH_RADIUS );
-		Vector vecDelta( ASW_BUZZER_PHYSICS_SEARCH_RADIUS, ASW_BUZZER_PHYSICS_SEARCH_RADIUS, ASW_BUZZER_PHYSICS_SEARCH_RADIUS );
+	// come to a complete stop if hurt
+	//SetCurrentVelocity( vec3_origin );
+	if (m_fHurtSlowMoveTime < gpGlobals->curtime + 0.4f)
+		m_fHurtSlowMoveTime = gpGlobals->curtime + 0.4f;
 
-		int count = UTIL_EntitiesInBox( pList, ASW_BUZZER_PHYS_SEARCH_SIZE, testCenter - vecDelta, testCenter + vecDelta, 0 );
-
-		Vector			vecBestDir = g_vecAttackDir;
-		float			flBestDot = 0.90;
-		IPhysicsObject	*pPhysObj;
-
-		int i;
-		for( i = 0 ; i < count ; i++ )
-		{
-			pPhysObj = pList[ i ]->VPhysicsGetObject();
-
-			if( !pPhysObj || pPhysObj->GetMass() > 200 )
-			{
-				// Not physics.
-				continue;
-			}
-
-			Vector center = pList[ i ]->WorldSpaceCenter();
-
-			Vector vecDirToObject;
-			VectorSubtract( center, WorldSpaceCenter(), vecDirToObject );
-			VectorNormalize( vecDirToObject );
-
-			float flDot;
-
-			flDot = DotProduct( g_vecAttackDir, vecDirToObject );
-			
-
-			if( flDot > flBestDot )
-			{
-				flBestDot = flDot;
-				vecBestDir = vecDirToObject;
-			}
-		}
-
-		tdInfo.SetDamageForce( vecBestDir * info.GetDamage() * 200 );
-
-		// FIXME: shouldn't this happen in a base class?  Anyway to prevent it from happening twice?
-		VPhysicsTakeDamage( tdInfo );
-
-		// Force us away (no more residual speed hits!)
-		m_vForceVelocity = vecBestDir * info.GetDamage() * 0.5f;
-		m_flWingFlapSpeed = 10.0;
-
-		//EmitSound( "NPC_Manhack.Bat" );	
-
-		// tdInfo.SetDamage( 1.0 );
-		
-		// asw removed stalling
-		//m_flEngineStallTime = gpGlobals->curtime + 0.5f;
-		StopBurst( false );
-	}
-	else
-	{
-		m_flWingFlapSpeed = 20.0;
-
-		Vector vecDamageDir = tdInfo.GetDamageForce();
-		VectorNormalize( vecDamageDir );
-
-		// asw stop stalling
-
-		// asw removed stalling
-		//if (!(info.GetDamageType() & DMG_BURN))
-			//m_flEngineStallTime = gpGlobals->curtime + 0.25f;
-		m_vForceVelocity = vecDamageDir * info.GetDamage() * 20.0f;
-
-		tdInfo.SetDamageForce( tdInfo.GetDamageForce() * 20 );
-
-		VPhysicsTakeDamage( info );
-	}
+	//VPhysicsTakeDamage( info );
 
 	if (asw_debug_alien_damage.GetBool())
 	{
@@ -875,7 +731,7 @@ int	CASW_Buzzer::OnTakeDamage_Alive( const CTakeDamageInfo &info )
 		if (nRetVal > 0 &&
 			( (info.GetDamageType() & DMG_BURN) || (info.GetDamageType() & DMG_BLAST) )
 			)
-			ASW_Ignite(30.0f, 0, info.GetAttacker());
+			ASW_Ignite(30.0f, 0, info.GetAttacker(), info.GetWeapon() );
 	}
 
 	// make the alien move slower for 0.5 seconds
@@ -950,7 +806,7 @@ void CASW_Buzzer::OnStateChange( NPC_STATE OldState, NPC_STATE NewState )
 		SetNoiseMod( 0, 0, flNoiseMod );
 	}
 
-	if( NewState != NPC_STATE_IDLE && (m_spawnflags & SF_NPC_GAG) && (m_nEnginePitch1 < 0) )
+	if( NewState != NPC_STATE_IDLE && (m_spawnflags & SF_NPC_GAG) && (m_nEnginePitch1 <= 0) )
 	{
 		m_spawnflags &= ~SF_NPC_GAG;
 		SoundInit();
@@ -1365,6 +1221,14 @@ void CASW_Buzzer::MoveToTarget(float flInterval, const Vector &vMoveTarget)
 	m_vTargetBanking.y	= 0.0;
 }
 
+void CASW_Buzzer::TurnHeadToTarget( float flInterval, const Vector &moveTarget )
+{
+	if ( m_iHealth <= 0 )
+		return;
+
+	BaseClass::TurnHeadToTarget( flInterval, moveTarget );
+}
+
 
 //-----------------------------------------------------------------------------
 // Purpose: Ignore water if I'm close to my enemy
@@ -1452,16 +1316,6 @@ void CASW_Buzzer::ComputeSliceBounceVelocity( CBaseEntity *pHitEntity, trace_t &
 	// Also set our velocity
 	SetCurrentVelocity( vecDir );
 }
-
-
-//-----------------------------------------------------------------------------
-// Is the buzzer being held?
-//-----------------------------------------------------------------------------
-bool CASW_Buzzer::IsHeldByPhyscannon( )
-{
-	return VPhysicsGetObject() && (VPhysicsGetObject()->GetGameFlags() & FVPHYSICS_PLAYER_HELD);
-}
-
 	
 //-----------------------------------------------------------------------------
 // Purpose: We've touched something that we can hurt. Slice it!
@@ -1474,15 +1328,15 @@ void CASW_Buzzer::Slice( CBaseEntity *pHitEntity, float flInterval, trace_t &tr 
 	if( GetWaterLevel() > 0 && pHitEntity->IsPlayer() )
 		return;
 
-	// Can't slice players holding it with the phys cannon
-	if ( IsHeldByPhyscannon() )
-	{
-		if ( pHitEntity && (pHitEntity == HasPhysicsAttacker( FLT_MAX )) )
-			return;
-	}
-
 	if ( pHitEntity->m_takedamage == DAMAGE_NO )
 		return;
+
+	// don't damage marines again so soon
+	if ( pHitEntity && pHitEntity->Classify() == CLASS_ASW_MARINE )
+	{
+		if ( ( gpGlobals->curtime - m_flLastDamageTime ) < sk_asw_buzzer_melee_interval.GetFloat() )
+			return;
+	}
 
 	// Damage must be scaled by flInterval so framerate independent
 	float flDamage = ASWGameRules()->ModifyAlienDamageBySkillLevel(sk_asw_buzzer_melee_dmg.GetFloat()) * flInterval;
@@ -1498,19 +1352,14 @@ void CASW_Buzzer::Slice( CBaseEntity *pHitEntity, float flInterval, trace_t &tr 
 		//flDamage *= 2.0f;
 	//}
 	
-	// Held buzzers do more damage
-	if ( IsHeldByPhyscannon() )
-	{
-		// Deal 100 damage/sec
-		flDamage = 100.0f * flInterval;
-	}
+
 	//else if ( pHitEntity->IsNPC() && HasPhysicsAttacker( ASW_BUZZER_SMASH_TIME ) )
 	//{
 		// NOTE: The else here is essential.
 		// The physics attacker *will* be set even when the buzzer is held
 		//flDamage = pHitEntity->GetHealth();
 	//}
-	else if ( dynamic_cast<CBaseProp*>(pHitEntity) || dynamic_cast<CBreakable*>(pHitEntity) )
+	if ( dynamic_cast<CBaseProp*>(pHitEntity) || dynamic_cast<CBreakable*>(pHitEntity) )
 	{
 		// If we hit a prop, we want it to break immediately
 		flDamage = pHitEntity->GetHealth();
@@ -1526,13 +1375,6 @@ void CASW_Buzzer::Slice( CBaseEntity *pHitEntity, float flInterval, trace_t &tr 
 	}
 
 	CTakeDamageInfo info( this, this, flDamage, DMG_SLASH | DMG_BLURPOISON );
-
-	// check for actual "ownership" of damage
-	CBasePlayer *pPlayer = HasPhysicsAttacker( ASW_BUZZER_SMASH_TIME );
-	if (pPlayer)
-	{
-		info.SetAttacker( pPlayer );
-	}
 
 	Vector dir = (tr.endpos - tr.startpos);
 	if ( dir == vec3_origin )
@@ -1631,7 +1473,9 @@ void CASW_Buzzer::Bump( CBaseEntity *pHitEntity, float flInterval, trace_t &tr )
 			{
 				//AngularImpulse torque = myUp * (1000 - flDot * 10);
 				AngularImpulse torque = myUp * (1000 - flDot * 2);
-				VPhysicsGetObject()->ApplyTorqueCenter( torque );
+
+				// don't want buzzers to spin!
+				//VPhysicsGetObject()->ApplyTorqueCenter( torque );
 			}
 			
 			if (!(m_spawnflags	& SF_NPC_GAG))
@@ -1679,6 +1523,9 @@ void CASW_Buzzer::Bump( CBaseEntity *pHitEntity, float flInterval, trace_t &tr )
 //-----------------------------------------------------------------------------
 void CASW_Buzzer::CheckCollisions(float flInterval)
 {
+	if ( !VPhysicsGetObject() )
+		return;
+
 	// Trace forward to see if I hit anything. 
 	Vector vecTraceDir, vecCheckPos;
 	VPhysicsGetObject()->GetVelocity( &vecTraceDir, NULL );
@@ -1702,13 +1549,6 @@ void CASW_Buzzer::CheckCollisions(float flInterval)
 	{
 		PhysicsMarkEntitiesAsTouching( tr.m_pEnt, tr );
 		pHitEntity = tr.m_pEnt;
-
-		if( m_bHeld && tr.m_pEnt->MyNPCPointer() && tr.m_pEnt->MyNPCPointer()->IsPlayerAlly() )
-		{
-			// Don't slice Alyx when she approaches to hack. We need a better solution for this!!
-			//Msg("Ignoring!\n");
-			return;
-		}
 
 		if ( pHitEntity != NULL && 
 			 pHitEntity->m_takedamage == DAMAGE_YES && 
@@ -1801,7 +1641,7 @@ void CASW_Buzzer::PlayFlySound(void)
 	}
 
 	if (IsOnFire())
-		m_nEnginePitch1 = 255;
+		m_nEnginePitch1 = ASW_BUZZER_MAX_PITCH1;
 
 	// Play special engine every once in a while
 	if (gpGlobals->curtime > m_flNextEngineSoundTime && flEnemyDist < 48)
@@ -1913,18 +1753,7 @@ void CASW_Buzzer::MoveExecute_Alive(float flInterval)
 		m_vCurrentVelocity.z = MAX( m_vCurrentVelocity.z, 0 );
 	}
 
-	CheckCollisions(flInterval);
-
-	// Blend out desired velocity when launched by the physcannon
-	if ( HasPhysicsAttacker( ASW_BUZZER_SMASH_TIME ) && (!IsHeldByPhyscannon()) && VPhysicsGetObject() )
-	{
-		Vector vecCurrentVelocity;
-		VPhysicsGetObject()->GetVelocity( &vecCurrentVelocity, NULL );
-		float flLerpFactor = (gpGlobals->curtime - m_flLastPhysicsInfluenceTime) / ASW_BUZZER_SMASH_TIME;
-		flLerpFactor = clamp( flLerpFactor, 0.0f, 1.0f );
-		flLerpFactor = SimpleSplineRemapVal( flLerpFactor, 0.0f, 1.0f, 0.0f, 1.0f );
-		VectorLerp( vecCurrentVelocity, m_vCurrentVelocity, flLerpFactor, m_vCurrentVelocity );
-	}
+	CheckCollisions(flInterval);	
 
 	QAngle angles = GetLocalAngles();
 
@@ -2040,6 +1869,16 @@ void CASW_Buzzer::FlapWings(float flInterval)
 //-----------------------------------------------------------------------------
 void CASW_Buzzer::MoveExecute_Dead(float flInterval)
 {
+	if ( m_fSuicideTime == 0.0f )
+	{
+		m_fSuicideTime = gpGlobals->curtime + 1.5;
+	}
+	else if ( gpGlobals->curtime > m_fSuicideTime )
+	{
+		CTakeDamageInfo info( NULL, NULL, Vector(0,0,0), GetAbsOrigin(), GetHealth() * 2, DMG_ACID );
+		Event_Killed( info );
+	}
+
 	if( GetWaterLevel() > 0 )
 	{
 		// No movement if sinking in water.
@@ -2052,7 +1891,7 @@ void CASW_Buzzer::MoveExecute_Dead(float flInterval)
 	newVelocity = newVelocity + (newVelocity * 1.5 * flInterval );
 
 	// Lose lift
-	newVelocity.z -= 0.02*flInterval*(sv_gravity.GetFloat());
+	newVelocity.z -= 0.2*flInterval*(sv_gravity.GetFloat());
 
 	// ----------------------------------------------------------------------------------------
 	// Add in any forced velocity
@@ -2104,6 +1943,9 @@ void CASW_Buzzer::Precache(void)
 	PrecacheScriptSound( "ASW_Buzzer.Pain" );
 	PrecacheScriptSound( "ASW_Buzzer.Idle" );
 	PrecacheScriptSound( "ASW_Buzzer.OnFire" );
+
+	PrecacheParticleSystem( "buzzer_trail" );
+	PrecacheParticleSystem( "buzzer_death" );
 
 	// Sounds used on Client:
 	//PrecacheScriptSound( "NPC_Manhack.EngineSound1" );
@@ -2406,7 +2248,7 @@ void CASW_Buzzer::NPCThink( void )
 	BaseClass::NPCThink();
 
 	// stop electro stunning if we're slowed
-	if (m_bElectroStunned && m_fHurtSlowMoveTime < gpGlobals->curtime)
+	if (m_bElectroStunned && m_flElectroStunSlowMoveTime < gpGlobals->curtime)
 		m_bElectroStunned = false;
 
 	if (gpGlobals->maxClients > 1)
@@ -2477,7 +2319,7 @@ void CASW_Buzzer::SoundInit( void )
 void CASW_Buzzer::StopLoopingSounds(void)
 {
 	BaseClass::StopLoopingSounds();
-	m_nEnginePitch1 = -1;
+	m_nEnginePitch1 = 0;
 	m_flEnginePitch1Time = gpGlobals->curtime;
 	CSoundEnvelopeController::GetController().SoundDestroy( m_pMoanSound );
 	m_pMoanSound = NULL;
@@ -2746,15 +2588,15 @@ bool CASW_Buzzer::HandleInteraction(int interactionType, void* data, CBaseCombat
 float CASW_Buzzer::ManhackMaxSpeed( void )
 {
 	if( m_flWaterSuspendTime > gpGlobals->curtime 
-			|| m_fHurtSlowMoveTime > gpGlobals->curtime )
+			|| m_flElectroStunSlowMoveTime > gpGlobals->curtime )
 	{
 		// Slower in water!
-		return ASW_BUZZER_MAX_SPEED * 0.1;
+		return ASW_BUZZER_MAX_SPEED * 0.1f;
 	}
 
-	if ( HasPhysicsAttacker( ASW_BUZZER_SMASH_TIME ) )
+	if( m_fHurtSlowMoveTime > gpGlobals->curtime )
 	{
-		return ASW_BUZZER_NPC_BURST_SPEED;
+		return ASW_BUZZER_MAX_SPEED * 0.5f;
 	}
 
 	return ASW_BUZZER_MAX_SPEED;
@@ -2855,6 +2697,28 @@ float CASW_Buzzer::GetDefaultNavGoalTolerance()
 }
 
 //-----------------------------------------------------------------------------
+// Freezes this NPC in place for a period of time.
+//-----------------------------------------------------------------------------
+void CASW_Buzzer::Freeze( float flFreezeAmount, CBaseEntity *pFreezer, Ray_t *pFreezeRay ) 
+{
+	BaseClass::Freeze( flFreezeAmount, pFreezer, pFreezeRay );
+	
+	if ( GetMoveType() != MOVETYPE_NONE && GetFrozenAmount() > 0.0f )
+	{
+		// Freeze makes us hate life!
+		m_flFrozen = 1.0f;
+		m_flFrozenThawRate = 0.0f;
+
+		m_iHealth = 0;
+	}
+}
+
+bool CASW_Buzzer::ShouldBecomeStatue( void )
+{
+	return false;
+}
+
+//-----------------------------------------------------------------------------
 // Purpose: Input that disables the buzzer's swarm behavior
 //-----------------------------------------------------------------------------
 void CASW_Buzzer::InputDisableSwarm( inputdata_t &inputdata )
@@ -2873,17 +2737,6 @@ void CASW_Buzzer::StartLoitering( const Vector &vecLoiterPosition )
 	SetCurrentVelocity( vec3_origin );
 }
 
-CBasePlayer *CASW_Buzzer::HasPhysicsAttacker( float dt )
-{
-	// If the player is holding me now, or I've been recently thrown
-	// then return a pointer to that player
-	if ( IsHeldByPhyscannon() || (gpGlobals->curtime - dt <= m_flLastPhysicsInfluenceTime) )
-	{
-		return m_hPhysicsAttacker;
-	}
-	return NULL;
-}
-
 // buzzers have better acceleration on harder difficulty levels
 float CASW_Buzzer::GetMaxEnginePower()
 {	
@@ -2892,7 +2745,9 @@ float CASW_Buzzer::GetMaxEnginePower()
 
 	if (ASWGameRules())
 	{
-		return ASWGameRules()->GetSkillLevel() + 0.1f;
+		int nSkillLevel = ASWGameRules()->GetSkillLevel();
+		nSkillLevel = clamp<int>( nSkillLevel, 1, 4 );
+		return nSkillLevel + 0.1f;
 	}
 	return 2.0f;
 }
@@ -3261,7 +3116,7 @@ void CASW_Buzzer::Ignite( float flFlameLifetime, bool bNPCOnly, float flSize, bo
 {
 	return;		// use ASW_Ignite instead
 }
-void CASW_Buzzer::ASW_Ignite( float flFlameLifetime, float flSize, CBaseEntity *pAttacker )
+void CASW_Buzzer::ASW_Ignite( float flFlameLifetime, float flSize, CBaseEntity *pAttacker, CBaseEntity *pDamagingWeapon /*= NULL */ )
 {
 	if (AllowedToIgnite())
 	{
@@ -3271,7 +3126,7 @@ void CASW_Buzzer::ASW_Ignite( float flFlameLifetime, float flSize, CBaseEntity *
 		AddFlag( FL_ONFIRE );
 		m_bOnFire = true;
 		if (ASWBurning())
-			ASWBurning()->BurnEntity(this, pAttacker, flFlameLifetime, 0.4f, 5.0f * 0.4f);	// 5 dps, applied every 0.4 seconds
+			ASWBurning()->BurnEntity(this, pAttacker, flFlameLifetime, 0.4f, 5.0f * 0.4f, pDamagingWeapon );	// 5 dps, applied every 0.4 seconds
 
 		m_OnIgnite.FireOutput( this, this );
 
@@ -3346,10 +3201,15 @@ void CASW_Buzzer::SetHealthByDifficultyLevel()
 
 void CASW_Buzzer::ElectroStun( float flStunTime )
 {
-	if (m_fHurtSlowMoveTime < gpGlobals->curtime + flStunTime)
-		m_fHurtSlowMoveTime = gpGlobals->curtime + flStunTime;
+	if (m_flElectroStunSlowMoveTime < gpGlobals->curtime + flStunTime)
+		m_flElectroStunSlowMoveTime = gpGlobals->curtime + flStunTime;
 
 	m_bElectroStunned = true;
+
+	if ( ASWGameResource() )
+	{
+		ASWGameResource()->m_iElectroStunnedAliens++;
+	}
 
 	// can't jump after being elecrostunned
 	CapabilitiesRemove( bits_CAP_MOVE_JUMP );

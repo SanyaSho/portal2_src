@@ -8,6 +8,9 @@
 #include "asw_gamerules.h"
 #include "beam_shared.h"
 #include "asw_fail_advice.h"
+#include "asw_target_dummy_shared.h"
+#include "asw_drone_advanced.h"
+#include "asw_parasite.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -24,7 +27,9 @@ IMPLEMENT_SERVERCLASS_ST(CASW_Sentry_Top, DT_ASW_Sentry_Top)
 	SendPropBool( SENDINFO( m_bLowAmmo ) ),	
 END_SEND_TABLE()
 
-ConVar asw_sentry_ff("asw_sentry_ff", "0", FCVAR_CHEAT, "Whether the sentry shoots friendlies or not");
+ConVar asw_sentry_friendly_target("asw_sentry_friendly_target", "0", FCVAR_CHEAT, "Whether the sentry targets friendlies or not");
+extern ConVar asw_sentry_friendly_fire_scale;
+
 
 //---------------------------------------------------------
 // Save/Restore
@@ -112,7 +117,7 @@ void CASW_Sentry_Top::Precache()
 	PrecacheScriptSound( "ASW_Sentry.FlameStop" );
 	PrecacheScriptSound( "ASW_Sentry.IceLoop" );
 	PrecacheScriptSound( "ASW_Sentry.IceStop" );
-	PrecacheParticleSystem( "asw_flamerthrower" );
+	PrecacheParticleSystem( "asw_flamethrower" );
 	PrecacheParticleSystem( "asw_freezer_spray" );
 	BaseClass::Precache();
 }
@@ -173,38 +178,46 @@ void CASW_Sentry_Top::UpdateGoal()
 
 void CASW_Sentry_Top::TurnToGoal(float deltatime)
 {
-	if (m_fCurrentYaw != m_fGoalYaw)
+	float fDist = m_fGoalYaw - m_fCurrentYaw;
+
+	if ( fDist != 0.0f )
 	{
 		PlayTurnSound();
-		float flDir = m_fGoalYaw > m_fCurrentYaw ? 1 : -1 ;
-		float flDist = fabs(m_fGoalYaw - m_fCurrentYaw);
-			
-		if (flDist > 180)
+
+		if ( fDist > 180.0f )
 		{
-			flDist = 360 - flDist;
-			flDir = -flDir;
+			fDist = -( 360.0f - fDist );
+		}
+		else if ( fDist < -180.0f )
+		{
+			fDist = 360.0f + fDist;
 		}
 
 		// set our turn rate depending on if we have an enemy or not
 		float fTurnRate = ASW_SENTRY_TURNRATE * 0.5f;
-		if (m_hEnemy.IsValid() && m_hEnemy.Get())
+		if ( m_hEnemy.IsValid() && m_hEnemy.Get() )
 			fTurnRate = ASW_SENTRY_TURNRATE;
 
-		if (fabs(flDist) < deltatime * fTurnRate)
+		if ( fabs( fDist ) < deltatime * fTurnRate)
 		{
 			m_fCurrentYaw = m_fGoalYaw;
 		}
 		else
 		{
 			// turn it		
-			m_fCurrentYaw += deltatime * fTurnRate * flDir;
+			m_fCurrentYaw += deltatime * fTurnRate * ( fDist > 0.0f ? 1.0f : -1.0f );
+
+			if ( m_fCurrentYaw < -180.0f )
+			{
+				m_fCurrentYaw += 360.0f;
+			}
+			else if ( m_fCurrentYaw > 180.0f )
+			{
+				m_fCurrentYaw -= 360.0f;
+			}
 		}
-	
-		if (m_fCurrentYaw < 0)
-			m_fCurrentYaw += 360;
-		else if (m_fCurrentYaw >= 360)
-			m_fCurrentYaw -= 360;
 	}
+
 	QAngle ang = GetAbsAngles();
 	ang.y = m_fCurrentYaw;
 	SetAbsAngles(ang);
@@ -228,9 +241,14 @@ void CASW_Sentry_Top::FindEnemy()
 
 	if (bFindNewEnemy)
 	{
-		m_hEnemy = SelectOptimalEnemy();
-
-		
+		if ( g_vecTargetDummies.Count() > 0 )
+		{
+			m_hEnemy = g_vecTargetDummies[0];
+		}
+		else
+		{
+			m_hEnemy = SelectOptimalEnemy();
+		}
 	}
 	// acquired a new enemy
 	if (!bHadEnemy && m_hEnemy.IsValid() && m_hEnemy.Get())
@@ -239,6 +257,26 @@ void CASW_Sentry_Top::FindEnemy()
 	}
 }
 
+
+Vector CASW_Sentry_Top::GetEnemyVelocity( CBaseEntity *pEnemy )
+{
+	if ( !pEnemy )
+		pEnemy = m_hEnemy.Get() ;
+
+	// hacky quick hacky and dirty hack hack hack to deal with GetVelocity() returning
+	// ideal rather than actual velocity for drones
+	CASW_Drone_Advanced *pDrone = dynamic_cast<CASW_Drone_Advanced*>(pEnemy);
+	if ( pDrone )
+	{
+		return pDrone->GetMotor()->GetCurVel();
+	}
+	else
+	{
+		Vector vel;
+		pEnemy->GetVelocity(&vel);
+		return vel;
+	}
+}
 
 CAI_BaseNPC * CASW_Sentry_Top::SelectOptimalEnemy()
 {
@@ -250,7 +288,7 @@ CAI_BaseNPC * CASW_Sentry_Top::SelectOptimalEnemy()
 		if (ppAIs[i]->GetHealth() > 0 && CanSee(ppAIs[i]))
 		{
 			// don't shoot marines
-			if ( !asw_sentry_ff.GetBool() && ppAIs[i]->Classify() == CLASS_ASW_MARINE )
+			if ( !asw_sentry_friendly_target.GetBool() && ppAIs[i]->Classify() == CLASS_ASW_MARINE )
 				continue;
 
 			if ( ppAIs[i]->Classify() == CLASS_SCANNER )
@@ -317,7 +355,9 @@ bool CASW_Sentry_Top::CanSee(CBaseEntity* pEnt)
 		return false;
 	// check if it's a valid target
 	// check if its in range
-	Vector diff = pEnt->GetAbsOrigin() - GetAbsOrigin();
+	Vector vFiringPos = GetFiringPosition();
+
+	Vector diff = pEnt->WorldSpaceCenter() - vFiringPos;
 	float distance = diff.Length();
 	if ( distance > GetRange() )
 	{
@@ -325,12 +365,12 @@ bool CASW_Sentry_Top::CanSee(CBaseEntity* pEnt)
 		return false;
 	}
 	// check the z angle is within X degrees of horizontal, if the z diff is significant
-	if (fabs(diff.z) > 50)
+	if (fabs(diff.z) > 50.0f)
 	{
 		float fPitchDiff = fabs(UTIL_AngleDiff(GetPitchTo(pEnt), 0));
 		if (fPitchDiff > 360.0f)
 			fPitchDiff -= 360.0f;
-		if (fabs(fPitchDiff) > 30)
+		if (fabs(fPitchDiff) > 30.0f)
 		{
 			m_iCanSeeError = 1;
 			return false;
@@ -350,7 +390,7 @@ bool CASW_Sentry_Top::CanSee(CBaseEntity* pEnt)
 	trace_t		tr;
 	{
 		ITraceFilter *pFilter = GetVisibilityTraceFilter();
-		UTIL_TraceLine(GetFiringPosition() , pEnt->GetAbsOrigin()+Vector(0,0,ASW_SENTRY_FIRING_HEIGHT), MASK_OPAQUE_AND_NPCS,	// MASK_SHOT
+		UTIL_TraceLine( vFiringPos, pEnt->WorldSpaceCenter(), MASK_OPAQUE_AND_NPCS,	// MASK_SHOT
 			pFilter, &tr);
 		delete pFilter;
 	}
@@ -368,7 +408,7 @@ float CASW_Sentry_Top::GetYawTo(CBaseEntity* pEnt)
 {
 	if (!pEnt)
 		return m_fDeployYaw;
-	Vector diff = pEnt->GetAbsOrigin() - GetAbsOrigin();
+	Vector diff = pEnt->WorldSpaceCenter() - GetAbsOrigin();
 	if (diff.x == 0 && diff.y == 0 && diff.z == 0)
 		return m_fDeployYaw;
 
@@ -379,11 +419,28 @@ float CASW_Sentry_Top::GetPitchTo(CBaseEntity* pEnt)
 {
 	if (!pEnt)
 		return 0;
-	Vector diff = pEnt->GetAbsOrigin() - GetAbsOrigin();
+	Vector diff = pEnt->WorldSpaceCenter() - GetFiringPosition();
 	if (diff.x == 0 && diff.y == 0 && diff.z == 0)
 		return 0;
 
 	return UTIL_VecToPitch(diff);	
+}
+
+bool CASW_Sentry_Top::IsValidEnemy( CAI_BaseNPC *pNPC )
+{
+	if ( !pNPC )
+		return false;
+
+	if ( pNPC->Classify() == CLASS_ASW_PARASITE )
+	{
+		CASW_Parasite *pParasite = static_cast< CASW_Parasite* >( pNPC );
+		if ( pParasite->m_bInfesting )
+		{
+			return false;
+		}
+	}
+
+	return true;
 }
 
 void CASW_Sentry_Top::CheckFiring()
@@ -402,7 +459,10 @@ void CASW_Sentry_Top::CheckFiring()
 
 Vector CASW_Sentry_Top::GetFiringPosition()
 {
-	return GetAbsOrigin() + Vector(0,0,ASW_SENTRY_FIRING_HEIGHT);
+	Vector vMuzzlePos;
+	GetAttachment( "muzzle", vMuzzlePos );
+
+	return vMuzzlePos;
 }
 
 CASW_Sentry_Base* CASW_Sentry_Top::GetSentryBase()
@@ -438,7 +498,6 @@ int CASW_Sentry_Top::GetAmmo()
 
 void CASW_Sentry_Top::MakeTracer( const Vector &vecTracerSrc, const trace_t &tr, int iTracerType )
 {
-#pragma message("TODO BANDWIDTH: fix this terribly net-inefficient method")
 	CBroadcastRecipientFilter filter;
 	
 	UserMessageBegin( filter, "ASWSentryTracer" );

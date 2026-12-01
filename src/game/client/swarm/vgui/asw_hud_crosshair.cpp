@@ -29,6 +29,7 @@
 #include "asw_vgui_computer_tumbler_hack.h"
 #include "asw_vgui_computer_frame.h"
 #include "asw_vgui_computer_menu.h"
+#include "vgui/radialmenu.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -36,14 +37,14 @@
 ConVar asw_crosshair_use_perspective("asw_crosshair_use_perspective", "1", FCVAR_CHEAT, "Show the crosshair that has perspective or the old version?");
 extern ConVar cl_observercrosshair;
 extern ConVar asw_crosshair_progress_size;
-extern ConVar asw_active_reload_enabled;
+extern ConVar asw_fast_reload_enabled;
 
 
 using namespace vgui;
 
 int ScreenTransform( const Vector& point, Vector& screen );
 
-ConVar asw_crosshair( "asw_crosshair", "1", FCVAR_ARCHIVE );
+ConVar crosshair( "crosshair", "1", FCVAR_ARCHIVE );
 
 DECLARE_HUDELEMENT( CASWHudCrosshair );
 
@@ -53,8 +54,11 @@ CASWHudCrosshair::CASWHudCrosshair( const char *pElementName ) :
 	vgui::Panel *pParent = GetClientMode()->GetViewport();
 	SetParent( pParent );
 
+	vgui::HScheme scheme = vgui::scheme()->LoadSchemeFromFile("resource/SwarmSchemeNew.res", "SwarmSchemeNew");
+	SetScheme(scheme);
+
 	m_pAmmoProgress = new vgui::ASWCircularProgressBar( this, "ASWCircularAmmoProgress" );
-	m_pActiveReloadBar = new vgui::ASWCircularProgressBar( this, "ASWActiveReloadBar" );
+	m_pFastReloadBar = new vgui::ASWCircularProgressBar( this, "ASWFastReloadBar" );
 
 	m_iShowGiveAmmoType = -1;
 	m_bShowGiveAmmo = m_bShowGiveHealth = false;
@@ -70,6 +74,26 @@ CASWHudCrosshair::CASWHudCrosshair( const char *pElementName ) :
 
 	m_nCrosshairTexture = -1;
 	m_nMinimapDrawCrosshairTexture = -1;
+
+	m_pTurretTextTopLeft = new vgui::Label( this, "TurretTextTopLeft", "#asw_turret_text_top_left");
+	m_pTurretTextTopLeft->SetContentAlignment( vgui::Label::a_northwest );
+	m_pTurretTextTopRight = new vgui::Label( this, "TurretTextTopRight", "#asw_turret_text_top_right");
+	m_pTurretTextTopRight->SetContentAlignment( vgui::Label::a_northeast );
+	m_pTurretTextTopLeftGlow = new vgui::Label( this, "TurretTextTopLeftGlow", "#asw_turret_text_top_left");
+	m_pTurretTextTopLeftGlow->SetContentAlignment( vgui::Label::a_northwest );
+	m_pTurretTextTopRightGlow = new vgui::Label( this, "TurretTextTopRightGlow", "#asw_turret_text_top_right");
+	m_pTurretTextTopRightGlow->SetContentAlignment( vgui::Label::a_northeast );
+	
+}
+
+void CASWHudCrosshair::PerformLayout()
+{
+	BaseClass::PerformLayout();
+
+	m_pTurretTextTopLeft->SetBounds( YRES( 5 ), YRES( 5 ), YRES( 200 ), YRES( 100 ) );
+	m_pTurretTextTopRight->SetBounds( ScreenWidth() - YRES( 205 ), YRES( 5 ), YRES( 200 ), YRES( 100 ) );
+	m_pTurretTextTopLeftGlow->SetBounds( YRES( 5 ), YRES( 5 ), YRES( 200 ), YRES( 100 ) );
+	m_pTurretTextTopRightGlow->SetBounds( ScreenWidth() - YRES( 205 ), YRES( 5 ), YRES( 200 ), YRES( 100 ) );
 }
 
 void CASWHudCrosshair::ApplySchemeSettings( IScheme *scheme )
@@ -83,19 +107,33 @@ void CASWHudCrosshair::ApplySchemeSettings( IScheme *scheme )
 	m_pAmmoProgress->SetFgImage( "hud/AmmoProgressCircle" );
 	m_pAmmoProgress->SetIsOnCursor( true );
 
-	m_pActiveReloadBar->SetVisible( false );
-	m_pActiveReloadBar->SetBounds( 0, 0, ScreenWidth(), ScreenWidth() );
-	m_pActiveReloadBar->SetFgImage( "hud/AmmoProgressCircle" );
-	m_pActiveReloadBar->SetIsOnCursor( true );
+	m_pFastReloadBar->SetVisible( false );
+	m_pFastReloadBar->SetBounds( 0, 0, ScreenWidth(), ScreenWidth() );
+	m_pFastReloadBar->SetFgImage( "hud/AmmoProgressCircle" );
+	m_pFastReloadBar->SetIsOnCursor( true );
+
+	m_pTurretTextTopLeft->SetFont( scheme->GetFont( "Default", true ) );
+	m_pTurretTextTopLeft->SetFgColor( Color( 255, 255, 255, 255 ) );
+	m_pTurretTextTopLeft->SetPaintBackgroundEnabled( false );
+	m_pTurretTextTopRight->SetFont( scheme->GetFont( "Default", true ) );
+	m_pTurretTextTopRight->SetFgColor( Color( 255, 255, 255, 255 ) );
+	m_pTurretTextTopRight->SetPaintBackgroundEnabled( false );
+
+	m_pTurretTextTopLeftGlow->SetFont( scheme->GetFont( "DefaultBlur", true ) );
+	m_pTurretTextTopLeftGlow->SetFgColor(scheme->GetColor("LightBlue", Color(128,128,128,255)));
+	m_pTurretTextTopLeftGlow->SetPaintBackgroundEnabled( false );
+	m_pTurretTextTopRightGlow->SetFont( scheme->GetFont( "DefaultBlur", true ) );
+	m_pTurretTextTopLeftGlow->SetFgColor(scheme->GetColor("LightBlue", Color(128,128,128,255)));
+	m_pTurretTextTopRightGlow->SetPaintBackgroundEnabled( false );
 }
 
 void CASWHudCrosshair::Paint( void )
 {
 	VPROF_BUDGET( "CASWHudCrosshair::Paint", VPROF_BUDGETGROUP_ASW_CLIENT );
-	if ( !asw_crosshair.GetInt() )
+	if ( !crosshair.GetInt() )
 		return;
 
-	if ( engine->IsDrawingLoadingImage() || engine->IsPaused() )
+	if ( engine->IsDrawingLoadingImage() || engine->IsPaused() || !engine->IsActiveApp() )
 		return;
 	
 	C_ASW_Player* pPlayer = C_ASW_Player::GetLocalASWPlayer();
@@ -138,13 +176,16 @@ void CASWHudCrosshair::Paint( void )
 
 	int nCrosshair = GetCurrentCrosshair( x, y );
 
-	if ( pPlayer->IsSniperScopeActive() )
+	if ( nCrosshair == m_nCrosshairTexture )
 	{
-		DrawSniperScope( x, y );
-	}
-	else if ( nCrosshair == m_nCrosshairTexture )
-	{
-		DrawDirectionalCrosshair( x, y, YRES( asw_crosshair_progress_size.GetInt() ) );
+		if ( pPlayer->IsSniperScopeActive() )
+		{
+			DrawSniperScope( x, y );
+		}
+		else
+		{
+			DrawDirectionalCrosshair( x, y, YRES( asw_crosshair_progress_size.GetInt() ) );
+		}
 	}
 	else if ( nCrosshair != -1 )
 	{
@@ -221,22 +262,35 @@ const char* CASWHudCrosshair::GetAmmoName(int iAmmoType)
 }
 
 extern ConVar asw_weapon_max_shooting_distance;
-ConVar asw_turret_cursor_blend("asw_turret_cursor_blend", "5.0f");
+
 void CASWHudCrosshair::PaintTurretTextures()
 {
 	// draw border in centre of screen
-	int h = ScreenHeight();
-	int w = h * 1.333333f;
-	int x = (ScreenWidth() * 0.5f) - (w * 0.5f);
-	int y = 0;
+	//int h = ScreenHeight();
+	//int w = h * 1.333333f;
+	//int x = (ScreenWidth() * 0.5f) - (w * 0.5f);
+	//int y = 0;
 
 	surface()->DrawSetColor(Color(255,255,255,255));
 
-	if (m_nTurretBorder != -1)
-	{		
-		surface()->DrawSetTexture(m_nTurretBorder);
-		surface()->DrawTexturedRect(x, y, x + w, y + h);
-	}
+	/*
+	int tx = YRES( 5 );
+	int ty = YRES( 5 );
+	vgui::surface()->DrawSetTextFont( m_hTurretFont );
+	vgui::surface()->DrawSetTextColor( 255, 255, 255, 200 );
+	vgui::surface()->DrawSetTextPos( tx, ty );
+
+	int nFontTall = vgui::surface()->GetFontTall( m_hTurretFont );
+
+	wchar_t szconverted[ 1024 ];
+	g_pVGuiLocalize->ConvertANSIToUnicode( "#asw_turret_text_top_left", szconverted, sizeof( szconverted )  );
+	vgui::surface()->DrawPrintText( szconverted, wcslen( szconverted ) );
+
+	ty = ScreenHeight() - nFontTall * 8 - YRES( 100 );
+	vgui::surface()->DrawSetTextPos( tx, ty );
+	g_pVGuiLocalize->ConvertANSIToUnicode( "#asw_turret_text_lower_left", szconverted, sizeof( szconverted )  );
+	vgui::surface()->DrawPrintText( szconverted, wcslen( szconverted ) );
+	*/
 
 	// draw black boxes either side
 	//if (m_nBlackBarTexture != -1)
@@ -328,6 +382,13 @@ ConVar asw_turret_dot("asw_turret_dot", "0.9", FCVAR_CHEAT, "Dot angle above whi
 
 void CASWHudCrosshair::PaintReloadProgressBar( void )
 {
+	if ( !engine->IsActiveApp() )
+	{
+		m_pAmmoProgress->SetVisible( false );
+		m_pFastReloadBar->SetVisible( false );
+		return;
+	}
+
 	C_ASW_Player* pPlayer = C_ASW_Player::GetLocalASWPlayer();
 	if ( !pPlayer )
 		return;
@@ -340,7 +401,7 @@ void CASWHudCrosshair::PaintReloadProgressBar( void )
 	if ( !pWeapon || !asw_crosshair_use_perspective.GetBool() )
 	{
 		m_pAmmoProgress->SetVisible( false );
-		m_pActiveReloadBar->SetVisible( false );
+		m_pFastReloadBar->SetVisible( false );
 		return;
 	}
 
@@ -371,16 +432,16 @@ void CASWHudCrosshair::PaintReloadProgressBar( void )
 		else
 			m_pAmmoProgress->SetFgColor( Color( 175, 80, 80, 255) );
 
-		if ( asw_active_reload_enabled.GetBool() )
+		if ( asw_fast_reload_enabled.GetBool() )
 		{
-			m_pActiveReloadBar->SetFgColor( Color( 235, 235, 235, 100) );
-			m_pActiveReloadBar->SetBgColor( Color( 0, 0, 0, 0 ) );
+			m_pFastReloadBar->SetFgColor( Color( 235, 235, 235, 100) );
+			m_pFastReloadBar->SetBgColor( Color( 0, 0, 0, 0 ) );
 			// fractions of ammo wide for fast reload start/end
 			float fFastStart = RescaleProgessForArt( (pWeapon->m_fFastReloadStart - fStart) / fTotalTime );
 			float fFastEnd = RescaleProgessForArt( (pWeapon->m_fFastReloadEnd - fStart) / fTotalTime );
-			m_pActiveReloadBar->SetStartProgress( fFastStart );
-			m_pActiveReloadBar->SetProgress( fFastEnd );
-			m_pActiveReloadBar->SetVisible( true );
+			m_pFastReloadBar->SetStartProgress( fFastStart );
+			m_pFastReloadBar->SetProgress( fFastEnd );
+			m_pFastReloadBar->SetVisible( true );
 		}
 
 		m_pAmmoProgress->SetProgress( flProgress );
@@ -401,7 +462,7 @@ void CASWHudCrosshair::PaintReloadProgressBar( void )
 		float flScale = m_pAmmoProgress->GetScale();
 		m_bIsReloading = false;
 		m_pAmmoProgress->SetFgColor( Color( 220, 220, 220, 140*flScale ) );
-		m_pActiveReloadBar->SetVisible( false );
+		m_pFastReloadBar->SetVisible( false );
 
 		int	nClip1 = pWeapon->Clip1();
 		if ( nClip1 < 0 )
@@ -694,82 +755,29 @@ void CASWHudCrosshair::GetCurrentPos( int &x, int &y )
 		return;
 
 	bool bControllingTurret = (pPlayer->GetMarine() && pPlayer->GetMarine()->IsControllingTurret());	
+
+	m_pTurretTextTopLeft->SetVisible( bControllingTurret );
+	m_pTurretTextTopRight->SetVisible( bControllingTurret );
+	m_pTurretTextTopLeftGlow->SetVisible( bControllingTurret );
+	m_pTurretTextTopRightGlow->SetVisible( bControllingTurret );
+
 	if (::input->CAM_IsThirdPerson() && !bControllingTurret)
 	{
 		int mx, my, ux, uy;
 		mx = 1;
 		my = 1;
-		// 		bool bHideCursor = false;
-		// 		if (!vgui::surface()->IsCursorVisible())
-		// 		{
-		// 			vgui::surface()->SetCursor( vgui::dc_arrow );
-		// 			bHideCursor = true;
-		// 		}
+
 		ASWInput()->GetSimulatedFullscreenMousePos(&mx, &my, &ux, &uy);
-		//if (bHideCursor)
-		//vgui::surface()->SetCursor( vgui::dc_none );
-
-		/*
-		if (pPlayer->GetSpectatingMarine() && pPlayer->GetSpectatingMarine()->GetCommander() && pPlayer->GetSpectatingMarine()->IsInhabited())
-		{
-		int cx, cy;
-		ASWInput()->GetWindowCenter(cx, cy);
-		QAngle angAiming = pPlayer->GetSpectatingMarine()->GetCommander()->EyeAnglesWithCursorRoll();
-		Vector vecAiming;
-		AngleVectors(angAiming, &vecAiming);
-		Vector vecCursorOffset = vecAiming * cy * 0.5f;
-		mx = cx + vecCursorOffset.x;
-		my = cy + vecCursorOffset.y;
-		//Msg("Spectator aiming at yaw %f\n", angAiming[YAW]);
-		}
-
-		else if (engine->IsPlayingDemo())
-		{
-		int cx, cy;
-		ASWInput()->GetWindowCenter(cx, cy);
-		QAngle angAiming = pPlayer->EyeAnglesWithCursorRoll();
-		angAiming[YAW] = -angAiming[YAW];	// have to flip it, for some reason?
-		Vector vecAiming;
-		AngleVectors(angAiming, &vecAiming);			
-		Vector vecCursorOffset = vecAiming * cy * 0.5f;
-		mx = cx + vecCursorOffset.x;
-		my = cy + vecCursorOffset.y;
-		Msg("demoplayback crosshair at yaw %f\n", angAiming[YAW]);
-		}*/
 
 		x = mx;
 		y = my;
-		//int iLine = 4;
-		//engine->Con_NPrintf( iLine++, "mx = %f my = %f width = %d height = %d",
-		//mx, my, ScreenWidth(), ScreenHeight());
-		//engine->Con_NPrintf( iLine++, "main: %s, cycle: %.2f\n", GetSequenceName( m_pOuter->GetModelPtr(), m_pOuter->GetSequence() ), m_pOuter->GetCycle() );
 	}
 	else
 	{
-
 		x = ScreenWidth()/2;
 		y = ScreenHeight()/2;
 
-		// MattB - m_vecCrossHairOffsetAngle is the autoaim angle.
-		// if we're not using autoaim, just draw in the middle of the 
-		// screen
-		/*
-		if( m_vecCrossHairOffsetAngle != vec3_angle )
-		{
-		QAngle angles;
-		Vector forward;
-		Vector point, screen;
-
-		// this code is wrong
-		angles = m_curViewAngles + m_vecCrossHairOffsetAngle;
-		AngleVectors( angles, &forward );
-		VectorAdd( m_curViewOrigin, forward, point );
-		ScreenTransform( point, screen );
-
-		x += 0.5f * screen[0] * ScreenWidth() + 0.5f;
-		y += 0.5f * screen[1] * ScreenHeight() + 0.5f;
-		}*/
-		if (bControllingTurret)
+		if ( bControllingTurret )
 		{
 			PaintTurretTextures();
 			return;	// don't draw the normal cross hair in addition
@@ -779,6 +787,12 @@ void CASWHudCrosshair::GetCurrentPos( int &x, int &y )
 
 int CASWHudCrosshair::GetCurrentCrosshair( int x, int y )
 {
+	CRadialMenu *pRadialMenu = GET_HUDELEMENT( CRadialMenu );
+	if ( !pRadialMenu->IsFading() && pRadialMenu->GetAlpha() > 0 )
+	{
+		return m_nHackActiveCrosshairTexture;
+	}
+
 	CASWHudMinimap *pMap = GET_HUDELEMENT( CASWHudMinimap );
 	bool bMouseIsOverMinimap = ( pMap && pMap->UseDrawCrosshair( x, y ) );
 	if ( bMouseIsOverMinimap )

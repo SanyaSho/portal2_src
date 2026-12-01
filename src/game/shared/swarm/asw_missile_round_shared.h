@@ -8,6 +8,7 @@
 #define CBaseCombatCharacter C_BaseCombatCharacter
 #else
 #include "basecombatcharacter.h"
+#include "asw_lag_compensation.h"
 #endif
 #include "asw_shareddefs.h"
 
@@ -17,10 +18,11 @@ public:
 	DECLARE_CLASS( CASW_Missile_Round, CBaseCombatCharacter );
 
 public:
-	CASW_Missile_Round();
+	CASW_Missile_Round();	
 	DECLARE_NETWORKCLASS();
 
 #ifdef GAME_DLL
+	virtual ~CASW_Missile_Round();
 	DECLARE_DATADESC();
 
 	static CASW_Missile_Round *Missile_Round_Create( const CASW_AlienShot &shot, const Vector &position, const QAngle &angles, const Vector &velocity, CBaseEntity *pOwner );	
@@ -30,6 +32,10 @@ public:
 	virtual void	Precache( );
 
 	virtual void	PerformCustomPhysics( Vector *pNewPosition, Vector *pNewVelocity, QAngle *pNewAngles, QAngle *pNewAngVelocity );
+
+	virtual void	DoLagCompensatedMarineCollision();
+
+	CASW_Lag_Compensation m_LagCompensation;
 
 private:
 	void			Touch( CBaseEntity *pOther );
@@ -41,6 +47,7 @@ private:
 	CNetworkVector( m_vEndPosition );
 	CNetworkVar( bool, m_bDetonated );
 
+	Vector			m_vecOldPosition;
 	bool			m_bMarineFriendly;			// if set, this round will pass through marines and hit aliens
 
 #else
@@ -57,5 +64,9 @@ private:
 	CASW_Missile_Round( const CASW_Missile_Round & );
 	void ClientThink();
 };
+
+#ifdef GAME_DLL
+extern CUtlVector<CASW_Missile_Round*> g_vecMissileRounds;
+#endif
 
 #endif // _DEFINED_ASW_MISSILE_ROUND_H

@@ -47,7 +47,7 @@ BEGIN_PREDICTION_DATA( CASW_Weapon_Shotgun )
 END_PREDICTION_DATA()
 #endif
 
-LINK_ENTITY_TO_CLASS( asw_weapon_shotgun, CASW_Weapon_Shotgun );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_weapon_shotgun, ASW_Weapon_Shotgun );
 PRECACHE_WEAPON_REGISTER(asw_weapon_shotgun);
 
 extern ConVar asw_weapon_max_shooting_distance;
@@ -71,6 +71,11 @@ CASW_Weapon_Shotgun::CASW_Weapon_Shotgun()
 	m_fMaxRange2	= 1024;
 
 	m_fSlowTime = 0;
+
+#ifdef CLIENT_DLL
+	m_flEjectBrassTime = 0.0f;
+	m_nEjectBrassCount = 0;
+#endif
 }
 
 
@@ -207,7 +212,7 @@ void CASW_Weapon_Shotgun::PrimaryAttack( void )
 		if (pMarine && pMarine->GetMarineResource())
 		{
 			pMarine->GetMarineResource()->UsedWeapon(this, 1);
-			pMarine->OnWeaponFired( this );
+			pMarine->OnWeaponFired( this, GetNumPellets() );
 		}
 #endif
 
@@ -256,6 +261,8 @@ bool CASW_Weapon_Shotgun::ShouldMarineMoveSlow()
 }
 
 #ifdef CLIENT_DLL
+	ConVar asw_shotgun_shell_delay( "asw_shotgun_shell_delay", "0.8f", FCVAR_NONE, "Delay on shell casing after firing shotgun" );
+
 	void CASW_Weapon_Shotgun::OnMuzzleFlashed()
 	{
 		BaseClass::OnMuzzleFlashed();
@@ -263,12 +270,8 @@ bool CASW_Weapon_Shotgun::ShouldMarineMoveSlow()
 		Vector attachOrigin;
 		QAngle attachAngles;
 		
-		int iAttachment = LookupAttachment( "eject1" );
-		if( iAttachment != -1 )
-		{
-			//			tempents->EjectBrass( attachOrigin, attachAngles, GetAbsAngles(), 2 );		// 0 = brass shells, 2 = grey shells, 3 = plastic shotgun shell casing	
-			//EjectParticleBrass( "weapon_shell_casing_shotgun", iAttachment );
-		}
+		m_nEjectBrassCount++;
+		m_flEjectBrassTime = gpGlobals->curtime + asw_shotgun_shell_delay.GetFloat();
 		if( GetAttachment( LookupAttachment("muzzle"), attachOrigin, attachAngles ) )
 		{
 			FX_ASW_ShotgunSmoke(attachOrigin, attachAngles);
@@ -300,11 +303,12 @@ bool CASW_Weapon_Shotgun::SupportsBayonet()
 
 float CASW_Weapon_Shotgun::GetWeaponDamage()
 {
-	//float flDamage = 7.0f;
 	float flDamage = GetWeaponInfo()->m_flBaseDamage;
 
-	if (GetMarine())
-		flDamage = MarineSkills()->GetSkillBasedValueByMarine(GetMarine(), ASW_MARINE_SKILL_ACCURACY, ASW_MARINE_SUBSKILL_ACCURACY_SHOTGUN_DMG);
+	if ( GetMarine() )
+	{
+		flDamage += MarineSkills()->GetSkillBasedValueByMarine(GetMarine(), ASW_MARINE_SKILL_ACCURACY, ASW_MARINE_SUBSKILL_ACCURACY_SHOTGUN_DMG);
+	}
 
 	//CALL_ATTRIB_HOOK_FLOAT( flDamage, mod_damage_done );
 
@@ -377,3 +381,23 @@ float CASW_Weapon_Shotgun::GetFireRate()
 
 	return flRate;
 }
+
+#ifdef CLIENT_DLL
+void CASW_Weapon_Shotgun::ClientThink()
+{
+	BaseClass::ClientThink();
+
+	if ( m_nEjectBrassCount > 0 && gpGlobals->curtime >= m_flEjectBrassTime )
+	{
+		int iAttachment = LookupAttachment( "eject1" );
+		if( iAttachment != -1 )
+		{
+			for ( int i = 0; i < m_nEjectBrassCount; i++ )
+			{
+				EjectParticleBrass( "weapon_shell_casing_shotgun", iAttachment );
+			}
+		}
+		m_nEjectBrassCount = 0;
+	}
+}
+#endif

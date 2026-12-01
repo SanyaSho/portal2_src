@@ -35,6 +35,7 @@ public:
 	string_t	m_CampaignTextureLayer1;
 	string_t	m_CampaignTextureLayer2;
 	string_t	m_CampaignTextureLayer3;
+	string_t	m_CustomCreditsFile;
 	int m_iGalaxyX;
 	int m_iGalaxyY;
 
@@ -58,6 +59,8 @@ public:
 		string_t	m_LocationDescription;	// short description of the location like, shown in the upper right of the campaign screen
 		string_t	m_Briefing;				// short mission description shown in the briefing box of the campaign screen
 		string_t	m_ThreatString;		// string to describe the overall threat level of this mission
+		bool		m_bAlwaysVisible;
+		bool		m_bNeedsMoreThanOneMarine;
 	};
 
 	// Array of missions that make up our campaign.  Entry [0] is our starting point and isn't a proper mission.
@@ -74,6 +77,9 @@ public:
 	void DebugInfo();
 
 	KeyValues *m_CampaignKeyValues;
+
+	bool IsJacobCampaign();
+	char m_szCampaignFilename[64];
 };
 
 #endif // _INCLUDED_ASW_CAMPAIGN_INFO_H

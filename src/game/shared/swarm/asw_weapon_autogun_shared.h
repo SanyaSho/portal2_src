@@ -23,9 +23,11 @@ public:
 	virtual ~CASW_Weapon_Autogun();
 	void Precache();
 
-	//float	GetFireRate( void ) { return 0.1f; }	
+	//float	GetFireRate( void ) { return 0.1f; }
 
 	virtual const float GetAutoAimAmount() { return 0.36f; }	
+	virtual const float GetAutoAimRadiusScale() { return 1.5f; }
+	virtual bool ShouldFlareAutoaim() { return true; }
 	virtual const Vector& GetBulletSpread( void );
 
 	#ifndef CLIENT_DLL
@@ -38,7 +40,7 @@ public:
 		virtual float GetMadFiringBias() { return 1.0f; }	// scales the rate at which the mad firing counter goes up when we shoot aliens with this weapon
 	#else
 		DECLARE_PREDICTABLE();
-
+		virtual bool HasSecondaryExplosive( void ) const { return false; }
 		virtual float GetMuzzleFlashScale();
 		virtual bool GetMuzzleFlashRed();
 		virtual void OnMuzzleFlashed();

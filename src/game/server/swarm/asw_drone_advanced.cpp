@@ -16,8 +16,8 @@
 #include "te_effect_dispatch.h"
 #include "vehicle_base.h"
 #include "mapentities.h"
-#include "antlion_maker.h"
-#include "npc_antlion.h"
+//#include "antlion_maker.h"
+//#include "npc_antlion.h"
 #include "decals.h"
 #include "asw_drone_advanced.h"
 #include "asw_player.h"
@@ -163,6 +163,7 @@ BEGIN_DATADESC( CASW_Drone_Advanced )
 	DEFINE_FIELD( m_fLastTouchHurtTime, FIELD_TIME ),
 	DEFINE_FIELD( m_bDoneAlienCloseChatter, FIELD_BOOLEAN ),
 	DEFINE_FIELD( m_vecEnemyStandoffPosition, FIELD_VECTOR ),
+	DEFINE_FIELD( m_bHasAttacked, FIELD_BOOLEAN ),
 END_DATADESC()
 
 IMPLEMENT_SERVERCLASS_ST( CASW_Drone_Advanced, DT_ASW_Drone_Advanced )
@@ -237,8 +238,6 @@ void CASW_Drone_Advanced::Spawn( void )
 
 void CASW_Drone_Advanced::Precache( void )
 {
-	PrecacheScriptSound( "ASW_Drone.FootstepSoft" );
-
 	PrecacheScriptSound( "ASW_Drone.Land" );
 	PrecacheScriptSound( "ASW_Drone.Pain" );
 	PrecacheScriptSound( "ASW_Drone.Alert" );
@@ -248,26 +247,8 @@ void CASW_Drone_Advanced::Precache( void )
 
 	PrecacheScriptSound( "ASW_Drone.GibSplatHeavy" );
 	PrecacheScriptSound( "ASW_Drone.GibSplat" );
-	PrecacheScriptSound( "ASW_Drone.GibSplatLight" );
 	PrecacheScriptSound( "ASW_Drone.GibSplatQuiet" );
 	PrecacheScriptSound( "ASW_Drone.DeathFireSizzle" );
-	
-	PrecacheModel( "models/swarm/DroneGibs/dronepart01.mdl" );
-	PrecacheModel( "models/swarm/DroneGibs/dronepart20.mdl" );
-	PrecacheModel( "models/swarm/DroneGibs/dronepart29.mdl" );
-	PrecacheModel( "models/swarm/DroneGibs/dronepart31.mdl" );
-	PrecacheModel( "models/swarm/DroneGibs/dronepart32.mdl" );
-	PrecacheModel( "models/swarm/DroneGibs/dronepart44.mdl" );
-	PrecacheModel( "models/swarm/DroneGibs/dronepart45.mdl" );
-	PrecacheModel( "models/swarm/DroneGibs/dronepart47.mdl" );
-	PrecacheModel( "models/swarm/DroneGibs/dronepart49.mdl" );
-	PrecacheModel( "models/swarm/DroneGibs/dronepart50.mdl" );
-	PrecacheModel( "models/swarm/DroneGibs/dronepart53.mdl" );
-	PrecacheModel( "models/swarm/DroneGibs/dronepart54.mdl" );
-	PrecacheModel( "models/swarm/DroneGibs/dronepart56.mdl" );
-	PrecacheModel( "models/swarm/DroneGibs/dronepart57.mdl" );
-	PrecacheModel( "models/swarm/DroneGibs/dronepart58.mdl" );
-	PrecacheModel( "models/swarm/DroneGibs/dronepart59.mdl" );
 
 	PrecacheModel( "models/aliens/drone/ragdoll_tail.mdl" );
    	PrecacheModel( "models/aliens/drone/ragdoll_uparm.mdl" );
@@ -305,7 +286,7 @@ void CASW_Drone_Advanced::DeathSound( const CTakeDamageInfo &info )
 	if ( m_nDeathStyle == kDIE_INSTAGIB )
 		EmitSound( "ASW_Drone.GibSplatHeavy" );
 	else if ( m_nDeathStyle == kDIE_TUMBLEGIB || m_nDeathStyle == kDIE_RAGDOLLFADE )
-		EmitSound( "ASW_Drone.GibSplatLight" );
+		EmitSound( "ASW_Drone.GibSplatQuiet" );
 	else
 	{
 		if ( m_bOnFire )
@@ -325,6 +306,7 @@ float CASW_Drone_Advanced::GetIdealSpeed() const
 
 	switch (ASWGameRules()->GetSkillLevel())
 	{
+		case 5: boost *= asw_alien_speed_scale_insane.GetFloat(); break;
 		case 4: boost *= asw_alien_speed_scale_insane.GetFloat(); break;
 		case 3: boost *= asw_alien_speed_scale_hard.GetFloat(); break;
 		case 2: boost *= asw_alien_speed_scale_normal.GetFloat(); break;
@@ -676,6 +658,11 @@ void CASW_Drone_Advanced::NPCThink()
 	m_hAimTarget = GetEnemy();
 }
 
+bool CASW_Drone_Advanced::IsMeleeAttacking()
+{
+	return BaseClass::IsMeleeAttacking();
+}
+
 //ConVar asw_drone_waypoint_push_dist( "asw_drone_waypoint_push_dist", "40.0f", FCVAR_CHEAT, "Distance from next waypoint under which drones will not be pushed away by soft collision." );
 
 bool CASW_Drone_Advanced::CanBePushedAway()
@@ -684,6 +671,9 @@ bool CASW_Drone_Advanced::CanBePushedAway()
 	//bool bMeleeAttack = ( IsCurSchedule( SCHED_ASW_ALIEN_MELEE_ATTACK1, false ) || IsCurSchedule( SCHED_ASW_ALIEN_SLOW_MELEE_ATTACK1, false ) );
 			//|| IsCurSchedule( SCHED_DRONE_POUNCE ) );
 	bool bMeleeAttack = IsMeleeAttacking();
+
+	if ( GetTask() && (GetTask()->iTask == TASK_DRONE_ATTACK_DOOR) ) 
+		return false;
 	
 	if ( !asw_drone_override_attack.GetBool() && bMeleeAttack )
 	{
@@ -813,7 +803,6 @@ void CASW_Drone_Advanced::HandleAnimEvent( animevent_t *pEvent )
 
 	if ( nEvent == AE_DRONE_FOOTSTEP_SOFT )
 	{
-		//EmitSound( "NPC_Antlion.FootstepSoft", pEvent->eventtime );
 		return;
 	}
 
@@ -921,6 +910,8 @@ void CASW_Drone_Advanced::StartTouch( CBaseEntity *pOther )
 void CASW_Drone_Advanced::MeleeAttack( float distance, float damage, QAngle &viewPunch, Vector &shove )
 {
 	Vector vecForceDir;
+
+	m_bHasAttacked = true;
 
 	// Always hurt bullseyes for now
 	if ( ( GetEnemy() != NULL ) && ( GetEnemy()->Classify() == CLASS_BULLSEYE ) )
@@ -1142,14 +1133,25 @@ void CASW_Drone_Advanced::RunTask( const Task_t *pTask )
 				break;
 			}
 
-			Vector vecEnemyLKP = GetEnemyLKP();
-			if (!FInAimCone( vecEnemyLKP ))
+			Vector vecEnemyLKP = vec3_origin;
+			bool bUpdateYaw = false;
+			if ( GetEnemy() )
+			{
+				vecEnemyLKP = GetEnemyLKP();
+				bUpdateYaw = !FInAimCone( vecEnemyLKP );
+			}
+			
+			if ( bUpdateYaw )
 			{
 				GetMotor()->SetIdealYawToTargetAndUpdate( vecEnemyLKP , AI_KEEP_YAW_SPEED );
 			}
 
 			// stop waiting if our enemy moved
-			if ((vecEnemyLKP - m_vecEnemyStandoffPosition).Length() > 120.0f)
+			if ( !GetEnemy() )
+			{
+				TaskComplete();
+			}
+			else if ( ( vecEnemyLKP - m_vecEnemyStandoffPosition ).Length() > 120.0f )
 			{
 				TaskComplete();
 			}
@@ -1941,6 +1943,8 @@ int	CASW_Drone_Advanced::DrawDebugTextOverlays()
 
 	if (m_debugOverlays & OVERLAY_TEXT_BIT)
 	{
+		NDebugOverlay::EntityText( entindex(), text_offset, CFmtStr( "m_takedamage = %d", m_takedamage ), 0 );
+		text_offset++;
 		if (GetEnemy())
 		{
 			if (HasCondition(COND_CAN_MELEE_ATTACK1))
@@ -2044,6 +2048,10 @@ bool CASW_Drone_Advanced::IsHeavyDamage( const CTakeDamageInfo &info )
 	// explosions always cause a flinch
 	if (( info.GetDamageType() & DMG_BLAST ) != 0 )
 		return true;
+
+	// dots never cause a flinch
+	if (( info.GetDamageType() & DMG_DIRECT ) != 0 )
+		return false;
 
 	// shock damage always causes large flinch
 	if (( info.GetDamageType() & DMG_SHOCK ) != 0 )

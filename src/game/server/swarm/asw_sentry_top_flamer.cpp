@@ -10,7 +10,6 @@
 #include "asw_weapon_flamer_shared.h"
 #include "asw_flamer_projectile.h"
 #include "shot_manipulator.h"
-#include "asw_drone_advanced.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -46,26 +45,22 @@ void CASW_Sentry_Top_Flamer::SetTopModel()
 
 CASW_Sentry_Top_Flamer::CASW_Sentry_Top_Flamer(  int projectileVelocity  ) : m_bFiring(false), m_flPitchHack(false), m_nProjectileVelocity( projectileVelocity ? projectileVelocity : CASW_Weapon_Flamer::FLAMER_PROJECTILE_AIR_VELOCITY )
 {
-	m_flShootRange = 400;
+	m_flShootRange = 375.0f;
+
+	// increase turn rate until I get better leading code in (so it can actually hit something)
+	m_fTurnRate *= 3.0f;
 }
 
 /// @TODO attrib hooks
 int CASW_Sentry_Top_Flamer::GetSentryDamage()
 {
-	return 1; // copied from flamer? i guess it doesn't come from script??
-
-	/*
-	float flDamage = 25.0f;
-	float flMultiplier = 1.0f;
+	float flDamage = 4.0f;
 	if ( ASWGameRules() )
 	{
-		float fDiff = ASWGameRules()->GetMissionDifficulty() - 5;
-		flMultiplier = 1.0 + fDiff * asw_difficulty_alien_health_step.GetFloat();
+		ASWGameRules()->ModifyAlienHealthBySkillLevel( flDamage );
 	}
 
-	//Msg ( "Damage = %f\n", flDamage );
-	return (flDamage * flMultiplier) * GetSentryBase()->m_fDamageScale;
-	*/
+	return flDamage * ( GetSentryBase() ? GetSentryBase()->m_fDamageScale : 1.0f );
 }
 
 
@@ -248,33 +243,11 @@ void CASW_Sentry_Top_Flamer::FireProjectiles( int numShotsToFire, ///< number of
 
 		projectileVel *= GetProjectileVelocity();
 		projectileVel *= (1.0 + (0.1 * random->RandomFloat(-1,1)));
-		CASW_Flamer_Projectile::Flamer_Projectile_Create( GetSentryDamage(), 
+		CASW_Flamer_Projectile *pFlames = CASW_Flamer_Projectile::Flamer_Projectile_Create( GetSentryDamage(), 
 			vecSrc + (projectileVel.Normalized() * BoundingRadius()), QAngle(0,0,0),	projectileVel, rotSpeed, 
 			this, pMarineDeployer, this );
-	}
-}
 
-Vector CASW_Sentry_Top_Flamer::GetEnemyVelocity( CBaseEntity *pEnemy )
-{
-	if ( !pEnemy )
-		pEnemy = m_hEnemy.Get() ;
-
-	// hacky quick hacky and dirty hack hack hack to deal with GetVelocity() returning
-	// ideal rather than actual velocity for drones
-	CASW_Drone_Advanced *pDrone = dynamic_cast<CASW_Drone_Advanced*>(pEnemy);
-	if ( pDrone )
-	{
-#if 0
-		return pDrone->m_vecSavedVelocity;
-#else
-		return pDrone->GetMotor()->GetCurVel();
-#endif
-	}
-	else
-	{
-		Vector vel;
-		pEnemy->GetVelocity(&vel);
-		return vel;
+		pFlames->SetHurtIgnited( true );
 	}
 }
 

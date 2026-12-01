@@ -1117,7 +1117,11 @@ void PropBreakableCreateAll( int modelindex, IPhysicsObject *pPhysics, const bre
 			}
 			Vector objectVelocity = params.velocity;
 
+#ifdef SWARM_DLL
+			if ( pPhysics && !params.useThisRawVelocity )
+#else
 			if (pPhysics)
+#endif // SWARM_DLL
 			{
 				pPhysics->GetVelocityAtPoint( position, &objectVelocity );
 			}
@@ -1511,7 +1515,11 @@ CBaseEntity *CreateGibsFromList( CUtlVector<breakmodel_t> &list, int modelindex,
 			VectorNormalize( objectVelocity );
 			objectVelocity *= flScale;
 
+#ifdef SWARM_DLL
+			if ( pPhysics && !params.useThisRawVelocity )
+#else
 			if (pPhysics)
+#endif // SWARM_DLL
 			{
 				pPhysics->GetVelocityAtPoint( position, &objectVelocity );
 			}

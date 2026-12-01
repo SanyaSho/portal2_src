@@ -29,6 +29,9 @@ using namespace vgui;
 #include "engine/IVDebugOverlay.h"
 #include "asw_gamerules.h"
 #include "asw_marine_skills.h"
+#include "c_asw_ammo_drop.h"
+#include "nb_vote_panel.h"
+#include "asw_hud_master.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -52,9 +55,11 @@ public:
 	virtual void Reset( void );
 	virtual void OnThink();
 	virtual void Paint();
-	virtual void PaintOverlays();
-	virtual void PaintSpectatingOverlay();
-	virtual void PaintStimStatus( int &yPos );
+	void PaintOverlays();
+	void PaintSpectatingOverlay();
+	void PaintStimStatus( int &yPos );
+	void PaintAmmoDrops();
+	bool PaintDeathMessage();
 	//virtual void PaintHackingProgress( int &yPos );
 	virtual void DrawMessage(int row, char* buffer, int r, int g, int b);
 	virtual void ApplySchemeSettings(IScheme *pScheme);
@@ -65,12 +70,15 @@ public:
 
 	vgui::Label *m_pSpectatingLabel;
 	CHandle<C_ASW_Marine> m_hLastSpectatingMarine;
+	CNB_Vote_Panel *m_pVotePanel;
 
 	CPanelAnimationVar( vgui::HFont, m_hOverlayFont, "OverlayFont", "Default" );
 	CPanelAnimationVar( vgui::HFont, m_hSmallFont, "DefaultMedium", "DefaultMedium" );	
 	CPanelAnimationVarAliasType( int, m_nBlackBarTexture, "BlackBarTexture", "vgui/swarm/HUD/ASWHUDBlackBar", "textureid" );
 	CPanelAnimationVarAliasType( int, m_nWhiteTexture, "WhiteTexture", "vgui/white", "textureid" );
 	CPanelAnimationVarAliasType( int, m_nVertAmmoBar, "VertAmmoBarTexture", "vgui/swarm/HUD/VertAmmoBar", "textureid" );
+
+	float m_flDeathMessageStartTime;
 };	
 
 DECLARE_HUDELEMENT( CASWHudOverlayMessages );
@@ -83,6 +91,11 @@ CASWHudOverlayMessages::CASWHudOverlayMessages( const char *pElementName ) : CAS
 
 	m_pSpectatingLabel = new vgui::Label( this, "SpectatingLabel", "" );
 	m_hLastSpectatingMarine = NULL;
+
+	m_pVotePanel = new CNB_Vote_Panel( this, "VotePanel" );
+	m_pVotePanel->m_VotePanelType = VPT_INGAME;
+
+	m_flDeathMessageStartTime = 0.0f;
 }
 
 CASWHudOverlayMessages::~CASWHudOverlayMessages()
@@ -151,6 +164,37 @@ void CASWHudOverlayMessages::Paint()
 	int yPos = YRES( 80 );
 	PaintStimStatus( yPos );
 	//PaintHackingProgress( yPos );
+	PaintAmmoDrops();
+}
+
+void CASWHudOverlayMessages::PaintAmmoDrops()
+{
+	int nDrops = g_AmmoDrops.Count();
+	for ( int i = 0; i < nDrops; i++ )
+	{
+		C_ASW_Ammo_Drop *pDrop = g_AmmoDrops[i];
+		if ( !pDrop )
+			return;
+
+		Vector screenPos;
+		Vector vecWorldPos = pDrop->GetAbsOrigin();
+		vecWorldPos.x += ( pDrop->WorldAlignMaxs().x + pDrop->WorldAlignMins().x ) * 0.5f;
+		//vecWorldPos.y += pDrop->WorldAlignMins().y;
+		vecWorldPos.y -= 10.0f;
+		vecWorldPos.z += pDrop->WorldAlignMins().z;
+		vecWorldPos = ( vecWorldPos - pDrop->GetAbsOrigin() ) + pDrop->GetRenderOrigin();
+		//debugoverlay->AddLineOverlay( pDrop->GetRenderOrigin(), vecWorldPos, 255, 255, 0, true, 0.01f );
+
+		const int nMaxX = ScreenWidth() - 150;
+		const int nMaxY = ScreenHeight() - 100;
+		debugoverlay->ScreenPosition( vecWorldPos - Vector(0,10,0), screenPos );
+		if ( ( screenPos.x  >= 0 ) && ( screenPos.x <= nMaxX ) &&
+			( screenPos.y  >= 0 ) && ( screenPos.y <= nMaxY ) )
+		{
+			float flProgress = (float) pDrop->GetAmmoUnitsRemaining() / 100.0f;
+			PaintGenericBar( m_nVertAmmoBar, screenPos.x - YRES( 18 ), screenPos.y, YRES( 36 ), YRES( 5 ), flProgress, Color( 0, 0, 0, 255 ) );
+		}
+	}
 }
 
 void CASWHudOverlayMessages::UpdateSpectatingLabel()
@@ -167,9 +211,6 @@ void CASWHudOverlayMessages::UpdateSpectatingLabel()
 	if ( !pProfile )
 		return;
 
-	wchar_t wmarine[24];
-	g_pVGuiLocalize->ConvertANSIToUnicode( pProfile->GetShortName(), wmarine, sizeof( wmarine ) );	
-
 	wchar_t wbuffer[128];
 	if ( pMarine->GetCommander() && pMarine->IsInhabited() )
 	{
@@ -177,13 +218,13 @@ void CASWHudOverlayMessages::UpdateSpectatingLabel()
 		g_pVGuiLocalize->ConvertANSIToUnicode( pMarine->GetCommander()->GetPlayerName(), wplayer, sizeof( wplayer ) );	
 		g_pVGuiLocalize->ConstructString( wbuffer, sizeof( wbuffer ),
 			g_pVGuiLocalize->Find( "#asw_spectating_player" ), 2,
-			wmarine, wplayer);
+			g_pVGuiLocalize->FindSafe( pProfile->GetShortName() ), wplayer);
 	}
 	else
 	{
 		g_pVGuiLocalize->ConstructString( wbuffer, sizeof( wbuffer ),
 			g_pVGuiLocalize->Find( "#asw_spectating_marine" ), 1,
-			wmarine );
+			g_pVGuiLocalize->FindSafe( pProfile->GetShortName() ) );
 	}
 	
 	m_pSpectatingLabel->SetText(wbuffer);
@@ -211,55 +252,13 @@ void CASWHudOverlayMessages::PaintOverlays()
 	if (!local)
 		return;
 
-	C_ASW_Game_Resource *pGameResource = ASWGameResource();
-
-	if ( pGameResource && ASWGameRules() && ASWGameRules()->GetMarineDeathCamInterp() > 0.0f )
+	if ( PaintDeathMessage() )
 	{
-		C_ASW_Marine_Resource *pMR = pGameResource->GetMarineResource( ASWGameRules()->m_nMarineForDeathCam );
-		if ( pMR )
-		{
-			CASW_Marine_Profile *pProfile = pMR->GetProfile();
-			if ( pProfile )
-			{
-				const char *szMarineName = pProfile->GetShortName();
-				if ( gpGlobals->maxClients > 1 && C_BasePlayer::GetLocalPlayer() != pMR->GetCommander() )
-				{
-					szMarineName = g_PR->GetPlayerName( pMR->m_iCommanderIndex );
-				}	
-
-				wchar_t wszMarineName[ 32 ];
-				const wchar_t *pwchLocalizedMarineName = g_pVGuiLocalize->Find( szMarineName );
-
-				if ( pwchLocalizedMarineName )
-				{
-					Q_wcsncpy( wszMarineName, pwchLocalizedMarineName, sizeof( wszMarineName ) );
-				}
-				else
-				{
-					g_pVGuiLocalize->ConvertANSIToUnicode( szMarineName, wszMarineName, sizeof( wszMarineName ) );
-				}
-
-				wchar_t wszMarineDeathMessage[ 64 ];
-				g_pVGuiLocalize->ConstructString( wszMarineDeathMessage, sizeof( wszMarineDeathMessage ), g_pVGuiLocalize->Find( "#asw_hud_died" ), 1, wszMarineName );
-
-				int nMarineNameWidth = 0, nMarineNameHeight = 0;
-				g_pMatSystemSurface->GetTextSize( m_hOverlayFont, wszMarineDeathMessage, nMarineNameWidth, nMarineNameHeight );
-
-				int nPosX = ScreenWidth() / 2 - nMarineNameWidth / 2;
-				int nPosY = ScreenHeight() / 2 - nMarineNameHeight / 2;
-
-				vgui::surface()->DrawSetTextFont( m_hOverlayFont );
-				vgui::surface()->DrawSetTextColor( 0, 0, 0, 200 );
-				vgui::surface()->DrawSetTextPos( nPosX + 1, nPosY + 1 );
-				vgui::surface()->DrawPrintText( wszMarineDeathMessage, Q_wcslen( wszMarineDeathMessage ) );
-
-				vgui::surface()->DrawSetTextColor( 255, 255, 0, 200 );
-				vgui::surface()->DrawSetTextPos( nPosX, nPosY );
-				vgui::surface()->DrawPrintText( wszMarineDeathMessage, Q_wcslen( wszMarineDeathMessage ) );
-
-				return;
-			}
-		}
+		return;
+	}
+	else
+	{
+		m_flDeathMessageStartTime = 0.0f;
 	}
 
 	C_ASW_Marine *marine = dynamic_cast<C_ASW_Marine*>(local->GetMarine());
@@ -393,7 +392,7 @@ void CASWHudOverlayMessages::PaintStimStatus( int &yPos )
 		g_pVGuiLocalize->ConstructString( wszMarineStimMessage, sizeof( wszMarineStimMessage ), g_pVGuiLocalize->Find( "#asw_hud_adrenaline" ), 1, wszMarineName );
 
 		int nLineHeight, nTextWidth;
-		vgui::surface()->GetTextSize( m_hOverlayFont, wszMarineStimMessage, nLineHeight, nTextWidth );
+		vgui::surface()->GetTextSize( m_hOverlayFont, wszMarineStimMessage, nTextWidth, nLineHeight );
 
 		int nLeftAlign = ( ScreenWidth() - nTextWidth ) / 2 ;
 
@@ -417,4 +416,128 @@ void CASWHudOverlayMessages::PaintStimStatus( int &yPos )
 
 		yPos += YRES( 15 );
 	}
+}
+
+bool CASWHudOverlayMessages::PaintDeathMessage()
+{
+	C_ASW_Game_Resource *pGameResource = ASWGameResource();
+	if ( !pGameResource || !ASWGameRules() || ASWGameRules()->GetMarineDeathCamInterp() <= 0.0f )
+		return false;
+
+	C_ASW_Marine_Resource *pMR = pGameResource->GetMarineResource( ASWGameRules()->m_nMarineForDeathCam );
+	if ( !pMR )
+		return false;
+		
+	CASW_Marine_Profile *pProfile = pMR->GetProfile();
+	if ( !pProfile )
+		return false;
+
+	CASW_Player *pLocalPlayer = static_cast< CASW_Player* >( C_BasePlayer::GetLocalPlayer() );
+	if ( !pLocalPlayer )
+		return false;
+
+	if ( m_flDeathMessageStartTime == 0 )
+	{
+		m_flDeathMessageStartTime = Plat_FloatTime();
+	}
+
+	const float flFadeInTime = 1.8f;
+	float flFadeAmount = ( Plat_FloatTime() - m_flDeathMessageStartTime ) / flFadeInTime;
+	flFadeAmount = clamp<float>( flFadeAmount, 0.0f, 1.0f );
+	flFadeAmount *= flFadeAmount;
+	flFadeAmount *= flFadeAmount;
+
+	const float flSkullFadeInTime = 1.2f;
+	float flSkullFadeAmount = ( Plat_FloatTime() - m_flDeathMessageStartTime ) / flSkullFadeInTime;
+	flSkullFadeAmount = clamp<float>( flSkullFadeAmount, 0.0f, 1.0f );
+	flSkullFadeAmount *= flSkullFadeAmount;
+	flSkullFadeAmount *= flSkullFadeAmount;
+
+	const char *szMarineName = pProfile->GetShortName();
+	if ( gpGlobals->maxClients > 1 && pMR->IsInhabited() && pLocalPlayer != pMR->GetCommander() )
+	{
+		szMarineName = g_PR->GetPlayerName( pMR->m_iCommanderIndex );
+	}
+
+	wchar_t wszMarineName[ 32 ];
+	const wchar_t *pwchLocalizedMarineName = g_pVGuiLocalize->Find( szMarineName );
+
+	if ( pwchLocalizedMarineName )
+	{
+		Q_wcsncpy( wszMarineName, pwchLocalizedMarineName, sizeof( wszMarineName ) );
+	}
+	else
+	{
+		g_pVGuiLocalize->ConvertANSIToUnicode( szMarineName, wszMarineName, sizeof( wszMarineName ) );
+	}
+
+	wchar_t wszMarineDeathMessage[ 64 ];
+	if ( pLocalPlayer == pMR->GetCommander() && pMR->IsInhabited() && ( pLocalPlayer->GetMarine() == NULL || pLocalPlayer->GetMarine()->GetHealth() <= 0 ) )
+	{
+		_snwprintf( wszMarineDeathMessage, sizeof( wszMarineDeathMessage ), L"%s", g_pVGuiLocalize->Find( "#asw_hud_you_died" ) );
+	}
+	else
+	{
+		g_pVGuiLocalize->ConstructString( wszMarineDeathMessage, sizeof( wszMarineDeathMessage ), g_pVGuiLocalize->Find( "#asw_hud_died" ), 1, wszMarineName );
+	}
+	_wcsupr_s( wszMarineDeathMessage, 64 );		// upper case it
+
+	int nMarineNameWidth = 0, nMarineNameHeight = 0;
+	g_pMatSystemSurface->GetTextSize( m_hOverlayFont, wszMarineDeathMessage, nMarineNameWidth, nMarineNameHeight );
+
+	int nSkullEndWidth = YRES( 15 );
+	int nSkullEndHeight = YRES( 15 );
+	int border = YRES( 4 );
+	int gap_between_skull_and_text = YRES( 8 );
+	int nTotalWidth = nMarineNameWidth + nSkullEndWidth + gap_between_skull_and_text + border;
+	int nPosX = ( ScreenWidth() * 0.5f ) - ( nTotalWidth * 0.5f ) + nSkullEndWidth;	// x pos of the text
+	int nPosY = YRES( 150 );
+
+	// set skull pos
+	int nSkullStartWidth = nSkullEndWidth * 3.2f;
+	int nSkullStartHeight = nSkullEndHeight * 3.2f;
+	int nSkullEndX = nPosX - ( gap_between_skull_and_text + nSkullEndWidth );
+	int nSkullEndY = nPosY + ( nMarineNameHeight / 2 );
+	int nSkullStartX = nSkullEndX;
+	int nSkullStartY = nSkullEndY;
+	float flX = (float) nSkullStartX + ( (float) nSkullEndX - (float) nSkullStartX ) * flSkullFadeAmount;
+	float flY = (float) nSkullStartY + ( (float) nSkullEndY - (float) nSkullStartY ) * flSkullFadeAmount;
+	float flWidth = (float) YRES( nSkullStartWidth ) + ( (float) YRES( nSkullEndWidth ) - (float) YRES( nSkullStartWidth ) ) * flSkullFadeAmount;
+	float flHeight = (float) YRES( nSkullStartHeight ) + ( (float) YRES( nSkullEndHeight ) - (float) YRES( nSkullStartHeight ) ) * flSkullFadeAmount;
+	flWidth *= 0.5f;
+	flHeight *= 0.5f;
+
+	// paint a box behind the text
+	int box_x = nPosX - ( border + flWidth );
+	int box_y = nPosY - border;
+	int box_w = nMarineNameWidth + border * 2 + flWidth;
+	int box_h = nMarineNameHeight + border * 2;
+	DrawBox( box_x, box_y, box_w, box_h, Color( 0, 0, 0, 192 ), flFadeAmount, false );
+
+	CASW_Hud_Master *pMaster = GET_HUDELEMENT( CASW_Hud_Master );
+	if ( pMaster )
+	{
+		const HudSheetTexture_t *pDeadIcon = pMaster->GetDeadIconUVs();
+		Vertex_t points[4] = 
+		{ 
+			Vertex_t( Vector2D(flX - flWidth, flY - flHeight), Vector2D( pDeadIcon->u, pDeadIcon->v ) ), 
+			Vertex_t( Vector2D(flX + flWidth, flY - flHeight), Vector2D( pDeadIcon->s, pDeadIcon->v ) ), 
+			Vertex_t( Vector2D(flX + flWidth, flY + flHeight), Vector2D( pDeadIcon->s, pDeadIcon->t ) ), 
+			Vertex_t( Vector2D(flX - flWidth, flY + flHeight), Vector2D( pDeadIcon->u, pDeadIcon->t ) ) 
+		}; 
+		surface()->DrawSetTexture( pMaster->GetDeadIconTextureID() );
+		surface()->DrawSetColor( Color( 255, 255, 255, 255.0f * flSkullFadeAmount ) );
+		surface()->DrawTexturedPolygon( 4, points );
+	}
+
+	vgui::surface()->DrawSetTextFont( m_hOverlayFont );
+	vgui::surface()->DrawSetTextColor( 0, 0, 0, 200 * flFadeAmount );
+	vgui::surface()->DrawSetTextPos( nPosX + 1, nPosY + 1 );
+	vgui::surface()->DrawPrintText( wszMarineDeathMessage, Q_wcslen( wszMarineDeathMessage ) );
+
+	vgui::surface()->DrawSetTextColor( 169, 213, 255, 200 * flFadeAmount );
+	vgui::surface()->DrawSetTextPos( nPosX, nPosY );
+	vgui::surface()->DrawPrintText( wszMarineDeathMessage, Q_wcslen( wszMarineDeathMessage ) );
+
+	return true;
 }

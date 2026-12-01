@@ -12,6 +12,7 @@
 #define ASW_LAG_MIN_SAMPLE_TIME_DIFFERENCE 0.05
 
 class CBasePlayer;
+class CASW_Player;
 class CUserCmd;
 
 class CASW_Lag_Compensation
@@ -19,13 +20,14 @@ class CASW_Lag_Compensation
 public:
 	CASW_Lag_Compensation();	
 	virtual ~CASW_Lag_Compensation();
-	void Init(CAI_BaseNPC *pNPC);
+	void Init(CBaseAnimating *pOwner);
 	
 	// adds a sample to the history
 	void StorePositionHistory();
 
 	// pass in a time to rewind back to
-	void MoveToLaggedPosition(const float fLaggedTime);
+	void MoveToLaggedPosition( const float fLaggedTime );
+	const Vector& GetLaggedPosition( const float fLaggedTime );
 	void UndoLaggedPosition();
 	Vector GetLagCompensationOffset();
 
@@ -40,11 +42,13 @@ public:
 	float m_fRealSimulationTime;
 
 	// handle to the entity we're doing lag compensation for
-	CHandle<CAI_BaseNPC> m_hNPC;
+	CHandle<CBaseAnimating> m_hOwnerEntity;
+
+	CAI_BaseNPC *GetOwnerNPC();
 
 	// moves all lag compensating entities
 	static void AllowLagCompensation(CBasePlayer *player);
-	static void RequestLagCompensation(CBasePlayer *player, const CUserCmd *cmd );
+	static void RequestLagCompensation(CASW_Player *player, const CUserCmd *cmd );
 	static void FinishLagCompensation();
 	static bool IsInLagCompensation() { return s_bInLagCompensation; }
 

@@ -3,6 +3,10 @@
 #include <filesystem.h>
 #include "asw_medal_store.h"
 #include "asw_medals_shared.h"
+#include "asw_equipment_list.h"
+#include "c_asw_campaign_save.h"
+#include "steam/isteamremotestorage.h"
+#include "steam/steam_api.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -12,6 +16,8 @@ extern IFileSystem *filesystem;
 C_ASW_Medal_Store g_ClientMedalStore;
 
 C_ASW_Medal_Store* GetMedalStore() { return &g_ClientMedalStore; }
+
+unsigned char g_ucMedalStoreEncryptionKey[8] = { 17, 67, 230, 65, 174, 52, 14, 14 };
 
 C_ASW_Medal_Store::C_ASW_Medal_Store()
 {	
@@ -31,10 +37,44 @@ C_ASW_Medal_Store::C_ASW_Medal_Store()
 	m_iOfflineMissionsCompleted = 0;
 	m_iOfflineCampaignsCompleted = 0;
 	m_iOfflineAliensKilled = 0;
+	m_iXP = 0;
+	m_iPromotion = 0;
+	m_bFoundNewClientDat = false;
 }
+
+ConVar asw_steam_cloud( "asw_steam_cloud", "1", FCVAR_NONE, "Whether Swarm data should be stored in the Steam Cloud" );
 
 void C_ASW_Medal_Store::LoadMedalStore()
 {
+#if defined(NO_STEAM)
+	AssertMsg( false, "SteamCloud not available." );
+#else
+	ISteamRemoteStorage *pRemoteStorage = SteamClient() ? ( ISteamRemoteStorage * )SteamClient()->GetISteamGenericInterface(
+		SteamAPI_GetHSteamUser(), SteamAPI_GetHSteamPipe(), STEAMREMOTESTORAGE_INTERFACE_VERSION ) : NULL;
+	ISteamUser *pSteamUser = steamapicontext ? steamapicontext->SteamUser() : NULL;
+	if ( !pSteamUser )
+		return;
+
+	char szMedalFile[ 256 ];
+	Q_snprintf( szMedalFile, sizeof( szMedalFile ), "cfg/clientc_%I64u.dat", pSteamUser->GetSteamID().ConvertToUint64() );
+	int len = Q_strlen( szMedalFile );
+	for ( int i = 0; i < len; i++ )
+	{
+		if ( szMedalFile[ i ] == ':' )
+			szMedalFile[i] = '_';
+	}
+
+	if ( asw_steam_cloud.GetBool() && pRemoteStorage )
+	{
+		if ( !GetFileFromRemoteStorage( pRemoteStorage, "PersistentMarines.dat", szMedalFile ) )
+		{
+#ifdef _DEBUG
+			Warning( "Failed to get client.dat from Steam Cloud.\n" );
+#endif
+		}
+	}
+#endif
+
 	// clear out the currently loaded medals, if any
 	for (int i=0;i<ASW_NUM_MARINE_PROFILES;i++)
 	{
@@ -46,12 +86,28 @@ void C_ASW_Medal_Store::LoadMedalStore()
 
 	m_bLoaded = true;
 
-	KeyValues *kv = new KeyValues( "CLIENTDAT" );		
-	if ( !kv->LoadFromFile( filesystem, "cfg/client.dat", "GAME" ) )
+	FileHandle_t f = filesystem->Open( szMedalFile, "rb", "MOD" );
+	if ( !f )
+		return;		// if we get here, it means the player has no clientc.dat file and therefore no medals
+
+	int fileSize = filesystem->Size(f);
+	char *file_buffer = (char*)MemAllocScratch(fileSize + 1);
+	Assert(file_buffer);
+	filesystem->Read(file_buffer, fileSize, f); // read into local buffer
+	file_buffer[fileSize] = 0; // null terminate file as EOF
+	filesystem->Close( f );	// close file after reading
+
+	UTIL_DecodeICE( (unsigned char*)file_buffer, fileSize, g_ucMedalStoreEncryptionKey );
+
+	KeyValues *kv = new KeyValues( "CLIENTDAT" );
+	if ( !kv->LoadFromBuffer( "CLIENTDAT", file_buffer, filesystem ) )
 	{
-		// if we get here, it means the player has no client.dat file and therefore no medals
 		return;
 	}
+
+	MemFreeScratch();
+
+	m_bFoundNewClientDat = true;
 
 	// pull out missions/campaigns/kills
 	m_iMissionsCompleted = kv->GetInt("MC");
@@ -61,12 +117,26 @@ void C_ASW_Medal_Store::LoadMedalStore()
 	m_iOfflineMissionsCompleted = kv->GetInt("OMC");
 	m_iOfflineCampaignsCompleted = kv->GetInt("OCC");
 	m_iOfflineAliensKilled = kv->GetInt("OAK");
+
+	m_iXP = kv->GetInt( "LPL" );
+	m_iPromotion = kv->GetInt( "LPP" );
+
+	// new equip
+	m_NewEquipment.Purge();
+	KeyValues *pkvEquip = kv->FindKey("NEWEQUIP");
+	char buffer[64];
+	if ( pkvEquip )	
+	{
+		for ( KeyValues *pKey = pkvEquip->GetFirstSubKey(); pKey; pKey = pKey->GetNextKey() )
+		{
+			m_NewEquipment.AddToTail( pKey->GetInt() );
+		}
+	}
 	
 	// first subsection is player medals
 	//KeyValues *pkvPlayerMedals = kv->GetFirstSubKey();
 	KeyValues *pkvPlayerMedals = kv->FindKey("LP");
 	int iMedalNum = 0;
-	char buffer[64];
 	if (pkvPlayerMedals)	
 	{
 		int iMedal = 0;
@@ -145,8 +215,17 @@ void C_ASW_Medal_Store::LoadMedalStore()
 	}
 }
 
+
+//-----------------------------------------------------------------------------
+// Purpose: encrypts an 8-byte sequence
+//-----------------------------------------------------------------------------
+
+
 bool C_ASW_Medal_Store::SaveMedalStore()
 {
+	if ( !m_bLoaded )
+		return false;
+
 	KeyValues *kv = new KeyValues( "CLIENTDAT" );
 	
 	// output missions/campaigns/kills
@@ -158,9 +237,22 @@ bool C_ASW_Medal_Store::SaveMedalStore()
 	kv->SetInt("OCC", m_iOfflineCampaignsCompleted);
 	kv->SetInt("OAK", m_iOfflineAliensKilled);
 
+	kv->SetInt( "LPL", m_iXP );
+	kv->SetInt( "LPP", m_iPromotion );
+	
+	KeyValues *pSubSection = new KeyValues("NEWEQUIP");
+	char buffer[64];
+	if (pSubSection)
+	{
+		for (int i=0;i<m_NewEquipment.Count();i++)
+		{			
+			pSubSection->SetInt( "EQUIP", m_NewEquipment[i]);
+		}
+		kv->AddSubKey(pSubSection);
+	}	
+
 	// output player medals
-	KeyValues *pSubSection = new KeyValues("LP");
-	char buffer[64];	
+	pSubSection = new KeyValues("LP");
 	if (pSubSection)
 	{
 		for (int i=0;i<m_PlayerMedals.Count();i++)
@@ -213,7 +305,48 @@ bool C_ASW_Medal_Store::SaveMedalStore()
 		}		
 	}
 
-	return (kv->SaveToFile(filesystem, "cfg/client.dat"));	
+	CUtlBuffer buf; //( 0, 0, CUtlBuffer::TEXT_BUFFER );
+	kv->RecursiveSaveToFile( buf, 0 );
+
+	// pad buffer with zeroes to make a multiple of 8
+	int nExtra = buf.TellPut() % 8;
+	while ( nExtra != 0 && nExtra < 8 )
+	{
+		buf.PutChar( 0 );
+		nExtra++;
+	}
+	UTIL_EncodeICE( (unsigned char*) buf.Base(), buf.TellPut(), g_ucMedalStoreEncryptionKey );
+
+	ISteamUser *pSteamUser = steamapicontext ? steamapicontext->SteamUser() : NULL;
+	if ( !pSteamUser )
+		return false;
+
+	char szMedalFile[ 256 ];
+	Q_snprintf( szMedalFile, sizeof( szMedalFile ), "cfg/clientc_%I64u.dat", pSteamUser->GetSteamID().ConvertToUint64() );
+	int len = Q_strlen( szMedalFile );
+	for ( int i = 0; i < len; i++ )
+	{
+		if ( szMedalFile[ i ] == ':' )
+			szMedalFile[i] = '_';
+	}
+
+	bool bResult = filesystem->WriteFile( szMedalFile, "MOD", buf );
+	if ( bResult )
+	{
+	#if defined(NO_STEAM)
+		AssertMsg( false, "SteamCloud not available." );
+	#else
+		ISteamRemoteStorage *pRemoteStorage = SteamClient() ? ( ISteamRemoteStorage * )SteamClient()->GetISteamGenericInterface(
+			SteamAPI_GetHSteamUser(), SteamAPI_GetHSteamPipe(), STEAMREMOTESTORAGE_INTERFACE_VERSION ) : NULL;
+
+		if ( asw_steam_cloud.GetBool() && pRemoteStorage )
+		{
+			WriteFileToRemoteStorage( pRemoteStorage, "PersistentMarines.dat", szMedalFile );
+		}
+	#endif
+	}
+
+	return bResult;
 }
 
 bool C_ASW_Medal_Store::IsPlayerMedal(int i)
@@ -395,7 +528,7 @@ bool C_ASW_Medal_Store::AddPlayerMedal(int iMedal, bool bMultiplayer)
 	return true;
 }
 
-// clears all the medals this player has found!
+// clears all the medals/xp this player has found!
 void C_ASW_Medal_Store::ClearMedalStore()
 {
 	for (int i=0;i<ASW_NUM_MARINE_PROFILES;i++)
@@ -405,6 +538,9 @@ void C_ASW_Medal_Store::ClearMedalStore()
 	}
 	m_PlayerMedals.Purge();
 	m_OfflinePlayerMedals.Purge();
+	m_iXP = 0;
+	m_iPromotion = 0;
+	m_NewEquipment.Purge();
 	SaveMedalStore();
 }
 
@@ -459,14 +595,17 @@ bool C_ASW_Medal_Store::HasMedal(int iMedalIndex, bool bOffline, int iMarine)
 	}
 	return false;
 }
-/*
-void ClearMedals_f()
+
+void reset_xp_f()
 {
-	ClientMedalStore()->ClearMedalStore();
+	if ( GetMedalStore() )
+	{
+		GetMedalStore()->ClearMedalStore();
+	}
 }
 
-static ConCommand asw_clear_medals("asw_clear_medals", ClearMedals_f, "Clears all your collected medals.", FCVAR_CHEAT);
-*/
+static ConCommand reset_xp( "reset_xp", reset_xp_f, "Clears your experience", FCVAR_DEVELOPMENTONLY );
+
 
 void C_ASW_Medal_Store::OnIncreaseCounts(int iAddMission, int iAddCampaign, int iAddKills, bool bOffline)
 {
@@ -510,3 +649,101 @@ void C_ASW_Medal_Store::GetCounts(int &iMissions, int &iCampaigns, int &iKills, 
 		iKills = m_iAliensKilled;
 	}
 }
+
+void C_ASW_Medal_Store::OnUnlockedEquipment( const char *pszWeaponUnlockClass )
+{
+	if (!m_bLoaded)
+	{
+		LoadMedalStore();
+	}
+	if ( !ASWEquipmentList() )
+		return;
+
+	int nEquipmentListIndex = ASWEquipmentList()->GetRegularIndex( pszWeaponUnlockClass );
+	bool bExtraItem = false;
+	if ( nEquipmentListIndex == -1 )
+	{
+		bExtraItem = true;
+		nEquipmentListIndex = ASWEquipmentList()->GetExtraIndex( pszWeaponUnlockClass );
+		if ( nEquipmentListIndex == -1 )
+			return;
+	}
+
+	int nIndexHash = nEquipmentListIndex + ( bExtraItem ? 100 : 0 );
+	if ( m_NewEquipment.Find( nIndexHash ) == m_NewEquipment.InvalidIndex() )
+	{
+		m_NewEquipment.AddToTail( nIndexHash );
+		SaveMedalStore();
+	}
+}
+
+void C_ASW_Medal_Store::OnSelectedEquipment( bool bExtraItem, int nEquipmentListIndex )
+{
+	if (!m_bLoaded)
+	{
+		LoadMedalStore();
+	}
+	int nIndexHash = nEquipmentListIndex + ( bExtraItem ? 100 : 0 );
+	if ( m_NewEquipment.Find( nIndexHash ) != m_NewEquipment.InvalidIndex() )
+	{
+		m_NewEquipment.FindAndRemove( nIndexHash );
+		SaveMedalStore();
+	}
+}
+
+bool C_ASW_Medal_Store::IsWeaponNew( bool bExtraItem, int nEquipmentListIndex )
+{
+	if (!m_bLoaded)
+	{
+		LoadMedalStore();
+	}
+	int nIndexHash = nEquipmentListIndex + ( bExtraItem ? 100 : 0 );
+	//Msg( "C_ASW_Medal_Store::IsWeaponNew bextra=%d index=%d hash=%d found=%d m_NewEquipmentcount=%d\n", bExtraItem, nEquipmentListIndex, nIndexHash, ( m_NewEquipment.Find( nIndexHash ) != m_NewEquipment.InvalidIndex() ), m_NewEquipment.Count() );
+	return ( m_NewEquipment.Find( nIndexHash ) != m_NewEquipment.InvalidIndex() );
+}
+
+void C_ASW_Medal_Store::ClearNewWeapons()
+{
+	if (!m_bLoaded)
+	{
+		LoadMedalStore();
+	}
+	m_NewEquipment.RemoveAll();
+}
+
+void C_ASW_Medal_Store::SetExperience( int nXP )
+{
+	if (!m_bLoaded)
+	{
+		LoadMedalStore();
+	}
+	m_iXP = nXP;
+}
+
+int C_ASW_Medal_Store::GetExperience()
+{
+	if (!m_bLoaded)
+	{
+		LoadMedalStore();
+	}
+	return m_iXP;
+}
+
+void C_ASW_Medal_Store::SetPromotion( int nPromotion )
+{
+	if (!m_bLoaded)
+	{
+		LoadMedalStore();
+	}
+	m_iPromotion = nPromotion;
+}
+
+int C_ASW_Medal_Store::GetPromotion()
+{
+	if (!m_bLoaded)
+	{
+		LoadMedalStore();
+	}
+	return m_iPromotion;
+}
+

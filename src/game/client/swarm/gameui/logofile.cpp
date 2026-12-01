@@ -6,7 +6,7 @@
 //
 //=============================================================================//
 
-#if !defined( _GAMECONSOLE )
+#if !defined( _X360 )
 #include <windows.h>
 #endif
 #include <stdio.h>
@@ -15,7 +15,7 @@
 #include <vgui_controls/Controls.h>
 #include "FileSystem.h"
 
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 #include "xbox/xbox_win32stubs.h"
 #endif
 

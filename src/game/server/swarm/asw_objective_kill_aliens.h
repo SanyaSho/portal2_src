@@ -17,6 +17,7 @@ public:
 	virtual ~CASW_Objective_Kill_Aliens();
 
 	virtual void AlienKilled(CBaseEntity* pAlien);
+	virtual float GetObjectiveProgress();
 	 
 	CNetworkVar(int, m_iTargetKills);
 	CNetworkVar(int, m_iCurrentKills);

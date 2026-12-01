@@ -524,8 +524,8 @@ bool CASW_VGUI_Computer_Tumbler_Hack::MouseClick(int x, int y, bool bRightClick,
 	{
 		ClickedTumblerControl(m_iMouseOverTumblerControl);			
 	}
-	// swallow all mouse clicks on us
-	return true;
+
+	return false;
 }
 
 void CASW_VGUI_Computer_Tumbler_Hack::ClickedTumblerControl(int i)

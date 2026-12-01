@@ -6,7 +6,7 @@
 
 #include "mm_title.h"
 #include "mm_title_richpresence.h"
-#include "swarm.spa.h"
+//#include "swarm.spa.h"
 #include "matchext_swarm.h"
 
 #include "fmtstr.h"
@@ -96,6 +96,16 @@ uint64 CMatchTitle::GetTitleServiceID()
 #endif
 }
 
+uint64 CMatchTitle::GetTitleSettingsFlags()
+{
+	return MATCHTITLE_SETTING_MULTIPLAYER
+		| MATCHTITLE_SETTING_NODEDICATED
+		| MATCHTITLE_PLAYERMGR_DISABLED
+		| MATCHTITLE_SERVERMGR_DISABLED
+		| MATCHTITLE_INVITE_ONLY_SINGLE_USER
+	;
+}
+
 bool CMatchTitle::IsMultiplayer()
 {
 	return true;
@@ -133,6 +143,10 @@ void CMatchTitle::PrepareNetStartupParams( void *pNetStartupParams )
 
 int CMatchTitle::GetTotalNumPlayersSupported()
 {
+	static ConVarRef mm_max_players( "mm_max_players" );
+	if ( mm_max_players.IsValid() )
+		return mm_max_players.GetInt();
+
 	// Alien Swarm is a 4-player game
 	return 4;
 }
@@ -140,7 +154,7 @@ int CMatchTitle::GetTotalNumPlayersSupported()
 // Get a guest player name
 char const * CMatchTitle::GetGuestPlayerName( int iUserIndex )
 {
-	if ( vgui::ILocalize *pLocalize = g_pMatchExtensions->GetILocalize() )
+	if ( vgui::IVGUILocalize *pLocalize = g_pMatchExtensions->GetILocalize() )
 	{
 		if ( wchar_t* wStringTableEntry = pLocalize->Find( "#L4D360UI_Character_Guest" ) )
 		{
@@ -195,21 +209,8 @@ void CMatchTitle::PrepareClientForConnect( KeyValues *pSettings )
 
 bool CMatchTitle::StartServerMap( KeyValues *pSettings )
 {
-	int numPlayers = 1;
-#ifdef _X360
-	numPlayers = XBX_GetNumGameUsers();
-#endif
-
-	KeyValues *pInfoMission = NULL;
-	KeyValues *pInfoChapter = g_pMatchExtSwarm->GetMapInfo( pSettings, &pInfoMission );
-	Assert( pInfoChapter );
-	if ( !pInfoChapter || !pInfoMission )
-		return false;
-
 	// Check that we have the server interface and that the map is valid
 	if ( !g_pMatchExtensions->GetIVEngineServer() )
-		return false;
-	if ( !g_pMatchExtensions->GetIVEngineServer()->IsMapValid( pInfoChapter->GetString( "map" ) ) )
 		return false;
 
 	//
@@ -217,16 +218,35 @@ bool CMatchTitle::StartServerMap( KeyValues *pSettings )
 	//
 	KeyValues *pGameDllReserve = g_pMatchFramework->GetMatchNetworkMsgController()->PackageGameDetailsForReservation( pSettings );
 	KeyValues::AutoDelete autodelete( pGameDllReserve );
-
-	pGameDllReserve->SetString( "map/mapcommand", ( numPlayers <= 1 ) ? "map" : "ss_map" );
-
-	if ( !Q_stricmp( "commentary", pSettings->GetString( "options/play", "" ) ) )
-		pGameDllReserve->SetString( "map/mapcommand", "map_commentary" );
+	
+	pGameDllReserve->SetString( "map/mapcommand", "map" );
+	
+	if ( !Q_stricmp( "offline", pSettings->GetString( "system/network", "" ) ) )
+		pGameDllReserve->SetString( "map/offline", "1" );
 
 	// Run map based off the faked reservation packet
 	g_pMatchExtensions->GetIServerGameDLL()->ApplyGameSettings( pGameDllReserve );
 
 	return true;
+}
+
+void CMatchTitle::RunFrame()
+{
+	IMatchSession *pIMatchSession = g_pMatchFramework->GetMatchSession();
+	if ( !pIMatchSession )
+		return;
+
+	if ( pIMatchSession->GetSessionSettings()->GetBool( "game/sv_cheats" ) )
+		return; // already flagged as cheats session
+
+	// capture either currently set or has been set during this session
+	static ConVarRef ref_sv_cheats_flagged( "sv_cheats_flagged" );
+	if ( ( ref_sv_cheats_flagged.IsValid() && !ref_sv_cheats_flagged.GetBool() ) || !g_pMatchExtensions->GetIVEngineClient()->IsConnected() )
+		return;
+
+	// Bypassing session update rules, each client can flag sv_cheats
+	// separately once they see it before server session sees sv_cheats
+	pIMatchSession->GetSessionSettings()->SetInt( "game/sv_cheats", 1 );
 }
 
 static KeyValues * GetCurrentMatchSessionSettings()

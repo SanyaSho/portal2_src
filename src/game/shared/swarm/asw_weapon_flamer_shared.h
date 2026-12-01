@@ -29,9 +29,6 @@ public:
 	void Precache();
 
 	virtual void Spawn();
-#ifdef CLIENT_DLL
-	virtual void ClientThink();
-#endif
 
 	float	GetFireRate( void );
 	virtual bool SupportsBayonet();
@@ -69,13 +66,9 @@ public:
 
 		virtual float GetLaserPointerRange( void ) { return 280; }
 
-		//virtual void OnDataChanged( DataUpdateType_t updateType );
-		//virtual void CreateFlameTip();
-		//virtual void UpdateOnRemove();
-		//virtual void Simulate();
-		//virtual void UpdateEmitters(const Vector& vecMuzzle, const QAngle& angMuzzle);
-
-		//CHandle<C_ASW_Emitter> m_hFlameTip;
+		virtual void OnDataChanged( DataUpdateType_t updateType );
+		virtual void UpdateOnRemove();
+		virtual void ClientThink();
 	#endif
 
 	float m_flLastFireTime;
@@ -91,6 +84,7 @@ public:
 #ifdef CLIENT_DLL
 	CUtlReference<CNewParticleEffect> pEffect;	
 	CUtlReference<CNewParticleEffect> pExtinguishEffect;	
+	CUtlReference<CNewParticleEffect> m_hPilotLight;
 #endif
 
 	// Classification

@@ -33,7 +33,21 @@ public:
 	void GetCounts(int &iMissions, int &iCampaigns, int &iKills, bool bOffline);
 
 	bool HasMedal(int iMedalIndex, bool bOffline, int iMarine=-1);
+
+	void OnUnlockedEquipment( const char *pszWeaponUnlockClass );
+	void OnSelectedEquipment( bool bExtraItem, int nEquipmentListIndex );
+	bool IsWeaponNew( bool bExtraItem, int nEquipmentListIndex );
+	void ClearNewWeapons();
+
+	void SetExperience( int nXP );
+	int GetExperience();
+
+	void SetPromotion( int nPromotion );
+	int GetPromotion();
+
+	bool m_bFoundNewClientDat;
 	
+private:
 	typedef CUtlVector<int> MedalList_t;
 
 	int m_iMissionsCompleted;
@@ -50,6 +64,11 @@ public:
 	MedalList_t m_OfflineMarineMedals[ASW_NUM_MARINE_PROFILES];
 	MedalList_t m_OfflinePlayerMedals;
 	bool m_bLoaded;	
+
+	CUtlVector<int> m_NewEquipment;
+
+	int m_iXP;
+	int m_iPromotion;
 };
 
 C_ASW_Medal_Store* GetMedalStore();

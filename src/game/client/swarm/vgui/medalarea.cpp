@@ -218,6 +218,7 @@ const char * MedalArea::GetMedalString()
 // check for updating our collected medals.  Medals are only added to the collection if the mission was a success.
 void MedalArea::OnMedalStringChanged()
 {
+#ifdef USE_MEDAL_STORE
 	C_ASW_Player *pPlayer = C_ASW_Player::GetLocalASWPlayer();
 	if (pPlayer && m_hMI.Get() && m_hMI->GetCommanderIndex() == pPlayer->entindex()
 			&& ASWGameRules() && ASWGameRules()->GetMissionSuccess()
@@ -227,6 +228,7 @@ void MedalArea::OnMedalStringChanged()
 		// with any new medals in this string
 		GetMedalStore()->OnAwardedMedals(m_hMI->m_MedalsAwarded, m_hMI->GetProfileIndex(), gpGlobals->maxClients > 1);
 	}
+#endif
 }
 
 
@@ -269,6 +271,7 @@ const char * MedalAreaPlayer::GetMedalString()
 
 void MedalAreaPlayer::OnMedalStringChanged()
 {
+#ifdef USE_MEDAL_STORE
 	C_ASW_Player *pPlayer = C_ASW_Player::GetLocalASWPlayer();
 	if (pPlayer && ASWGameRules() && ASWGameResource() && m_iProfileIndex >= 0 && m_iProfileIndex < ASW_MAX_READY_PLAYERS
 			&& GetMedalStore() && ASWGameRules()->GetMissionSuccess() && pPlayer->entindex() == m_iProfileIndex+1
@@ -276,4 +279,5 @@ void MedalAreaPlayer::OnMedalStringChanged()
 	{
 		GetMedalStore()->OnAwardedPlayerMedals(m_iProfileIndex, ASWGameResource()->m_iszPlayerMedals[m_iProfileIndex], gpGlobals->maxClients > 1);
 	}
+#endif
 }

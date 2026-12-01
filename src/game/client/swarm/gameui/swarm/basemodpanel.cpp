@@ -4,8 +4,8 @@
 //
 //=====================================================================================//
 
+#include "cbase.h"
 #include "basemodpanel.h"
-
 #include "./GameUI/IGameUI.h"
 #include "ienginevgui.h"
 #include "engine/ienginesound.h"
@@ -18,8 +18,9 @@
 #include "inputsystem/iinputsystem.h"
 #include "FileSystem.h"
 #include "filesystem/IXboxInstaller.h"
+#include "tier2/renderutils.h"
 
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	#include "xbox/xbox_launch.h"
 #endif
 
@@ -50,6 +51,7 @@
 #include "VInGameChapterSelect.h"
 #include "VInGameKickPlayerList.h"
 #include "VKeyboardMouse.h"
+#include "vkeyboard.h"
 #include "VVoteOptions.h"
 #include "VLoadingProgress.h"
 #include "VMainMenu.h"
@@ -62,6 +64,7 @@
 #include "VSteamCloudConfirmation.h"
 #include "vcustomcampaigns.h"
 #include "vdownloadcampaign.h"
+#include "vjukebox.h"
 #include "vleaderboard.h"
 #include "gameconsole.h"
 #include "vgui/ISystem.h"
@@ -75,6 +78,7 @@
 #include "tier0/icommandline.h"
 #include "fmtstr.h"
 #include "smartptr.h"
+#include "nb_header_footer.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -91,7 +95,7 @@ extern IGameConsole *IGameConsole();
 CBaseModPanel* CBaseModPanel::m_CFactoryBasePanel = 0;
 
 #ifndef _CERT
-#ifdef _GAMECONSOLE
+#ifdef _X360
 ConVar ui_gameui_debug( "ui_gameui_debug", "1" );
 #else
 ConVar ui_gameui_debug( "ui_gameui_debug", "0", FCVAR_RELEASE );
@@ -102,7 +106,7 @@ int UI_IsDebug()
 }
 #endif
 
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 static void InstallStatusChanged( IConVar *pConVar, const char *pOldValue, float flOldValue )
 {
 	// spew out status
@@ -124,7 +128,7 @@ CBaseModPanel::CBaseModPanel(): BaseClass(0, "CBaseModPanel"),
 	m_bClosingAllWindows( false ),
 	m_lastActiveUserId( 0 )
 {
-#if !defined( _GAMECONSOLE ) && !defined( NOSTEAM )
+#if !defined( _X360 ) && !defined( NOSTEAM )
 	// Set Steam overlay position
 	if ( steamapicontext && steamapicontext->SteamUtils() )
 	{
@@ -162,7 +166,6 @@ CBaseModPanel::CBaseModPanel(): BaseClass(0, "CBaseModPanel"),
 	m_CFactoryBasePanel = this;
 
 	g_pVGuiLocalize->AddFile( "Resource/basemodui_%language%.txt");
-	g_pVGuiLocalize->AddFile( "Resource/basemodui_tu_%language%.txt" );
 
 	m_LevelLoading = false;
 	
@@ -189,7 +192,7 @@ CBaseModPanel::CBaseModPanel(): BaseClass(0, "CBaseModPanel"),
 	vgui::surface()->PrecacheFontCharacters( pScheme->GetFont( "DefaultLarge", true ), NULL );
 	vgui::surface()->PrecacheFontCharacters( pScheme->GetFont( "FrameTitle", true ), NULL );
 
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	x360_audio_english.SetValue( XboxLaunch()->GetForceEnglish() );
 #endif
 
@@ -202,24 +205,17 @@ CBaseModPanel::CBaseModPanel(): BaseClass(0, "CBaseModPanel"),
 	m_flBlurScale = 0;
 	m_flLastBlurTime = 0;
 
-	// Background movie
-	m_BIKHandle = BIKHANDLE_INVALID;
-	m_pMovieMaterial = NULL;
-	m_flU0 = m_flV0 = m_flU1 = m_flV1 = 0.0f;
-	m_bMovieFailed = false;
-
 	m_iBackgroundImageID = -1;
-	m_iFadeToBackgroundImageID = -1;
 	m_iProductImageID = -1;
 
-	m_backgroundMusic = "";
+	m_backgroundMusic = "Misc.MainUI";
 	m_nBackgroundMusicGUID = 0;
-	m_bFadeMusicUp = false;
 
-	m_flMovieFadeInTime = 0;
-	m_iMovieTransitionImage = 0;
 	m_nProductImageWide = 0;
 	m_nProductImageTall = 0;
+	m_flMovieFadeInTime = 0.0f;
+	m_pBackgroundMaterial = NULL;
+	m_pBackgroundTexture = NULL;
 
 	// Subscribe to event notifications
 	g_pMatchFramework->GetEventsSubscription()->Subscribe( this );
@@ -228,6 +224,8 @@ CBaseModPanel::CBaseModPanel(): BaseClass(0, "CBaseModPanel"),
 //=============================================================================
 CBaseModPanel::~CBaseModPanel()
 {
+	ReleaseStartupGraphic();
+
 	// Unsubscribe from event notifications
 	g_pMatchFramework->GetEventsSubscription()->Unsubscribe( this );
 
@@ -241,11 +239,7 @@ CBaseModPanel::~CBaseModPanel()
 	Assert(m_CFactoryBasePanel == this);
 	m_CFactoryBasePanel = 0;
 
-	// Free our movie resources
-	ShutdownBackgroundMovie();
-
 	surface()->DestroyTextureID( m_iBackgroundImageID );
-	surface()->DestroyTextureID( m_iFadeToBackgroundImageID );
 	surface()->DestroyTextureID( m_iProductImageID );
 
 	// Shutdown UI game data
@@ -329,7 +323,7 @@ CBaseModFrame* CBaseModPanel::OpenWindow(const WINDOW_TYPE & wt, CBaseModFrame *
 			break;
 
 		case WT_CLOUD:
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 			// not for xbox
 			Assert( 0 );
 			break;
@@ -351,7 +345,7 @@ CBaseModFrame* CBaseModPanel::OpenWindow(const WINDOW_TYPE & wt, CBaseModFrame *
 			break;
 
 		case WT_DOWNLOADS:
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 			// not for xbox
 			Assert( 0 );
 			break;
@@ -397,12 +391,12 @@ CBaseModFrame* CBaseModPanel::OpenWindow(const WINDOW_TYPE & wt, CBaseModFrame *
 			break;
 
 		case WT_KEYBOARDMOUSE:
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 			// not for xbox
 			Assert( 0 );
 			break;
 #else
-			m_Frames[wt] = new KeyboardMouse(this, "KeyboardMouse");
+			m_Frames[wt] = new VKeyboard(this, "VKeyboard");
 #endif
 			break;
 
@@ -459,7 +453,7 @@ CBaseModFrame* CBaseModPanel::OpenWindow(const WINDOW_TYPE & wt, CBaseModFrame *
 			break;
 
 		case WT_STEAMCLOUDCONFIRM:
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 			// not for xbox
 			Assert( 0 );
 			break;
@@ -473,7 +467,7 @@ CBaseModFrame* CBaseModPanel::OpenWindow(const WINDOW_TYPE & wt, CBaseModFrame *
 			break;
 
 		case WT_CUSTOMCAMPAIGNS:
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 			// not for xbox
 			Assert( 0 );
 			break;
@@ -483,7 +477,7 @@ CBaseModFrame* CBaseModPanel::OpenWindow(const WINDOW_TYPE & wt, CBaseModFrame *
 			break;
 
 		case WT_DOWNLOADCAMPAIGN:
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 			// not for xbox
 			Assert( 0 );
 			break;
@@ -497,7 +491,7 @@ CBaseModFrame* CBaseModPanel::OpenWindow(const WINDOW_TYPE & wt, CBaseModFrame *
 			break;
 
 		case WT_ADDONS:
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 			// not for xbox
 			Assert( 0 );
 			break;
@@ -506,8 +500,18 @@ CBaseModFrame* CBaseModPanel::OpenWindow(const WINDOW_TYPE & wt, CBaseModFrame *
 #endif
 			break;
 
+		case WT_JUKEBOX:
+#if defined( _X360 )
+			// not for xbox
+			Assert( 0 );
+			break;
+#else
+			m_Frames[wt] = new VJukebox( this, "Jukebox" );
+#endif
+			break;
+
 		case WT_ADDONASSOCIATION:
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 			// not for xbox
 			Assert( 0 );
 			break;
@@ -517,7 +521,7 @@ CBaseModFrame* CBaseModPanel::OpenWindow(const WINDOW_TYPE & wt, CBaseModFrame *
 			break;
 
 		case WT_GETLEGACYDATA:
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 			// not for xbox
 			Assert( 0 );
 			break;
@@ -846,7 +850,7 @@ void CBaseModPanel::CloseAllWindows( int ePolicyFlags )
 	m_ActiveWindow[ WPRI_NORMAL ] = WT_NONE;
 }
 
-#if defined( _GAMECONSOLE ) && defined( _DEMO )
+#if defined( _X360 ) && defined( _DEMO )
 void CBaseModPanel::OnDemoTimeout()
 {
 	if ( !engine->IsInGame() && !engine->IsConnected() && !engine->IsDrawingLoadingImage() )
@@ -867,29 +871,6 @@ bool CBaseModPanel::ActivateBackgroundEffects()
 	if ( IsPC() && !IsBackgroundMusicPlaying() )
 	{
 		StartBackgroundMusic( 1.0f );
-		m_bFadeMusicUp = false;
-	}
-
-	// bring up the video if we haven't before
-	if ( m_BIKHandle == BIKHANDLE_INVALID )
-	{
-		if ( !InitBackgroundMovie() )
-		{
-			// couldn't start movie, don't do the music either
-			return false;
-		}
-		
-		if ( IsGameConsole() && !IsBackgroundMusicPlaying() )
-		{
-			// only xbox's fades non-playing music up
-			m_bFadeMusicUp = StartBackgroundMusic( 0 );
-		}
-		else
-		{
-			m_bFadeMusicUp = false;
-		}
-
-		m_flMovieFadeInTime = 0;
 	}
 
 	return true;
@@ -910,7 +891,7 @@ void CBaseModPanel::OnGameUIActivated()
 
 	COM_TimestampedLog( "CBaseModPanel::OnGameUIActivated()" );
 
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 	if ( !engine->IsInGame() && !engine->IsConnected() && !engine->IsDrawingLoadingImage() )
 	{
 #if defined( _DEMO )
@@ -949,7 +930,7 @@ void CBaseModPanel::OnGameUIActivated()
 	{
 		return;
 	}
-	else if ( !IsGameConsole() && WT_LOADINGPROGRESS == GetActiveWindowType() )
+	else if ( !IsX360() && WT_LOADINGPROGRESS == GetActiveWindowType() )
 	{
 		// Ignore UI activations when loading poster is up
 		return;
@@ -995,7 +976,7 @@ void CBaseModPanel::OnGameUIHidden()
 		Msg( "[GAMEUI] CBaseModPanel::OnGameUIHidden()\n" );
 	}
 
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 	// signal the installer to stop
 	g_pXboxInstaller->Stop();
 #endif
@@ -1033,15 +1014,12 @@ void CBaseModPanel::OnGameUIHidden()
 	{
 		pFrame->Close();
 	}
-
-	// Free the movie resouces
-	ShutdownBackgroundMovie();
 }
 
 void CBaseModPanel::OpenFrontScreen()
 {
 	WINDOW_TYPE frontWindow = WT_NONE;
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	// make sure we are in the startup menu.
 	if ( !GameUI().IsInBackgroundLevel() )
 	{
@@ -1071,7 +1049,7 @@ void CBaseModPanel::OpenFrontScreen()
 	}
 #else
 	frontWindow = WT_MAINMENU;
-#endif // _GAMECONSOLE
+#endif // _X360
 
 	if( frontWindow != WT_NONE )
 	{
@@ -1143,14 +1121,11 @@ void CBaseModPanel::RunFrame()
 		engine->SetBlurFade( m_flBlurScale );
 	}
 
-	if ( IsGameConsole() && m_ExitingFrameCount )
+	if ( IsX360() && m_ExitingFrameCount )
 	{
 		CTransitionScreen *pTransitionScreen = static_cast< CTransitionScreen* >( GetWindow( WT_TRANSITIONSCREEN ) );
 		if ( pTransitionScreen && pTransitionScreen->IsTransitionComplete() )
 		{
-			// totally obscured, safe to shutdown movie
-			ShutdownBackgroundMovie();
-
 			if ( m_ExitingFrameCount > 1 )
 			{
 				m_ExitingFrameCount--;
@@ -1179,7 +1154,7 @@ void CBaseModPanel::OnLevelLoadingStarted( char const *levelName, bool bShowProg
 {
 	Assert( !m_LevelLoading );
 
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 	// stop the installer
 	g_pXboxInstaller->Stop();
 	g_pXboxInstaller->SpewStatus();
@@ -1195,9 +1170,6 @@ void CBaseModPanel::OnLevelLoadingStarted( char const *levelName, bool bShowProg
 #endif
 
 	CloseAllWindows();
-
-	// Stop the background movie
-	ShutdownBackgroundMovie();
 
 	if ( UI_IsDebug() )
 	{
@@ -1267,26 +1239,6 @@ void CBaseModPanel::OnLevelLoadingStarted( char const *levelName, bool bShowProg
 		}
 	}
 
-	extern ConVar demo_ui_enable;
-	if ( !pChapterInfo && demo_ui_enable.GetString()[0] )
-	{
-		// @HACK: E32009 - showing waterfront campaign with no matchmaking.
-		// This will force the poster to display when running with the dedicated server.
-		KeyValues *pGameSettings = KeyValues::FromString( "settings",
-			" game { "
-				" mode coop "
-				" campaign = "
-				" chapter 1 "
-			" } "
-			);
-		KeyValues::AutoDelete autodelete_pGameSettings( pGameSettings );
-		if ( pGameSettings )
-		{
-			pGameSettings->SetString( "game/campaign", demo_campaign_name.GetString() );
-			pChapterInfo = g_pMatchExtSwarm->GetMapInfo( pGameSettings, &pMissionInfo );
-		}
-	}
-
 	//
 	// If we are just loading into some unknown map, then fake chapter information
 	// (static lifetime of fake keyvalues so that we didn't worry about ownership)
@@ -1309,10 +1261,10 @@ void CBaseModPanel::OnLevelLoadingStarted( char const *levelName, bool bShowProg
 	// If we are transitioning maps from a real level then we don't want poster.
 	// We always want the poster when loading the first chapter of a campaign (vote for restart)
 	//
-	bShowPoster = ( !GameUI().IsInLevel() ||
-					GameModeIsSingleChapter( chGameMode ) ||
-					( pChapterInfo && pChapterInfo->GetInt( "chapter" ) == 1 ) ) &&
-		pLoadingProgress->ShouldShowPosterForLevel( pMissionInfo, pChapterInfo );
+	bShowPoster = true; //( !GameUI().IsInLevel() ||
+					//GameModeIsSingleChapter( chGameMode ) ||
+					//( pChapterInfo && pChapterInfo->GetInt( "chapter" ) == 1 ) ) &&
+		//pLoadingProgress->ShouldShowPosterForLevel( pMissionInfo, pChapterInfo );
 
 	LoadingProgress::LoadingType type;
 	if ( bShowPoster )
@@ -1322,8 +1274,7 @@ void CBaseModPanel::OnLevelLoadingStarted( char const *levelName, bool bShowProg
 		// These names match the order of the enum Avatar_t in imatchmaking.h
 
 		const char *pPlayerNames[NUM_LOADING_CHARACTERS] = { NULL, NULL, NULL, NULL };
-		// const char *pAvatarNames[NUM_LOADING_CHARACTERS] = { "NamVet", "TeenGirl", "Biker", "Manager" };
-		const char *pAvatarNames[NUM_LOADING_CHARACTERS] = { "gambler", "producer", "coach", "mechanic" };
+		const char *pAvatarNames[NUM_LOADING_CHARACTERS] = { "", "", "", "" };
 
 		unsigned char botFlags = 0xFF;
 
@@ -1420,7 +1371,7 @@ void CBaseModPanel::OnLevelLoadingFinished( KeyValues *kvEvent )
 		Msg( "[GAMEUI] CBaseModPanel::OnLevelLoadingFinished( %s, %s )\n", bError ? "Had Error" : "No Error", failureReason );
 	}
 
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 	if ( GameUI().IsInBackgroundLevel() )
 	{
 		// start the installer when running the background map has finished
@@ -1589,7 +1540,15 @@ void CBaseModPanel::OnEvent( KeyValues *pEvent )
 			KeyValues *pSettings = pSession->GetSessionSettings();
 
 			KeyValues *pInfoMission = NULL;
-			KeyValues *pInfoChapter = GetMapInfoRespectingAnyChapter( pSettings, &pInfoMission );
+			// TODO:
+			KeyValues *pInfoChapter = NULL;//GetMapInfoRespectingAnyChapter( pSettings, &pInfoMission );
+
+			bool bValidMission = true;
+
+			// TODO: Check if we have the map installed by querying local mission chooser source
+
+			if ( bValidMission )
+				return;
 
 			// If we do not have a valid chapter/mission, then we need to quit
 			if ( pInfoChapter && pInfoMission &&
@@ -1683,7 +1642,7 @@ void CBaseModPanel::OnEvent( KeyValues *pEvent )
 					}
 				}
 
-				CUIGameData::Get()->OpenWaitScreen( szWaitScreenText, flMinDisplayTime, pSettings );
+				CUIGameData::Get()->OpenWaitScreen( szWaitScreenText, flMinDisplayTime, pSettings, 7.0f );
 			}
 			else if ( !Q_stricmp( "searchresult", szProgress ) )
 			{
@@ -1867,12 +1826,12 @@ void CBaseModPanel::ApplySchemeSettings(IScheme *pScheme)
 	surface()->GetScreenSize( screenWide, screenTall );
 
 	char filename[MAX_PATH];
-	V_snprintf( filename, sizeof( filename ), "VGUI/lobby/swarm_background01" ); // TODO: engine->GetStartupImage( filename, sizeof( filename ), screenWide, screenTall );
+	V_snprintf( filename, sizeof( filename ), "VGUI/swarm/loading/BGFX01" ); // TODO: engine->GetStartupImage( filename, sizeof( filename ), screenWide, screenTall );
 	m_iBackgroundImageID = surface()->CreateNewTextureID();
 	surface()->DrawSetTextureFile( m_iBackgroundImageID, filename, true, false );
 
 	m_iProductImageID = surface()->CreateNewTextureID();
-	surface()->DrawSetTextureFile( m_iProductImageID, "vgui/Left4Dead2Logo", true, false );
+	surface()->DrawSetTextureFile( m_iProductImageID, "console/startup_loading", true, false );
 
 	// need these to be anchored now, can't come into existence during load
 	PrecacheLoadingTipIcons();
@@ -1881,7 +1840,7 @@ void CBaseModPanel::ApplySchemeSettings(IScheme *pScheme)
 	int logoH = 192;
 
 	bool bIsWidescreen;
-#if !defined( _GAMECONSOLE )
+#if !defined( _X360 )
 	float aspectRatio = (float)screenWide/(float)screenTall;
 	bIsWidescreen = aspectRatio >= 1.5999f;
 #else
@@ -1898,28 +1857,21 @@ void CBaseModPanel::ApplySchemeSettings(IScheme *pScheme)
 	m_nProductImageWide = vgui::scheme()->GetProportionalScaledValue( logoW );
 	m_nProductImageTall = vgui::scheme()->GetProportionalScaledValue( logoH );
 
-	m_iFadeToBackgroundImageID = -1;
-	const char *pWhich = V_stristr( filename, "background" );
-	if ( pWhich )
+	if ( aspectRatio >= 1.6f )
 	{
-		int nWhich = atoi( pWhich + 10 );
-		if ( nWhich )
-		{
-			bool bIsWidescreen = ( V_stristr( pWhich, "widescreen" ) != NULL );
-			CFmtStr pFadeFilename( "vgui/maps/background%02d_exit%s", nWhich, ( bIsWidescreen ? "_widescreen" : "" ) );
-			m_iFadeToBackgroundImageID = surface()->CreateNewTextureID();
-			surface()->DrawSetTextureFile( m_iFadeToBackgroundImageID, pFadeFilename, true, false );
-		}
+		// use the widescreen version
+		Q_snprintf( m_szFadeFilename, sizeof( m_szFadeFilename ), "materials/console/%s_widescreen.vtf", "SwarmSelectionScreen" );
 	}
-
-	// Recalculate the movie parameters if our video size has changed
-	CalculateMovieParameters();
+	else
+	{
+		Q_snprintf( m_szFadeFilename, sizeof( m_szFadeFilename ), "materials/console/%s_widescreen.vtf", "SwarmSelectionScreen" );
+	}
 
 	// TODO: GetBackgroundMusic
 #if 0
 
 	bool bUseMono = false;
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 	// cannot use the very large stereo version during the install
 	 bUseMono = g_pXboxInstaller->IsInstallEnabled() && !g_pXboxInstaller->IsFullyInstalled();
 #if defined( _DEMO )
@@ -1964,7 +1916,7 @@ void CBaseModPanel::DrawColoredText( vgui::HFont hFont, int x, int y, unsigned i
 
 void CBaseModPanel::DrawCopyStats()
 {
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 	int wide, tall;
 	GetSize( wide, tall );
 
@@ -2030,304 +1982,6 @@ void CBaseModPanel::DrawCopyStats()
 #endif
 }
 
-//-----------------------------------------------------------------------------
-// Returns true if menu background movie is valid
-//-----------------------------------------------------------------------------
-bool CBaseModPanel::IsMenuBackgroundMovieValid( void )
-{
-	if ( !m_bMovieFailed && m_BIKHandle != BIKHANDLE_INVALID )
-	{
-		return true;
-	}
-
-	return false;
-}
-
-//=============================================================================
-void CBaseModPanel::CalculateMovieParameters( void )
-{
-	if ( m_BIKHandle == BIKHANDLE_INVALID )
-		return;
-	
-	m_flU0 = m_flV0 = 0.0f;
-	g_pBIK->GetTexCoordRange( m_BIKHandle, &m_flU1, &m_flV1 );
-
-	m_pMovieMaterial = g_pBIK->GetMaterial( m_BIKHandle );
-
-	int nWidth, nHeight;
-	g_pBIK->GetFrameSize( m_BIKHandle, &nWidth, &nHeight );
-
-	float flFrameRatio = ( (float) GetWide() / (float) GetTall() );
-	float flVideoRatio = ( (float) nWidth / (float) nHeight );
-	
-	if ( flVideoRatio > flFrameRatio )
-	{
-		// Width must be adjusted
-		float flImageWidth = (float) GetTall() * flVideoRatio;
-		const float flSpanScaled = ( m_flU1 - m_flU0 ) * GetWide() / flImageWidth;
-		m_flU0 = ( m_flU1 - flSpanScaled ) / 2.0f;
-		m_flU1 = m_flU0 + flSpanScaled;
-	}
-	else if ( flVideoRatio < flFrameRatio )
-	{
-		// Height must be adjusted
-		float flImageHeight = (float) GetWide() * ( (float) nHeight / (float) nWidth );
-		const float flSpanScaled = ( m_flV1 - m_flV0 ) * GetTall() / flImageHeight;
-		m_flV0 = ( m_flV1 - flSpanScaled ) / 2.0f;
-		m_flV1 = m_flV0 + flSpanScaled;
-	}
-}
-
-//=============================================================================
-bool CBaseModPanel::InitBackgroundMovie( void )
-{
-	if ( m_bMovieFailed || m_ExitingFrameCount )
-	{
-		// prevent constant i/o testing after failure condition
-		// do not restart the movie (after its been stopped), we are trying to stabilize the app for exit
-		return false;
-	}
-
-	if ( CommandLine()->FindParm( "-nomenuvid" ) )
-	{
-		// mimic movie i/o failure, render will fallback to use product image
-		m_bMovieFailed = false;
-		return false;
-	}
-
-	static bool bFirstTime = true;
-	if ( bFirstTime )
-	{
-		// one time only, on app startup transition from the product image
-		m_iMovieTransitionImage = m_iBackgroundImageID;
-		bFirstTime = false;
-	}
-	else
-	{
-		// otherwise use the blur fade in
-		m_iMovieTransitionImage = m_iFadeToBackgroundImageID;
-	}
-
-	// Grab our scheme to get the filename from
-	IScheme *pScheme = vgui::scheme()->GetIScheme( m_UIScheme );
-	if ( pScheme == NULL )
-		return false;
-
-	// Destroy any previously allocated video
-	if ( m_BIKHandle != BIKHANDLE_INVALID )
-	{
-		g_pBIK->DestroyMaterial( m_BIKHandle );
-		m_BIKHandle = BIKHANDLE_INVALID;
-	}
-
-	const char *pFilename;
-	char movieFilename[MAX_PATH] = {0};
-	pFilename = movieFilename;
-	// TODO: engine->GetBackgroundMovie( movieFilename, sizeof( movieFilename ) );
-	if ( !g_pFullFileSystem->FileExists( movieFilename, "GAME" ) )
-	{
-		// bgnd movie not available, fallback and try this one
-		pFilename = pScheme->GetResourceString( "BackgroundMovie" );
-	}
-
-	COM_TimestampedLog( "Load Background Movie - %s", pFilename );
-
-	// Load and create our BINK video
-	// This menu background movie needs to loop and !!reside!! in memory (CRITICAL: Xbox is installing to HDD, w/o this it will frag the drive)
-#ifndef _GAMECONSOLE 
-	// Address bug caused by searchpath manipulation 
-	materials ? materials->UncacheAllMaterials() : NULL;
-#endif
-	m_BIKHandle = BIKHANDLE_INVALID; // TODO: g_pBIK->CreateMaterial( "VideoBIKMaterial_Background", pFilename, "GAME", BIK_LOOP | BIK_PRELOAD );
-	if ( m_BIKHandle == BIKHANDLE_INVALID )
-	{
-		m_bMovieFailed = true;
-		return false;
-	}
-	
-	COM_TimestampedLog( "Load Background Movie - End" );
-
-	// Find frame size and letterboxing information
-	CalculateMovieParameters();
-
-	return true;
-}
-
-//=============================================================================
-void CBaseModPanel::ShutdownBackgroundMovie( void )
-{
-	if ( m_BIKHandle != BIKHANDLE_INVALID )
-	{
-		// FIXME: Make sure the m_pMaterial is actually destroyed at this point!
-		g_pBIK->DestroyMaterial( m_BIKHandle );
-		m_BIKHandle = BIKHANDLE_INVALID;
-	}
-
-	// allow a retry
-	m_bMovieFailed = false;
-
-	ReleaseBackgroundMusic();
-}
-
-//=============================================================================
-bool CBaseModPanel::RenderBackgroundMovie( float *pflFadeDelta )
-{
-	// goes from [0..1]
-	// provided to the caller to track the movie fade in
-	// callers may have other overlay elements to sync
-	*pflFadeDelta = 1.0f;
-
-	if ( IsGameConsole() &&  m_BIKHandle == BIKHANDLE_INVALID )
-	{
-		// should have already started, cannot be started now
-		return false;
-	}
-
-	if ( IsPC() )
-	{
-		// Bring up the video if we haven't before or Alt+Tab has made it invalid
-		// The Xbox cannot start the movie at this point, the installer may be using the DVD
-		if ( !ActivateBackgroundEffects() )
-		{
-			return false;
-		}
-	}
-
-	if ( !m_flMovieFadeInTime )
-	{
-		// do the fade a little bit after the movie starts (needs to be stable)
-		// the product overlay will fade out
-		m_flMovieFadeInTime	= Plat_FloatTime() + TRANSITION_TO_MOVIE_DELAY_TIME;
-	}
-
-	// There are cases where our texture may never have been rendered (immediately alt+tabbing away on startup).  This check allows us to 
-	// recalculate the correct UVs in that case.
-	if ( m_flU1 == 0.0f || m_flV1 == 0.0f )
-	{
-		CalculateMovieParameters();
-	}
-
-	// Update our frame, but only if Bink is ready for us to process another frame.
-	// We aren't really swapping here, but ReadyForSwap is a good way to throttle.
-	// We'd rather throttle this way so that we don't limit the overall frame rate of the system.
-	if ( false ) // TODO: if ( g_pBIK->ReadyForSwap( m_BIKHandle ) )
-	{
-		if ( g_pBIK->Update( m_BIKHandle ) == false )
-		{
-			// Issue a close command
-			ShutdownBackgroundMovie();
-			return false;
-		}
-	}
-
-	// Draw the polys to draw the movie out
-	CMatRenderContextPtr pRenderContext( materials );
-
-	pRenderContext->MatrixMode( MATERIAL_VIEW );
-	pRenderContext->PushMatrix();
-	pRenderContext->LoadIdentity();
-
-	pRenderContext->MatrixMode( MATERIAL_PROJECTION );
-	pRenderContext->PushMatrix();
-	pRenderContext->LoadIdentity();
-
-	IMaterial *pMaterial = g_pBIK->GetMaterial( m_BIKHandle );
-
-	pRenderContext->Bind( pMaterial, NULL );
-
-	CMeshBuilder meshBuilder;
-	IMesh* pMesh = pRenderContext->GetDynamicMesh( true );
-	meshBuilder.Begin( pMesh, MATERIAL_QUADS, 1 );
-
-	float flLeftX = 0;
-	float flRightX = GetWide()-1;
-
-	float flTopY = 0;
-	float flBottomY = GetTall()-1;
-
-	// Map our UVs to cut out just the portion of the video we're interested in
-	float flLeftU = m_flU0;
-	float flTopV = m_flV0;
-
-	// We need to subtract off a pixel to make sure we don't bleed
-	float flRightU = m_flU1 - ( 1.0f / (float) GetWide() );
-	float flBottomV = m_flV1 - ( 1.0f / (float) GetTall() );
-
-	// Get the current viewport size
-	int vx, vy, vw, vh;
-	pRenderContext->GetViewport( vx, vy, vw, vh );
-
-	// map from screen pixel coords to -1..1
-	flRightX = FLerp( -1, 1, 0, vw, flRightX );
-	flLeftX = FLerp( -1, 1, 0, vw, flLeftX );
-	flTopY = FLerp( 1, -1, 0, vh ,flTopY );
-	flBottomY = FLerp( 1, -1, 0, vh, flBottomY );
-
-	for ( int corner=0; corner<4; corner++ )
-	{
-		bool bLeft = (corner==0) || (corner==3);
-		meshBuilder.Position3f( (bLeft) ? flLeftX : flRightX, (corner & 2) ? flBottomY : flTopY, 0.0f );
-		meshBuilder.Normal3f( 0.0f, 0.0f, 1.0f );
-		meshBuilder.TexCoord2f( 0, (bLeft) ? flLeftU : flRightU, (corner & 2) ? flBottomV : flTopV );
-		meshBuilder.TangentS3f( 0.0f, 1.0f, 0.0f );
-		meshBuilder.TangentT3f( 1.0f, 0.0f, 0.0f );
-		meshBuilder.Color4f( 1.0f, 1.0f, 1.0f, 1.0f );
-		meshBuilder.AdvanceVertex();
-	}
-
-	meshBuilder.End();
-	pMesh->Draw();
-
-	pRenderContext->MatrixMode( MATERIAL_VIEW );
-	pRenderContext->PopMatrix();
-
-	pRenderContext->MatrixMode( MATERIAL_PROJECTION );
-	pRenderContext->PopMatrix();
-
-	if ( IsGameConsole() )
-	{
-		// The product screen has more range than the movie, so the fade works better if the overlay draws after and fades out.
-		// Fading the product screen out, modulate alpha [1..0]
-		float flFadeDelta = RemapValClamped( Plat_FloatTime(), m_flMovieFadeInTime, m_flMovieFadeInTime + TRANSITION_TO_MOVIE_FADE_TIME, 1.0f, 0.0f );
-		if ( flFadeDelta > 0.0f )
-		{
-			surface()->DrawSetColor( 255, 255, 255, flFadeDelta * 255.0f );
-			surface()->DrawSetTexture( m_iMovieTransitionImage );
-			surface()->DrawTexturedRect( 0, 0, GetWide(), GetTall() );
-		}
-
-		// goes from [0..1]
-		flFadeDelta = 1.0f - flFadeDelta;
-		if ( m_bFadeMusicUp )
-		{
-			CBaseModPanel::GetSingleton().UpdateBackgroundMusicVolume( flFadeDelta );
-			if ( flFadeDelta >= 1.0f )
-			{
-				// stop updating
-				m_bFadeMusicUp = false;
-			}
-		}
-
-		*pflFadeDelta = flFadeDelta;
-	}
-
-#if defined( ENABLE_BIK_PERF_SPEW ) && ENABLE_BIK_PERF_SPEW
-	{
-		// timing debug code for bink playback
-		static double flPreviousTime = -1.0;
-		double flTime = Plat_FloatTime();
-		double flDeltaTime = flTime - flPreviousTime;
-		if ( flDeltaTime > 0.0 )
-		{
-			Warning( "%0.2lf sec*60 %0.2lf fps\n", flDeltaTime * 60.0, 1.0 / flDeltaTime );
-		}
-		flPreviousTime = flTime;
-	}
-#endif
-
-	return true;
-}
-
 //=============================================================================
 void CBaseModPanel::PaintBackground()
 {
@@ -2349,35 +2003,45 @@ void CBaseModPanel::PaintBackground()
 		}
 		else
 		{
-			// Render the background movie
-			float flFadeDelta;
-			if ( !RenderBackgroundMovie( &flFadeDelta ) )
-			{
-				// movie failed used product screen as background
-				surface()->DrawSetColor( 255, 255, 255, 255 );
-				surface()->DrawSetTexture( m_iBackgroundImageID );
-				surface()->DrawTexturedRect( 0, 0, wide, tall );
-			}
-			else
-			{
-				int xPos = 0.95f * wide - m_nProductImageWide;
-				int yPos = 0.05f * tall;
+			ActivateBackgroundEffects();
 
-				int logoAlpha = 10;
-				if ( CBaseModFrame *pAttractScreen = GetWindow( WT_ATTRACTSCREEN ) )
+			if ( ASWBackgroundMovie() )
+			{
+				ASWBackgroundMovie()->Update();
+				if ( ASWBackgroundMovie()->SetTextureMaterial() != -1 )
 				{
-					logoAlpha = 40;
-				}
+					surface()->DrawSetColor( 255, 255, 255, 255 );
+					int x, y, w, h;
+					GetBounds( x, y, w, h );
 
-				// place the product logo
-				surface()->DrawSetColor( 255, 255, 255, logoAlpha * flFadeDelta );
-				surface()->DrawSetTexture( m_iProductImageID );
-				surface()->DrawTexturedRect( xPos, yPos, xPos + m_nProductImageWide, yPos + m_nProductImageTall );
+					// center, 16:9 aspect ratio
+					int width_at_ratio = h * (16.0f / 9.0f);
+					x = ( w * 0.5f ) - ( width_at_ratio * 0.5f );
+
+					surface()->DrawTexturedRect( x, y, x + width_at_ratio, y + h );
+
+					if ( !m_flMovieFadeInTime )
+					{
+						// do the fade a little bit after the movie starts (needs to be stable)
+						// the product overlay will fade out
+						m_flMovieFadeInTime	= Plat_FloatTime() + TRANSITION_TO_MOVIE_DELAY_TIME;
+					}
+
+					float flFadeDelta = RemapValClamped( Plat_FloatTime(), m_flMovieFadeInTime, m_flMovieFadeInTime + TRANSITION_TO_MOVIE_FADE_TIME, 1.0f, 0.0f );
+					if ( flFadeDelta > 0.0f )
+					{
+						if ( !m_pBackgroundMaterial )
+						{
+							PrepareStartupGraphic();
+						}
+						DrawStartupGraphic( flFadeDelta );
+					}
+				}
 			}
 		}
 	}
 
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 	if ( !m_LevelLoading && !GameUI().IsInLevel() && xbox_install_status.GetBool() )
 	{
 		DrawCopyStats();
@@ -2385,18 +2049,232 @@ void CBaseModPanel::PaintBackground()
 #endif
 }
 
+IVTFTexture *LoadVTF( CUtlBuffer &temp, const char *szFileName )
+{
+	if ( !g_pFullFileSystem->ReadFile( szFileName, NULL, temp ) )
+		return NULL;
+
+	IVTFTexture *texture = CreateVTFTexture();
+	if ( !texture->Unserialize( temp ) )
+	{
+		Error( "Invalid or corrupt background texture %s\n", szFileName );
+		return NULL;
+	}
+	texture->ConvertImageFormat( IMAGE_FORMAT_RGBA8888, false );
+	return texture;
+}
+
+void CBaseModPanel::PrepareStartupGraphic()
+{
+	CUtlBuffer buf;
+	// load in the background vtf
+	buf.Clear();
+	m_pBackgroundTexture = LoadVTF( buf, m_szFadeFilename );
+	if ( !m_pBackgroundTexture )
+	{
+		Error( "Can't find background image '%s'\n", m_szFadeFilename );
+		return;
+	}
+
+	// Allocate a white material
+	m_pVMTKeyValues = new KeyValues( "UnlitGeneric" );
+	m_pVMTKeyValues->SetString( "$basetexture", m_szFadeFilename + 10 );
+	m_pVMTKeyValues->SetInt( "$ignorez", 1 );
+	m_pVMTKeyValues->SetInt( "$nofog", 1 );
+	m_pVMTKeyValues->SetInt( "$no_fullbright", 1 );
+	m_pVMTKeyValues->SetInt( "$nocull", 1 );
+	m_pVMTKeyValues->SetInt( "$vertexalpha", 1 );
+	m_pVMTKeyValues->SetInt( "$vertexcolor", 1 );
+	m_pBackgroundMaterial = g_pMaterialSystem->CreateMaterial( "__background", m_pVMTKeyValues );
+}
+
+void CBaseModPanel::ReleaseStartupGraphic()
+{
+	if ( m_pBackgroundMaterial )
+	{
+		m_pBackgroundMaterial->Release();
+	}
+
+	if ( m_pBackgroundTexture )
+	{
+		DestroyVTFTexture( m_pBackgroundTexture );
+		m_pBackgroundTexture = NULL;
+	}
+}
+
+// we have to draw the startup fade graphic using this function so it perfectly matches the one drawn by the engine during load
+void DrawScreenSpaceRectangleAlpha( IMaterial *pMaterial, 
+							  int nDestX, int nDestY, int nWidth, int nHeight,	// Rect to draw into in screen space
+							  float flSrcTextureX0, float flSrcTextureY0,		// which texel you want to appear at destx/y
+							  float flSrcTextureX1, float flSrcTextureY1,		// which texel you want to appear at destx+width-1, desty+height-1
+							  int nSrcTextureWidth, int nSrcTextureHeight,		// needed for fixup
+							  void *pClientRenderable,							// Used to pass to the bind proxies
+							  int nXDice, int nYDice,							// Amount to tessellate the mesh
+							  float fDepth, float flAlpha )									// what Z value to put in the verts (def 0.0)
+{
+	CMatRenderContextPtr pRenderContext( g_pMaterialSystem );
+
+	if ( ( nWidth <= 0 ) || ( nHeight <= 0 ) )
+		return;
+
+	pRenderContext->MatrixMode( MATERIAL_VIEW );
+	pRenderContext->PushMatrix();
+	pRenderContext->LoadIdentity();
+
+	pRenderContext->MatrixMode( MATERIAL_PROJECTION );
+	pRenderContext->PushMatrix();
+	pRenderContext->LoadIdentity();
+
+	pRenderContext->Bind( pMaterial, pClientRenderable );
+
+	int xSegments = MAX( nXDice, 1);
+	int ySegments = MAX( nYDice, 1);
+
+	CMeshBuilder meshBuilder;
+
+	IMesh* pMesh = pRenderContext->GetDynamicMesh( true );
+	meshBuilder.Begin( pMesh, MATERIAL_QUADS, xSegments * ySegments );
+
+	int nScreenWidth, nScreenHeight;
+	pRenderContext->GetRenderTargetDimensions( nScreenWidth, nScreenHeight );
+	float flLeftX = nDestX - 0.5f;
+	float flRightX = nDestX + nWidth - 0.5f;
+
+	float flTopY = nDestY - 0.5f;
+	float flBottomY = nDestY + nHeight - 0.5f;
+
+	float flSubrectWidth = flSrcTextureX1 - flSrcTextureX0;
+	float flSubrectHeight = flSrcTextureY1 - flSrcTextureY0;
+
+	float flTexelsPerPixelX = ( nWidth > 1 ) ? flSubrectWidth / ( nWidth - 1 ) : 0.0f;
+	float flTexelsPerPixelY = ( nHeight > 1 ) ? flSubrectHeight / ( nHeight - 1 ) : 0.0f;
+
+	float flLeftU = flSrcTextureX0 + 0.5f - ( 0.5f * flTexelsPerPixelX );
+	float flRightU = flSrcTextureX1 + 0.5f + ( 0.5f * flTexelsPerPixelX );
+	float flTopV = flSrcTextureY0 + 0.5f - ( 0.5f * flTexelsPerPixelY );
+	float flBottomV = flSrcTextureY1 + 0.5f + ( 0.5f * flTexelsPerPixelY );
+
+	float flOOTexWidth = 1.0f / nSrcTextureWidth;
+	float flOOTexHeight = 1.0f / nSrcTextureHeight;
+	flLeftU *= flOOTexWidth;
+	flRightU *= flOOTexWidth;
+	flTopV *= flOOTexHeight;
+	flBottomV *= flOOTexHeight;
+
+	// Get the current viewport size
+	int vx, vy, vw, vh;
+	pRenderContext->GetViewport( vx, vy, vw, vh );
+
+	// map from screen pixel coords to -1..1
+	flRightX = FLerp( -1, 1, 0, vw, flRightX );
+	flLeftX = FLerp( -1, 1, 0, vw, flLeftX );
+	flTopY = FLerp( 1, -1, 0, vh ,flTopY );
+	flBottomY = FLerp( 1, -1, 0, vh, flBottomY );
+
+	// Dice the quad up...
+	if ( xSegments > 1 || ySegments > 1 )
+	{
+		// Screen height and width of a subrect
+		float flWidth  = (flRightX - flLeftX) / (float) xSegments;
+		float flHeight = (flTopY - flBottomY) / (float) ySegments;
+
+		// UV height and width of a subrect
+		float flUWidth  = (flRightU - flLeftU) / (float) xSegments;
+		float flVHeight = (flBottomV - flTopV) / (float) ySegments;
+
+		for ( int x=0; x < xSegments; x++ )
+		{
+			for ( int y=0; y < ySegments; y++ )
+			{
+				// Top left
+				meshBuilder.Position3f( flLeftX   + (float) x * flWidth, flTopY - (float) y * flHeight, fDepth );
+				meshBuilder.Normal3f( 0.0f, 0.0f, 1.0f );
+				meshBuilder.TexCoord2f( 0, flLeftU   + (float) x * flUWidth, flTopV + (float) y * flVHeight);
+				meshBuilder.TangentS3f( 0.0f, 1.0f, 0.0f );
+				meshBuilder.TangentT3f( 1.0f, 0.0f, 0.0f );
+				meshBuilder.Color4ub( 255, 255, 255, 255.0f * flAlpha );
+				meshBuilder.AdvanceVertex();
+
+				// Top right (x+1)
+				meshBuilder.Position3f( flLeftX   + (float) (x+1) * flWidth, flTopY - (float) y * flHeight, fDepth );
+				meshBuilder.Normal3f( 0.0f, 0.0f, 1.0f );
+				meshBuilder.TexCoord2f( 0, flLeftU   + (float) (x+1) * flUWidth, flTopV + (float) y * flVHeight);
+				meshBuilder.TangentS3f( 0.0f, 1.0f, 0.0f );
+				meshBuilder.TangentT3f( 1.0f, 0.0f, 0.0f );
+				meshBuilder.Color4ub( 255, 255, 255, 255.0f * flAlpha );
+				meshBuilder.AdvanceVertex();
+
+				// Bottom right (x+1), (y+1)
+				meshBuilder.Position3f( flLeftX   + (float) (x+1) * flWidth, flTopY - (float) (y+1) * flHeight, fDepth );
+				meshBuilder.Normal3f( 0.0f, 0.0f, 1.0f );
+				meshBuilder.TexCoord2f( 0, flLeftU   + (float) (x+1) * flUWidth, flTopV + (float)(y+1) * flVHeight);
+				meshBuilder.TangentS3f( 0.0f, 1.0f, 0.0f );
+				meshBuilder.TangentT3f( 1.0f, 0.0f, 0.0f );
+				meshBuilder.Color4ub( 255, 255, 255, 255.0f * flAlpha );
+				meshBuilder.AdvanceVertex();
+
+				// Bottom left (y+1)
+				meshBuilder.Position3f( flLeftX   + (float) x * flWidth, flTopY - (float) (y+1) * flHeight, fDepth );
+				meshBuilder.Normal3f( 0.0f, 0.0f, 1.0f );
+				meshBuilder.TexCoord2f( 0, flLeftU   + (float) x * flUWidth, flTopV + (float)(y+1) * flVHeight);
+				meshBuilder.TangentS3f( 0.0f, 1.0f, 0.0f );
+				meshBuilder.TangentT3f( 1.0f, 0.0f, 0.0f );
+				meshBuilder.Color4ub( 255, 255, 255, 255.0f * flAlpha );
+				meshBuilder.AdvanceVertex();
+			}
+		}
+	}
+	else // just one quad
+	{
+		for ( int corner=0; corner<4; corner++ )
+		{
+			bool bLeft = (corner==0) || (corner==3);
+			meshBuilder.Position3f( (bLeft) ? flLeftX : flRightX, (corner & 2) ? flBottomY : flTopY, fDepth );
+			meshBuilder.Normal3f( 0.0f, 0.0f, 1.0f );
+			meshBuilder.TexCoord2f( 0, (bLeft) ? flLeftU : flRightU, (corner & 2) ? flBottomV : flTopV );
+			meshBuilder.TangentS3f( 0.0f, 1.0f, 0.0f );
+			meshBuilder.TangentT3f( 1.0f, 0.0f, 0.0f );
+			meshBuilder.Color4ub( 255, 255, 255, 255.0f * flAlpha );
+			meshBuilder.AdvanceVertex();
+		}
+	}
+
+	meshBuilder.End();
+	pMesh->Draw();
+
+	pRenderContext->MatrixMode( MATERIAL_VIEW );
+	pRenderContext->PopMatrix();
+
+	pRenderContext->MatrixMode( MATERIAL_PROJECTION );
+	pRenderContext->PopMatrix();
+}
+
+void CBaseModPanel::DrawStartupGraphic( float flNormalizedAlpha )
+{
+	CMatRenderContextPtr pRenderContext( g_pMaterialSystem );
+	int w = GetWide();
+	int h = GetTall();
+	int tw = m_pBackgroundTexture->Width();
+	int th = m_pBackgroundTexture->Height();
+
+	float depth = 0.5f;
+	int width_at_ratio = h * (16.0f / 9.0f);
+	int x = ( w * 0.5f ) - ( width_at_ratio * 0.5f );
+	DrawScreenSpaceRectangleAlpha( m_pBackgroundMaterial, x, 0, width_at_ratio, h, 8, 8, tw-8, th-8, tw, th, NULL,1,1,depth,flNormalizedAlpha );
+}
+
 void CBaseModPanel::OnCommand(const char *command)
 {
 	if ( !Q_stricmp( command, "QuitRestartNoConfirm" ) )
 	{
-		if ( IsGameConsole() )
+		if ( IsX360() )
 		{
 			StartExitingProcess( false );
 		}
 	}
 	else if ( !Q_stricmp( command, "RestartWithNewLanguage" ) )
 	{
-		if ( !IsGameConsole() )
+		if ( !IsX360() )
 		{
 			const char *pUpdatedAudioLanguage = Audio::GetUpdatedAudioLanguage();
 
@@ -2431,7 +2309,7 @@ void CBaseModPanel::OnCommand(const char *command)
 bool CBaseModPanel::IsReadyToWriteConfig( void )
 {
 	// For cert we only want to write config files is it has been at least 3 seconds
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	static ConVarRef r_host_write_last_time( "host_write_last_time" );
 	return ( Plat_FloatTime() > r_host_write_last_time.GetFloat() + 3.05f );
 #endif
@@ -2475,7 +2353,7 @@ void CBaseModPanel::PlayUISound( UISound_t UISound )
 //=============================================================================
 void CBaseModPanel::StartExitingProcess( bool bWarmRestart )
 {
-	if ( !IsGameConsole() )
+	if ( !IsX360() )
 	{
 		// xbox only
 		Assert( 0 );
@@ -2488,7 +2366,7 @@ void CBaseModPanel::StartExitingProcess( bool bWarmRestart )
 		return;
 	}
 
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 	// signal the installer to stop
 	g_pXboxInstaller->Stop();
 #endif
@@ -2554,7 +2432,13 @@ bool CBaseModPanel::StartBackgroundMusic( float fVol )
 	if ( m_ExitingFrameCount )
 		return false;
 	
-	m_nBackgroundMusicGUID = 0; // TODO: enginesound->EmitAmbientSound( m_backgroundMusic, BACKGROUND_MUSIC_DUCK * fVol );
+	CSoundParameters params;
+	if ( !soundemitterbase->GetParametersForSound( m_backgroundMusic.Get(), params, GENDER_NONE ) )
+		return false;
+
+	enginesound->EmitAmbientSound( params.soundname, params.volume * fVol, params.pitch );
+	m_nBackgroundMusicGUID = enginesound->GetGuidForLastSoundEmitted();
+		
 	return ( m_nBackgroundMusicGUID != 0 );
 }
 
@@ -2577,8 +2461,8 @@ void CBaseModPanel::ReleaseBackgroundMusic()
 
 	// need to stop the sound now, do not queue the stop
 	// we must release the 2-5 MB held by this resource
-	// TODO: enginesound->StopSoundByGuid( m_nBackgroundMusicGUID, true );
-#if defined( _GAMECONSOLE )
+	enginesound->StopSoundByGuid( m_nBackgroundMusicGUID );
+#if defined( _X360 )
 	// TODO: enginesound->UnloadSound( m_backgroundMusic );
 #endif
 

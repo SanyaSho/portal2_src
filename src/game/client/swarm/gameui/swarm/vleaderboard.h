@@ -12,7 +12,7 @@
 
 #include "VFlyoutMenu.h"
 
-#if !defined( _GAMECONSOLE )
+#if !defined( _X360 )
 #include "steam/isteamuserstats.h"
 #endif 
 
@@ -24,7 +24,7 @@ namespace BaseModUI {
 
 	typedef struct
 	{
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 		XUID m_xuid;
 		char m_szGamerTag[XUSER_NAME_SIZE];
 		int m_iControllerIndex;
@@ -63,7 +63,7 @@ namespace BaseModUI {
 		bool IsSelected( void ) { return m_bSelected; }
 		void SetSelected( bool bSelected );
 
-#if !defined( _GAMECONSOLE )
+#if !defined( _X360 )
 		bool HasMouseover( void ) { return m_bHasMouseover; }
 		void SetHasMouseover( bool bHasMouseover ) { m_bHasMouseover = bHasMouseover; }
 
@@ -76,7 +76,7 @@ namespace BaseModUI {
 		const char *GetPlayerName( void );
 		int GetTimeInHundredths( void ) { return m_data.m_iTimeInHundredths; }
 
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 		XUID GetXUID( void ) { return m_data.m_xuid; }
 #else
 		CSteamID GetSteamID( void ) { return m_data.m_steamIDUser; }
@@ -100,7 +100,7 @@ namespace BaseModUI {
 
 		bool m_bSelected : 1;
 
-#if !defined( _GAMECONSOLE )
+#if !defined( _X360 )
 		bool m_bHasMouseover : 1;
 #endif
 	};
@@ -130,7 +130,7 @@ namespace BaseModUI {
 		MESSAGE_FUNC_CHARPTR( OnItemSelected, "OnItemSelected", panelName );
 
 
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 		void AsyncLoadCompleted( void );
 #else
 #endif 
@@ -177,7 +177,7 @@ namespace BaseModUI {
 		void CmdNextLeaderboard();
 		void CmdPrevLeaderboard();
 
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 		void AddLeaderboardEntries( XUSER_STATS_READ_RESULTS *pResults );
 		void AddLeaderboardEntry( XUSER_STATS_ROW *pRow );
 #else
@@ -190,7 +190,7 @@ namespace BaseModUI {
 		bool SendQuery_RankOneStats( void );
 		bool SendQuery_StatsGlobalPage( void );
 
-#if !defined( _GAMECONSOLE )
+#if !defined( _X360 )
 		bool SendQuery_FindLeaderboard( void );
 #endif
 
@@ -214,7 +214,7 @@ namespace BaseModUI {
 
 		KeyValues *m_pDataSettings;
 
-#if !defined( _GAMECONSOLE )
+#if !defined( _X360 )
 
 		// Steam callbacks
 		void OnFindLeaderboard( LeaderboardFindResult_t *pFindLeaderboardResult, bool bIOFailure );
@@ -250,7 +250,7 @@ namespace BaseModUI {
 
 		void InitializeDropDownControls();
 
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 		CUtlVector< XUID > m_localPlayerXUIDs;
 		CUtlVector< XUID > m_friendsXuids;
 		XUSER_STATS_SPEC m_spec;

@@ -37,6 +37,7 @@ protected:
 	float m_fStartMissionTime;
 
 	int m_bAwardGrubMedal;
+	bool m_bAllSurvived;
 };
 
 #endif // _INCLUDED_ASW_MEDALS_H

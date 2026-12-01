@@ -6,11 +6,11 @@
 #include "MedalPanel.h"
 #include "controller_focus.h"
 #include "asw_medals_shared.h"
+#include "asw_gamerules.h"
+#include "asw_achievements.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include <tier0/memdbgon.h>
-
-extern ConVar asw_debug_tooltips;
 
 MedalPanel::MedalPanel(vgui::Panel *parent, const char *name, int iSlot, BriefingTooltip *pTooltip) :
 	vgui::Panel(parent, name)
@@ -63,8 +63,6 @@ void MedalPanel::OnThink()
 		GetSize(w, h);
 		tx += w * 0.5f;
 		ty -= h * 0.01f;
-		if (asw_debug_tooltips.GetBool())
-			Msg("Medal Panel setting tooltip");
 		GetTooltip()->SetTooltip(this, m_szMedalName, m_szMedalDescription,
 			tx, ty);
 	}
@@ -104,10 +102,25 @@ void MedalPanel::SetMedalIndex(int i, bool bOffline)
 			{
 				Q_snprintf(m_szMedalDescription, sizeof(m_szMedalDescription), "#asw_medaltt%d", m_iMedalIndex);			
 			}
-			char buffer[30];
-			Q_snprintf(buffer, sizeof(buffer), "swarm/medals/medal%d", i);
-			// todo: set icon based on medal index (use buffer instead of string)
-			m_pMedalIcon->SetImage(buffer);	// "swarm/medals/medal0"
+			//if ( ASWGameRules() )
+			//{
+			//	int nAchievementIndex = GetAchievementIndexForMedal( i );
+			//	if ( nAchievementIndex != -1 )
+			//	{
+			//		CAchievementMgr *pAchievementMgr = dynamic_cast<CAchievementMgr *>( engine->GetAchievementMgr() );
+			//		if ( pAchievementMgr )
+			//		{
+			//			CBaseAchievement *pAch = pAchievementMgr->GetAchievementByID( nAchievementIndex, 0 );
+			//			if ( pAch )
+			//			{
+			//				char buffer[128];
+			//				Q_snprintf( buffer, sizeof(buffer), "achievements/%s", pAch->GetName() );
+			//				m_pMedalIcon->SetImage(buffer);
+			//			}
+			//		}
+			//	}
+			//}
+
 			SetAlpha(255);
 			SetVisible(true);
 			//if (GetAlpha() <= 255)	// fade us in, if needed

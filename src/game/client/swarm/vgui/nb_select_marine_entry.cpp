@@ -24,6 +24,7 @@ CNB_Select_Marine_Entry::CNB_Select_Marine_Entry( vgui::Panel *parent, const cha
 	//m_pPortraitImage = new CNB_Button( this, "PortraitImage", "" );
 	m_pPortraitImage = new CBitmapButton( this, "PortraitImage", "" );
 	m_nProfileIndex = -1;
+	m_nPreferredLobbySlot = -1;
 
 	m_pPortraitImage->AddActionSignalTarget( this );
 	m_pPortraitImage->SetCommand( "AcceptButton" );
@@ -49,8 +50,6 @@ void CNB_Select_Marine_Entry::ApplySchemeSettings( vgui::IScheme *pScheme )
 
 void CNB_Select_Marine_Entry::PerformLayout()
 {
-	SetSize( YRES( 118 ), YRES( 100 ) );
-
 	BaseClass::PerformLayout();	
 }
 
@@ -101,7 +100,24 @@ void CNB_Select_Marine_Entry::OnThink()
 		m_pPortraitImage->SetImage( CBitmapButton::BUTTON_PRESSED, imagename, white );		
 		m_pPortraitImage->SetImage( CBitmapButton::BUTTON_ENABLED_MOUSE_OVER, imagename, white );
 	}
-	m_pPortraitImage->SetEnabled( !m_bSpendingSkillPointsMode && !Briefing()->IsProfileSelectedBySomeoneElse( m_nProfileIndex ) );
+	bool bEnabled = !m_bSpendingSkillPointsMode;
+	if ( Briefing()->IsProfileSelected( m_nProfileIndex ) )
+	{
+		if ( m_nPreferredLobbySlot == -1 )
+		{
+			bEnabled = false;
+		}
+		else
+		{
+			CASW_Marine_Profile *pProfile = Briefing()->GetMarineProfile( m_nPreferredLobbySlot );
+			if ( !pProfile || pProfile->m_ProfileIndex != m_nProfileIndex )
+			{
+				bEnabled = false;
+			}
+		}
+	}
+	
+	m_pPortraitImage->SetEnabled( bEnabled );
 	m_pPlayerNameLabel->SetVisible( !m_bSpendingSkillPointsMode );
 	m_pPlayerNameLabel->SetText( Briefing()->GetPlayerNameForMarineProfile( m_nProfileIndex ) );
 }

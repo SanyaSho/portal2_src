@@ -64,7 +64,7 @@ SendPropVector( SENDINFO( m_vecHealPos ) ),
 #endif
 END_NETWORK_TABLE()    
 
-LINK_ENTITY_TO_CLASS( asw_weapon_heal_gun, CASW_Weapon_Heal_Gun );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_weapon_heal_gun, ASW_Weapon_Heal_Gun );
 PRECACHE_WEAPON_REGISTER( asw_weapon_heal_gun );
 
 #if defined( CLIENT_DLL )
@@ -82,6 +82,7 @@ CASW_Weapon_Heal_Gun::CASW_Weapon_Heal_Gun( void )
 	m_bReloadsSingly	= false;
 	m_bFiresUnderwater	= true;
 	m_flLastHealTime = 0;
+	m_flNextHealMessageTime = 0.0f;
 	m_flTotalAmountHealed = 0;
 #ifdef GAME_DLL
 	m_fLastForcedFireTime = 0;	// last time we forced an AI marine to push its fire button
@@ -96,9 +97,9 @@ CASW_Weapon_Heal_Gun::CASW_Weapon_Heal_Gun( void )
 //-----------------------------------------------------------------------------
 void CASW_Weapon_Heal_Gun::Precache( void )
 {
-	PrecacheScriptSound("ASW_MininggLaser.ReloadA");
-	PrecacheScriptSound("ASW_MininggLaser.ReloadB");
-	PrecacheScriptSound("ASW_MininggLaser.ReloadC");
+	PrecacheScriptSound("ASW_MiningLaser.ReloadA");
+	PrecacheScriptSound("ASW_MiningLaser.ReloadB");
+	PrecacheScriptSound("ASW_MiningLaser.ReloadC");
 
 	PrecacheScriptSound( "ASW_HealGun.SearchLoop" );
 	PrecacheScriptSound( "ASW_HealGun.HealLoop" );
@@ -240,19 +241,20 @@ void CASW_Weapon_Heal_Gun::PrimaryAttack( void )
 			// facing another direction
 			Vector vecAttach = hHealEntity->GetAbsOrigin() - pMarine->GetAbsOrigin();
 			Vector vecForward;
+			QAngle vecEyeAngles;
 			CASW_Player *pPlayer = pMarine->GetCommander();
+			if ( pMarine->IsInhabited() && pPlayer )
+				vecEyeAngles = pPlayer->EyeAngles();
+			else
+				vecEyeAngles = pMarine->ASWEyeAngles();
 
-			if ( pPlayer )
+			AngleVectors( vecEyeAngles, &vecForward );
+			if ( DotProduct( vecForward, vecAttach ) < 0.0f )
 			{
-				AngleVectors( pPlayer->EyeAngles(), &vecForward );
-				if ( DotProduct( vecForward, vecAttach ) < 0.0f )
-				{
-					HealDetach();
-					SetFiringState( ASW_HG_FIRE_DISCHARGE );
-					break;
-				}
+				HealDetach();
+				SetFiringState( ASW_HG_FIRE_DISCHARGE );
+				break;
 			}
-
 
 			if ( gpGlobals->curtime > m_flLastHealTime + GetFireRate() )
 			{
@@ -276,8 +278,8 @@ void CASW_Weapon_Heal_Gun::PrimaryAttack( void )
 	m_fSlowTime = gpGlobals->curtime + GetFireRate();
 }
 
-void CASW_Weapon_Heal_Gun::SecondaryAttack( void )
-{ 
+void CASW_Weapon_Heal_Gun::SecondaryAttack()
+{
 	HealSelf();
 }
 
@@ -374,15 +376,10 @@ void CASW_Weapon_Heal_Gun::GetButtons(bool& bAttack1, bool& bAttack2, bool& bRel
 {
 	CASW_Marine *pMarine = GetMarine();
 
-	// make AI fire this weapon whenever they have an enemy within a certain range
+	// make AI fire this weapon whenever they have a heal target
 	if (pMarine && !pMarine->IsInhabited())
 	{
-		bool bHasEnemy = (pMarine->GetEnemy() && pMarine->GetEnemy()->GetAbsOrigin().DistTo(pMarine->GetAbsOrigin()) < 250.0f);
-
-		if (bHasEnemy)
-			m_fLastForcedFireTime = gpGlobals->curtime;
-
-		bAttack1 = (bHasEnemy || gpGlobals->curtime < m_fLastForcedFireTime + 1.0f);	// fire for 2 seconds after killing our enemy
+		bAttack1 = ( m_hHealEntity->Get() != NULL );
 		bAttack2 = false;
 		bReload = false;
 		bOldReload = false;
@@ -430,7 +427,7 @@ bool CASW_Weapon_Heal_Gun::TargetCanBeHealed( CBaseEntity* pTarget )
 	if ( !pMarine )
 		return false;
 
-	if ( pMarine->GetHealth() <= 0 || pMarine->GetHealth() >= pMarine->GetMaxHealth() )
+	if ( pMarine->GetHealth() <= 0 || ( pMarine->GetHealth() + pMarine->m_iSlowHealAmount ) >= pMarine->GetMaxHealth() )
 		return false;
 
 	return true;
@@ -482,15 +479,18 @@ void CASW_Weapon_Heal_Gun::HealEntity( void )
 	if ( hHealEntity.Get()->Classify() != CLASS_ASW_MARINE )
 		return;
 
-#ifdef GAME_DLL
-
 	CASW_Marine *pTarget = static_cast<CASW_Marine*>( static_cast<CBaseEntity*>( hHealEntity.Get() ) );
 	if ( !pTarget )
 		return;
 
 	// apply heal
-	int iHealAmount = GetHealAmount();
-	pTarget->AddSlowHeal( iHealAmount, 2, pMarine );
+	int iHealAmount = MIN( GetHealAmount(), pTarget->GetMaxHealth() - ( pTarget->GetHealth() + pTarget->m_iSlowHealAmount ) );
+
+	if ( iHealAmount == 0 )
+		return;
+
+#ifdef GAME_DLL
+	pTarget->AddSlowHeal( iHealAmount, 2, pMarine, this );
 
 	m_flTotalAmountHealed += iHealAmount;
 	if ( m_flTotalAmountHealed > 50 )
@@ -499,14 +499,19 @@ void CASW_Weapon_Heal_Gun::HealEntity( void )
 		ASWFailAdvice()->OnMarineHealed();
 	}
 
-	// Fire event
-	IGameEvent * event = gameeventmanager->CreateEvent( "player_heal" );
-	if ( event )
+	if ( gpGlobals->curtime > m_flNextHealMessageTime )
 	{
-		CASW_Player *pPlayer = GetCommander();
-		event->SetInt( "userid", ( pPlayer ? pPlayer->GetUserID() : 0 ) );
-		event->SetInt( "entindex", pTarget->entindex() );
-		gameeventmanager->FireEvent( event );
+		// Fire event
+		IGameEvent * event = gameeventmanager->CreateEvent( "player_heal" );
+		if ( event )
+		{
+			CASW_Player *pPlayer = GetCommander();
+			event->SetInt( "userid", ( pPlayer ? pPlayer->GetUserID() : 0 ) );
+			event->SetInt( "entindex", pTarget->entindex() );
+			gameeventmanager->FireEvent( event );
+		}
+
+		m_flNextHealMessageTime = gpGlobals->curtime + 2.0f;
 	}
 
 	if ( ASWGameRules()->GetInfoHeal() )
@@ -529,22 +534,37 @@ void CASW_Weapon_Heal_Gun::HealEntity( void )
 	if ( bInfested )
 	{
 		float fCurePercent = GetInfestationCureAmount();
+
 		// cure infestation
-		if ( fCurePercent > 0 && fCurePercent < 100 )
+		if ( fCurePercent > 0.0f )
 		{
-			pTarget->CureInfestation( pMarine, fCurePercent );
+			// Cure infestation on a per bullet basis (the full clip does cure relative to 9 heal grenades)
+			pTarget->CureInfestation( pMarine, 1.0f - ( ( 1.0f - fCurePercent ) / ( GetMaxClip1() / 9.0f ) ) );
 		}
 	}
 
 	bool bSkipChatter = bInfested;
 	if ( m_iClip1 <= 0 )
 	{
+		// Out of ammo
 		ASWFailAdvice()->OnMedSatchelEmpty();
+
+		pMarine->GetMarineSpeech()->Chatter( CHATTER_MEDS_NONE );
+
+		if ( pMarine )
+		{
+			pMarine->Weapon_Detach(this);
+			if ( pMarine->GetActiveWeapon() == this )
+			{
+				pMarine->SwitchToNextBestWeapon( NULL );
+			}
+		}
+		Kill();
 
 		pMarine->GetMarineSpeech()->Chatter( CHATTER_MEDS_NONE );
 		bSkipChatter = true;
 	}
-	else if ( m_iClip1 <= 10 )
+	else if ( m_iClip1 == 10 )
 	{
 		if ( pMarine->GetMarineSpeech()->Chatter( CHATTER_MEDS_LOW ) )
 		{
@@ -659,7 +679,7 @@ void CASW_Weapon_Heal_Gun::Fire( const Vector &vecOrigSrc, const Vector &vecDir 
 	{
 		return;
 	}
-	
+
 	Vector vecDest	= vecOrigSrc + (vecDir * GetWeaponRange());
 	trace_t	tr;
 	UTIL_TraceLine( vecOrigSrc, vecDest, MASK_SHOT, pMarine, COLLISION_GROUP_NONE, &tr );
@@ -667,29 +687,41 @@ void CASW_Weapon_Heal_Gun::Fire( const Vector &vecOrigSrc, const Vector &vecDir 
 	if ( tr.allsolid )
 		return;
 
-	CBaseEntity *pEntity = tr.m_pEnt;
-	CASW_Marine *pTargetMarine = NULL;
-	if ( pEntity )
-	{
-		pTargetMarine = CASW_Marine::AsMarine( pEntity );
-	}
-
-	Vector vecUp, vecRight;
-	QAngle angDir;
-
-	VectorAngles( vecDir, angDir );
-	AngleVectors( angDir, NULL, &vecRight, &vecUp );
 	m_AttackTrace = tr;
 
-	if ( HealAttach( pEntity ) )
+	if( pMarine->IsInhabited() )
+	{
+		CBaseEntity *pEntity = tr.m_pEnt;
+		CASW_Marine *pTargetMarine = NULL;
+		if ( pEntity )
+		{
+			pTargetMarine = CASW_Marine::AsMarine( pEntity );
+		}
+
+		Vector vecUp, vecRight;
+		QAngle angDir;
+
+		VectorAngles( vecDir, angDir );
+		AngleVectors( angDir, NULL, &vecRight, &vecUp );
+
+		if ( HealAttach( pEntity ) )
+		{
+			SetFiringState( ASW_HG_FIRE_ATTACHED );
+		}
+	}
+	else
 	{
 		SetFiringState( ASW_HG_FIRE_ATTACHED );
 	}
-	else if ( !m_hHealEntity.Get() )
+
+	if ( !m_hHealEntity.Get() )
 	{
 		// If we fail to hit something, and we're not healing someone, we're just shooting out a beam
 		SetFiringState( ASW_HG_FIRE_DISCHARGE );
 	}
+
+	vecDest = tr.endpos;
+	m_vecHealPos = vecDest;
 
 /*
 #ifdef GAME_DLL
@@ -704,9 +736,6 @@ void CASW_Weapon_Heal_Gun::Fire( const Vector &vecOrigSrc, const Vector &vecDir 
 	}
 #endif
 	*/
-
-	vecDest = tr.endpos;
-	m_vecHealPos = vecDest;
 }
 
 
@@ -880,8 +909,15 @@ const char* CASW_Weapon_Heal_Gun::GetPartialReloadSound(int iPart)
 
 void CASW_Weapon_Heal_Gun::UpdateEffects()
 {
-	if ( m_hHealEntity.Get() && m_hHealEntity.Get()->Classify() != CLASS_ASW_MARINE )
+	if ( !m_hHealEntity.Get() || m_hHealEntity.Get()->Classify() != CLASS_ASW_MARINE || !GetMarine() )
+	{
+		if ( m_pDischargeEffect )
+		{
+			m_pDischargeEffect->StopEmission();
+			m_pDischargeEffect = NULL;
+		}
 		return;
+	}
 
 	C_ASW_Marine* pMarine = static_cast<C_ASW_Marine*>( static_cast<C_BaseEntity*>( m_hHealEntity.Get() ) );
 	bool bHealingSelf = pMarine ? (pMarine == GetMarine()) : false;

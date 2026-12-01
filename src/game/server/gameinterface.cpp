@@ -1963,7 +1963,10 @@ void CServerGameDLL::InvalidateMdlCache()
 	CStudioHdr::CActivityToSequenceMapping::ResetMappings();
 }
 
-static KeyValues * FindLaunchOptionByValue( KeyValues *pLaunchOptions, char const *szLaunchOption )
+#ifndef SWARM_DLL
+static 
+#endif
+KeyValues * FindLaunchOptionByValue( KeyValues *pLaunchOptions, char const *szLaunchOption )
 {
 	if ( !pLaunchOptions || !szLaunchOption || !*szLaunchOption )
 		return NULL;
@@ -1977,6 +1980,8 @@ static KeyValues * FindLaunchOptionByValue( KeyValues *pLaunchOptions, char cons
 
 	return NULL;
 }
+
+#ifndef SWARM_DLL
 
 //-----------------------------------------------------------------------------
 // Purpose: Called to apply lobby settings to a dedicated server
@@ -2374,6 +2379,8 @@ CEG_NOINLINE void CServerGameDLL::ApplyGameSettings( KeyValues *pKV )
 		}
 	}
 }
+
+#endif
 
 bool CServerGameDLL::ShouldPreferSteamAuth()
 {
@@ -3986,7 +3993,9 @@ void CServerGameTags::GetTaggedConVarList( KeyValues *pCvarTagList )
 	}
 }
 
+#if defined ( PORTAL2 )
 CON_COMMAND_F( give_promo_helmet, "Gives the gamestop promo helmets for coop bots. Requires a respawn or changelevel to start showing.", FCVAR_DEVELOPMENTONLY )
 {
 	g_nPortal2PromoFlags |= PORTAL2_PROMO_HELMETS;
 }
+#endif

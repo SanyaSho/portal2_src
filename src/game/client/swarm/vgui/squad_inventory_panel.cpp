@@ -17,7 +17,7 @@
 
 CSquad_Inventory_Panel::CSquad_Inventory_Panel( vgui::Panel *pParent, const char *pElementName ) : BaseClass( pParent, pElementName )
 {
-	//SetScheme( vgui::scheme()->LoadSchemeFromFile( "resource/SwarmScheme.res", "SwarmScheme" ) );
+	//SetScheme( vgui::scheme()->LoadSchemeFromFile( "resource/SwarmSchemeNew.res", "SwarmSchemeNew" ) );
 }
 
 CSquad_Inventory_Panel::~CSquad_Inventory_Panel()

@@ -20,20 +20,17 @@
 #include "MedalCollectionPanel.h"
 #include "PlayerListPanel.h"
 #include "PlayerListContainer.h"
-#include "MissionPanel.h"
-#ifndef _GAMECONSOLE
+#include "vgui\nb_mission_panel.h"
+#ifndef _X360
 #include "steam/isteamuserstats.h"
 #include "steam/isteamfriends.h"
 #include "steam/isteamutils.h"
 #include "steam/steam_api.h"
+#include "matchmaking/imatchframework.h"
 #endif
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
-
-bool g_asw_fixed_cam = false;
-Vector g_asw_vec_fixed_cam(-276.03076, -530.74951, -196.65625);
-QAngle g_asw_ang_fixed_cam(42.610226, 90.289375, 0);
 
 extern ConVar cam_idealdist;
 extern ConVar cam_idealpitch;
@@ -224,7 +221,7 @@ void asw_weapon_switch_f()
 		::input->MakeWeaponSelection( pSecondary );
 	}
 }
-ConCommand asw_weapon_switch( "asw_weapon_switch", asw_weapon_switch_f, "Switches between primary and secondary weapons", 0 );
+ConCommand ASW_InvLast( "ASW_InvLast", asw_weapon_switch_f, "Switches between primary and secondary weapons", 0 );
 ConCommand ASW_InvNext( "ASW_InvNext", asw_weapon_switch_f, "Makes your marine select the next weapon", 0 );
 ConCommand ASW_InvPrev( "ASW_InvPrev", asw_weapon_switch_f, "Makes your marine select the previous weapon", 0 );
 
@@ -260,29 +257,6 @@ void ASW_ActivateExtra_f()
 ConCommand ASW_ActivatePrimary( "ASW_ActivatePrimary", ASW_ActivatePrimary_f, "Activates the item in your primary inventory slot", 0 );
 ConCommand ASW_ActivateSecondary( "ASW_ActivateSecondary", ASW_ActivateSecondary_f, "Activates the item in your secondary inventory slot", 0 );
 ConCommand ASW_ActivateExtra( "ASW_ActivateExtra", ASW_ActivateExtra_f, "Activates the item in your extra inventory slot", 0 );
-
-
-void ASW_FixCamSet_f()
-{
-	C_ASW_Player *pPlayer = C_ASW_Player::GetLocalASWPlayer();
-	if (pPlayer)
-	{
-		g_asw_fixed_cam = true;
-		g_asw_vec_fixed_cam = pPlayer->EyePosition();
-		g_asw_ang_fixed_cam = pPlayer->EyeAngles();
-	}
-}
-ConCommand ASW_FixCamSet( "ASW_FixCamSet", ASW_FixCamSet_f, "Locks the camera in this position", FCVAR_CHEAT );
-
-void ASW_FixCam_f()
-{	
-	g_asw_fixed_cam = !g_asw_fixed_cam;
-	if (g_asw_fixed_cam)
-		Msg("Camera locked");
-	else
-		Msg("Camera unlocked");
-}
-ConCommand ASW_FixCam( "ASW_FixCam", ASW_FixCam_f, "Toggles camera lock", FCVAR_CHEAT );
 
 C_ASW_PropJeep_Clientside* g_pJeep = NULL;
 void asw_make_jeep_f()
@@ -523,6 +497,9 @@ ConCommand asw_mesh_emitter_test( "asw_mesh_emitter_test", asw_mesh_emitter_test
 
 void ShowPlayerList()
 {
+	if ( gpGlobals->maxClients <= 1 )
+		return;
+
 	using namespace vgui;
 
 	C_ASW_Player *pPlayer = C_ASW_Player::GetLocalASWPlayer();
@@ -619,7 +596,7 @@ void ShowInGameBriefing()
 	pFrame->SetScheme(scheme);		
 
 	// the panel to show the info
-	MissionPanel *missionpanel = new MissionPanel( pFrame, "MissionPanel" );
+	CNB_Mission_Panel *missionpanel = new CNB_Mission_Panel( pFrame, "MissionPanel" );
 	missionpanel->SetVisible( true );	
 
 	if (!pFrame)
@@ -774,17 +751,9 @@ void reset_steam_stats_f()
 		pPlayer->RequestExperience();
 	}
 }
-ConCommand reset_steam_stats( "reset_steam_stats", reset_steam_stats_f, "Resets steam stats (experience, etc.)", FCVAR_NONE );
+ConCommand reset_steam_stats( "reset_steam_stats", reset_steam_stats_f, "Resets steam stats (experience, etc.)", FCVAR_DEVELOPMENTONLY );
 
-void asw_award_xp_f()
-{
-	C_ASW_Player *pPlayer = C_ASW_Player::GetLocalASWPlayer();
-	if ( pPlayer )
-	{
-		pPlayer->AwardExperience();
-	}
-}
-ConCommand asw_award_xp( "asw_award_xp", asw_award_xp_f, "Awards XP on end screen", FCVAR_NONE );
+
 
 void asw_show_xp_f()
 {
@@ -797,3 +766,35 @@ void asw_show_xp_f()
 	}
 }
 ConCommand asw_show_xp( "asw_show_xp", asw_show_xp_f, "Print local player's XP and level", FCVAR_NONE );
+
+CON_COMMAND( make_game_public, "Changes access for the current game to public." )
+{
+	if ( !g_pMatchFramework || !g_pMatchFramework->GetMatchSession() )
+		return;
+
+	if ( !ASWGameResource() || ASWGameResource()->GetLeader() != C_ASW_Player::GetLocalASWPlayer() )
+		return;
+
+	KeyValues *pSettings = new KeyValues( "update" );
+	KeyValues::AutoDelete autodelete( pSettings );
+
+	pSettings->SetString( "update/system/access", "public" );
+
+	g_pMatchFramework->GetMatchSession()->UpdateSessionSettings( pSettings );
+}
+
+CON_COMMAND( make_game_friends_only, "Changes access for the current game to friends only." )
+{
+	if ( !g_pMatchFramework || !g_pMatchFramework->GetMatchSession() )
+		return;
+
+	if ( !ASWGameResource() || ASWGameResource()->GetLeader() != C_ASW_Player::GetLocalASWPlayer() )
+		return;
+
+	KeyValues *pSettings = new KeyValues( "update" );
+	KeyValues::AutoDelete autodelete( pSettings );
+
+	pSettings->SetString( "update/system/access", "friends" );
+
+	g_pMatchFramework->GetMatchSession()->UpdateSessionSettings( pSettings );
+}

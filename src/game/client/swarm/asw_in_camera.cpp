@@ -20,7 +20,7 @@ ConVar asw_cam_marine_dist_rate( "asw_cam_marine_dist_rate", "50", FCVAR_CHEAT, 
 
 ConVar asw_cam_marine_dist_death( "asw_cam_marine_dist_death", "200", FCVAR_CHEAT, "Marine Camera: Distance from marine as he dies." );
 ConVar asw_cam_marine_pitch_death( "asw_cam_marine_pitch_death", "50", FCVAR_CHEAT, "Marine Camera: pitch when he dies." );
-ConVar asw_cam_marine_yaw_death_rate( "asw_cam_marine_yaw_death_rate", "32.0", FCVAR_CHEAT, "Marine Camera: yaw rotate rate when he dies." );
+ConVar asw_cam_marine_yaw_death_rate( "asw_cam_marine_yaw_death_rate", "35.0", FCVAR_CHEAT, "Marine Camera: yaw rotate rate when he dies." );
 ConVar asw_cam_marine_shift_z_death( "asw_cam_marine_shift_z_death", "-30.0", FCVAR_CHEAT, "Marine Camera: Shift camera vertically when he dies." );
 
 ConVar asw_cam_marine_shift_ratex( "asw_cam_marine_shift_ratex", "1000", FCVAR_CHEAT, "Marine Camera: How far the camera pans east/west as you move the mouse." );
@@ -100,12 +100,21 @@ float s_flCameraHeights55[ASW_TILETYPE_COUNT] =
 //-----------------------------------------------------------------------------
 // Purpose: Alien Swarm camera pitch.
 //-----------------------------------------------------------------------------
-float CASWInput::ASW_GetCameraPitch()
+float CASWInput::ASW_GetCameraPitch( const float *pfDeathCamInterp /*= NULL*/ )
 {
 	// Get the given pitch.
 	float flPitch = asw_cam_marine_pitch.GetFloat();
 
-	float fDeathCamInterp = ( ASWGameRules() ? ASWGameRules()->GetMarineDeathCamInterp() : 0.0f );
+	float fDeathCamInterp;
+	if ( pfDeathCamInterp )
+	{
+		fDeathCamInterp = *pfDeathCamInterp;
+	}
+	else
+	{
+		fDeathCamInterp = ( ASWGameRules() ? ASWGameRules()->GetMarineDeathCamInterp() : 0.0f );
+	}
+
 	if ( fDeathCamInterp > 0.0f )
 	{
 		flPitch = ( 1.0f - fDeathCamInterp ) * flPitch + fDeathCamInterp * asw_cam_marine_pitch_death.GetFloat();
@@ -135,19 +144,25 @@ float CASWInput::ASW_GetCameraPitch()
 //-----------------------------------------------------------------------------
 // Purpose: Alien Swarm camera yaw.
 //-----------------------------------------------------------------------------
-float CASWInput::ASW_GetCameraYaw()
+float CASWInput::ASW_GetCameraYaw( const float *pfDeathCamInterp /*= NULL*/ )
 {
-	float fDeathCamInterp = ( ASWGameRules() ? ASWGameRules()->GetMarineDeathCamInterp() : 0.0f );
+	float fDeathCamInterp;
+	if ( pfDeathCamInterp )
+	{
+		fDeathCamInterp = *pfDeathCamInterp;
+	}
+	else
+	{
+		fDeathCamInterp = ( ASWGameRules() ? ASWGameRules()->GetMarineDeathCamInterp() : 0.0f );
+	}
+
 	if ( fDeathCamInterp > 0.0f )
 	{
-		float fRotate = gpGlobals->curtime * asw_cam_marine_yaw_death_rate.GetFloat();
+		float fRotate = gpGlobals->curtime * asw_cam_marine_yaw_death_rate.GetFloat() + ASWGameRules()->m_fDeathCamYawAngleOffset;
 		float fFullRotations = static_cast< int >( fRotate / 360.0f );
 		fRotate -= fFullRotations * 360.0f;
 
-		if ( fRotate > 180.0f )
-		{
-			fRotate -= 360.0f;
-		}
+		fRotate = AngleNormalize( fRotate );
 
 		return ( 1.0f - fDeathCamInterp ) * asw_cam_marine_yaw.GetFloat() + fDeathCamInterp * ( asw_cam_marine_yaw.GetFloat() + fRotate );
 	}
@@ -160,7 +175,7 @@ extern ConVar fov_desired;
 //-----------------------------------------------------------------------------
 // Purpose: Alien Swarm camera distance.
 //-----------------------------------------------------------------------------
-float CASWInput::ASW_GetCameraDist()
+float CASWInput::ASW_GetCameraDist( const float *pfDeathCamInterp /*= NULL*/ )
 {
 #ifdef VARIABLE_CAMERA
 	// Are we using a valid FOV, if not use the default distance.
@@ -219,7 +234,16 @@ float CASWInput::ASW_GetCameraDist()
 
 	return m_flCurrentCameraDist;
 #else
-	float fDeathCamInterp = ( ASWGameRules() ? ASWGameRules()->GetMarineDeathCamInterp() : 0.0f );
+	float fDeathCamInterp;
+	if ( pfDeathCamInterp )
+	{
+		fDeathCamInterp = *pfDeathCamInterp;
+	}
+	else
+	{
+		fDeathCamInterp = ( ASWGameRules() ? ASWGameRules()->GetMarineDeathCamInterp() : 0.0f );
+	}
+
 	if ( fDeathCamInterp > 0.0f )
 	{
 		return ( 1.0f - fDeathCamInterp ) * asw_cam_marine_dist.GetFloat() + fDeathCamInterp * asw_cam_marine_dist_death.GetFloat();
@@ -273,6 +297,8 @@ void CASWInput::CAM_ToFirstPerson(void)
 	CInput::CAM_ToFirstPerson();
 }
 
+extern int g_asw_iPlayerListOpen;
+
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
@@ -285,7 +311,7 @@ void CASWInput::CalculateCameraShift( C_ASW_Player *pPlayer, float flDeltaX, flo
 	if ( !asw_cam_marine_shift_enable.GetBool() )
 		return;
 
-	if ( m_bCameraFixed || Holdout_Resupply_Frame::HasResupplyFrameOpen() )
+	if ( m_bCameraFixed || Holdout_Resupply_Frame::HasResupplyFrameOpen() || g_asw_iPlayerListOpen > 0 || ( pPlayer && pPlayer->GetSpectatingMarine() ) )
 	{
 		m_fShiftFraction = Approach( 0.0f, m_fShiftFraction, gpGlobals->frametime );
 	}
@@ -415,15 +441,17 @@ void CASWInput::ASW_GetCameraLocation( C_ASW_Player *pPlayer, Vector &vecCameraL
 		VectorMA( vecCameraLocation, -flShiftY, vecCamUp, vecCameraLocation );
 	}
 
+	bool bDeathcam = ASWGameRules() && ( ASWGameRules()->GetMarineDeathCamInterp() > 0.0f );
+	
 	// Smooth the camera movement.
-	if ( bApplySmoothing )
+	if ( bApplySmoothing && !bDeathcam )
 	{
 		SmoothCamera( pPlayer, vecCameraLocation );
+		pPlayer->m_vecLastCameraPosition = vecCameraLocation;
 	}
 
 	// Update the player camera data.
 	pPlayer->m_nLastCameraFrame = gpGlobals->framecount;
-	pPlayer->m_vecLastCameraPosition = vecCameraLocation;
 	pPlayer->m_angLastCamera = angCamera;
 
 	// Do we still need this???

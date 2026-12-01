@@ -26,8 +26,6 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
-#define ASW_SECONDARY_BURST_SHOT_INTERVAL GetFireRate()*0.5f
-#define ASW_SECONDARY_BURST_DURATION 3.0f
 
 IMPLEMENT_NETWORKCLASS_ALIASED( ASW_Weapon_Autogun, DT_ASW_Weapon_Autogun )
 
@@ -53,7 +51,7 @@ BEGIN_PREDICTION_DATA( CASW_Weapon_Autogun )
 END_PREDICTION_DATA()
 #endif
 
-LINK_ENTITY_TO_CLASS( asw_weapon_autogun, CASW_Weapon_Autogun );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_weapon_autogun, ASW_Weapon_Autogun );
 PRECACHE_WEAPON_REGISTER(asw_weapon_autogun);
 
 extern ConVar asw_weapon_max_shooting_distance;
@@ -134,15 +132,11 @@ void CASW_Weapon_Autogun::OnMuzzleFlashed()
 	}
 	m_flPlaybackRate = 1.0f;
 	m_flLastMuzzleFlashTime = gpGlobals->curtime;
-
-	//Vector attachOrigin;
-	//QAngle attachAngles;
 	
 	int iAttachment = LookupAttachment( "eject1" );
 	if( iAttachment != -1 )
-	{				
-		//		tempents->EjectBrass( attachOrigin, attachAngles, GetAbsAngles(), 1 );		// 0 = brass shells, 2 = grey shells, 3 = plastic shotgun shell casing
-		//EjectParticleBrass( "weapon_shell_casing_rifle", iAttachment );
+	{
+		EjectParticleBrass( "weapon_shell_casing_rifle", iAttachment );
 	}
 	if ( m_hGunSmoke.IsValid() )
 	{
@@ -157,32 +151,20 @@ void CASW_Weapon_Autogun::ReachedEndOfSequence()
 	if (gpGlobals->curtime - m_flLastMuzzleFlashTime > 1.0)	// 0.3 is the real firing time, but spin for a bit longer
 	{
 		if (GetSequenceActivity(GetSequence()) != ACT_VM_IDLE)
+		{
 			SetActivity(ACT_VM_IDLE, 0);
+		}
 	}
 }
 
 float CASW_Weapon_Autogun::GetMuzzleFlashScale( void )
 {
 	return BaseClass::GetMuzzleFlashScale();
-	/*
-	// if we haven't calculated the muzzle scale based on the carrying marine's skill yet, then do so
-	if (m_fMuzzleFlashScale == -1)
-	{
-		C_ASW_Marine *pMarine = GetMarine();
-		if (pMarine)
-			m_fMuzzleFlashScale = 2.0f * MarineSkills()->GetSkillBasedValueByMarine(pMarine, ASW_MARINE_SKILL_AUTOGUN, ASW_MARINE_SUBSKILL_AUTOGUN_MUZZLE);
-		else
-			return 2.0f;
-	}
-	return m_fMuzzleFlashScale;
-	*/
 }
 
 bool CASW_Weapon_Autogun::GetMuzzleFlashRed()
 {
 	return BaseClass::GetMuzzleFlashRed();
-
-	//return ((GetMuzzleFlashScale() / 2.0f) >= 1.15f);	// red if our muzzle flash is the biggest size based on our skill
 }
 
 #endif
@@ -199,13 +181,12 @@ float CASW_Weapon_Autogun::GetMovementScale()
 
 float CASW_Weapon_Autogun::GetWeaponDamage()
 {
-	//float flDamage = 7.0f;
 	float flDamage = GetWeaponInfo()->m_flBaseDamage;
 
-	if (GetMarine())
-		flDamage = MarineSkills()->GetSkillBasedValueByMarine(GetMarine(), ASW_MARINE_SKILL_AUTOGUN, ASW_MARINE_SUBSKILL_AUTOGUN_DMG);
-
-	//CALL_ATTRIB_HOOK_FLOAT( flDamage, mod_damage_done );
+	if ( GetMarine() )
+	{
+		flDamage += MarineSkills()->GetSkillBasedValueByMarine(GetMarine(), ASW_MARINE_SKILL_AUTOGUN, ASW_MARINE_SUBSKILL_AUTOGUN_DMG);
+	}
 
 	return flDamage;
 }

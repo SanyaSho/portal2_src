@@ -12,6 +12,7 @@
 #include "ImageButton.h"
 #include "c_asw_hack_wire_tile.h"
 #include "asw_vgui_frame.h"
+#include "asw_gamerules.h"
 
 namespace vgui
 {
@@ -104,6 +105,8 @@ class CASW_VGUI_Hack_Wire_Tile_Container : public CASW_VGUI_Frame
 
 	virtual void ApplySchemeSettings(vgui::IScheme *pScheme);
 	virtual void PerformLayout();
+
+	virtual void OnThink();
 
 	// current door hack
 	CHandle<C_ASW_Hack_Wire_Tile> m_hHack;

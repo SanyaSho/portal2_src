@@ -40,7 +40,7 @@ BEGIN_PREDICTION_DATA( CASW_Weapon_Assault_Shotgun )
 	
 END_PREDICTION_DATA()
 
-LINK_ENTITY_TO_CLASS( asw_weapon_vindicator, CASW_Weapon_Assault_Shotgun );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_weapon_vindicator, ASW_Weapon_Assault_Shotgun );
 PRECACHE_WEAPON_REGISTER(asw_weapon_vindicator);
 
 #ifndef CLIENT_DLL
@@ -154,6 +154,8 @@ void CASW_Weapon_Assault_Shotgun::SecondaryAttack()
 		fGrenadeDamage,
 		fGrenadeRadius,
 		vecSrc, angAiming, vecThrow, AngularImpulse(0,0,0), pMarine, this );
+
+	pMarine->OnWeaponFired( this, 1, true );
 #endif
 
 	SendWeaponAnim( GetPrimaryAttackActivity() );
@@ -194,8 +196,10 @@ float CASW_Weapon_Assault_Shotgun::GetWeaponDamage()
 	//float flDamage = 7.0f;
 	float flDamage = GetWeaponInfo()->m_flBaseDamage;
 
-	if (GetMarine())
-		flDamage = MarineSkills()->GetSkillBasedValueByMarine(GetMarine(), ASW_MARINE_SKILL_VINDICATOR, ASW_MARINE_SUBSKILL_VINDICATOR_DAMAGE);
+	if ( GetMarine() )
+	{
+		flDamage += MarineSkills()->GetSkillBasedValueByMarine(GetMarine(), ASW_MARINE_SKILL_VINDICATOR, ASW_MARINE_SUBSKILL_VINDICATOR_DAMAGE);
+	}
 
 	//CALL_ATTRIB_HOOK_FLOAT( flDamage, mod_damage_done );
 

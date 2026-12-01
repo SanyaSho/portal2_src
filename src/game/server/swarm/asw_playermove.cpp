@@ -30,8 +30,7 @@ extern ConVar sv_noclipduringpause;
 
 extern IMarineGameMovement *g_pMarineGameMovement;
 extern ConVar asw_allow_detach;
-ConVar asw_move_marine("asw_move_marine", "1", 0, "Activate remote control of named entity");
-ConVar asw_marine_num("asw_marine_num", "0", 0, "Select marine 0 or 1 to remote control");
+ConVar asw_move_marine("asw_move_marine", "1", FCVAR_CHEAT, "Activate remote control of named entity");
 
 void CommentarySystem_PePlayerRunCommand( CBasePlayer *player, CUserCmd *ucmd );
 
@@ -91,6 +90,8 @@ void CASW_PlayerMove::SetupMove( CBasePlayer *player, CUserCmd *ucmd, IMoveHelpe
 	}
 	CASW_MoveData *pASWMove = static_cast<CASW_MoveData*>( move );
 	pASWMove->m_iForcedAction = ucmd->forced_action;
+	// setup trace optimization
+	g_pGameMovement->SetupMovementBounds( move );
 }
 
 extern void DiffPrint( bool bServer, int nCommandNumber, char const *fmt, ... );

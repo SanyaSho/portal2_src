@@ -18,6 +18,8 @@ public:
 	{
 		m_flMinAttackDot = cos( DEG2RAD( flAttackCone ) );
 		m_bConeFilter = (fabs(flAttackCone) > 0.0f) ? true : false;
+
+		memset( m_HitTraces, 0, sizeof( m_HitTraces ) );
 	}
 	
 	virtual bool ShouldHitEntity( IHandleEntity *pHandleEntity, int contentsMask );

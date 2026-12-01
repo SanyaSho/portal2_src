@@ -41,6 +41,7 @@ public:
 	char m_szLastImageName[ 255 ];
 
 	bool m_bSpendingSkillPointsMode;
+	int m_nPreferredLobbySlot;	// the lobby slot we're selecting a marine for, in offline mode
 };
 
 #endif // _INCLUDED_NB_SELECT_MARINE_ENTRY_H

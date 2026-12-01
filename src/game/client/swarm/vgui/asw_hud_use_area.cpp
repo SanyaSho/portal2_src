@@ -27,6 +27,8 @@
 #include <vgui_controls/Label.h>
 #include "asw_hudelement.h"
 #include "asw_hud_use_area.h"
+#include "clientmode_asw.h"
+#include "asw_gamerules.h"
 
 #include "ConVar.h"
 
@@ -41,8 +43,8 @@ PRECACHE( MATERIAL, "VGUI/swarm/UseIcons/PanelUnlocked" )
 PRECACHE( MATERIAL, "VGUI/swarm/UseIcons/PanelNoPower" )
 PRECACHE( MATERIAL, "VGUI/swarm/UseIcons/UseIconDoorPartlySealed" )
 PRECACHE( MATERIAL, "VGUI/swarm/UseIcons/UseIconDoorFullySealed" )
-PRECACHE( MATERIAL, "VGUI/swarm/UseIcons/UseIconSentry" )
 
+PRECACHE( MATERIAL, "VGUI/swarm/UseIcons/UseIconTakeAmmoDrop" )
 PRECACHE( MATERIAL, "VGUI/swarm/UseIcons/UseIconTakeRifleAmmo" )
 PRECACHE( MATERIAL, "VGUI/swarm/UseIcons/UseIconTakeAutogunAmmo" )
 PRECACHE( MATERIAL, "VGUI/swarm/UseIcons/UseIconTakeShotgunAmmo" )
@@ -52,28 +54,6 @@ PRECACHE( MATERIAL, "VGUI/swarm/UseIcons/UseIconTakePistolAmmo" )
 PRECACHE( MATERIAL, "VGUI/swarm/UseIcons/UseIconTakeMiningLaserAmmo" )
 PRECACHE( MATERIAL, "VGUI/swarm/UseIcons/UseIconTakePDWAmmo" )
 PRECACHE( MATERIAL, "VGUI/swarm/UseIcons/UseIconTakeRailgunAmmo" )
-PRECACHE( MATERIAL, "VGUI/swarm/UseIcons/UseIconTakeMedkit" )
-PRECACHE( MATERIAL, "VGUI/swarm/UseIcons/UseIconTakeSentryCase" )
-PRECACHE( MATERIAL, "VGUI/swarm/UseIcons/UseIconTakeAmmoBag" )
-PRECACHE( MATERIAL, "VGUI/swarm/UseIcons/UseIconTakeMedSatchel" )
-PRECACHE( MATERIAL, "VGUI/swarm/UseIcons/UseIconTakeStimPack" )
-PRECACHE( MATERIAL, "VGUI/swarm/UseIcons/UseIconTakeFlares" )
-PRECACHE( MATERIAL, "VGUI/swarm/UseIcons/UseIconTakeMines" )
-PRECACHE( MATERIAL, "VGUI/swarm/UseIcons/UseIconTakeWelder" )
-PRECACHE( MATERIAL, "VGUI/swarm/UseIcons/UseIconTakeRifle" )
-PRECACHE( MATERIAL, "VGUI/swarm/UseIcons/UseIconTakePRifle" )
-PRECACHE( MATERIAL, "VGUI/swarm/UseIcons/UseIconTakeAutogun" )
-PRECACHE( MATERIAL, "VGUI/swarm/UseIcons/UseIconTakeShotgun" )
-PRECACHE( MATERIAL, "VGUI/swarm/UseIcons/UseIconTakeVindicator" )
-PRECACHE( MATERIAL, "VGUI/swarm/UseIcons/UseIconTakeFlamer" )
-PRECACHE( MATERIAL, "VGUI/swarm/UseIcons/UseIconTakeRailgun" )
-PRECACHE( MATERIAL, "VGUI/swarm/UseIcons/UseIconTakePDW" )
-PRECACHE( MATERIAL, "VGUI/swarm/UseIcons/UseIconTakeFireExt" )
-PRECACHE( MATERIAL, "VGUI/swarm/UseIcons/UseIconTakeFlashlight" )
-PRECACHE( MATERIAL, "VGUI/swarm/UseIcons/UseIconTakeMiningLaser" )
-PRECACHE( MATERIAL, "VGUI/swarm/UseIcons/UseIconTakeChainsaw" )
-PRECACHE( MATERIAL, "VGUI/swarm/UseIcons/UseIconTakePistol" )
-PRECACHE( MATERIAL, "VGUI/swarm/UseIcons/UseIconTakeGrenades" )
 
 
 PRECACHE_REGISTER_END()
@@ -105,7 +85,7 @@ void CASWHudCustomPaintPanel::Paint()
 				ix += m_pHudParent->m_pUseIcon->m_iImageX;
 				iy += m_pHudParent->m_pUseIcon->m_iImageY;
 			}
-			pUsable->CustomPaint(ix, iy, m_pHudParent->GetUseIconAlpha());
+			pUsable->CustomPaint( ix, iy, m_pHudParent->GetUseIconAlpha(), m_pHudParent->m_pUseIcon );
 		}
 	}
 }
@@ -133,7 +113,15 @@ CASWHudUseArea::CASWHudUseArea( const char *pElementName ) : vgui::Panel(GetClie
 }
 
 bool CASWHudUseArea::ShouldDraw()
-{
+{	
+	// don't show use icon while chatting
+	vgui::Panel *pChatInput = GetClientModeASW()->GetMessagePanel();
+	if ( pChatInput && pChatInput->GetAlpha() > 0 )
+		return false;
+
+	if ( ASWGameRules() && ASWGameRules()->GetMarineDeathCamInterp() > 0.0f )
+		return false;
+
 	 return asw_draw_hud.GetBool() && CASW_HudElement::ShouldDraw();
 }
 

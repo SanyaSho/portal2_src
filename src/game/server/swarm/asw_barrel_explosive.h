@@ -4,6 +4,7 @@
 
 #include "props.h"
 #include "asw_prop_physics.h"
+#include "asw_shareddefs.h"
 
 // experimental tech to make explosive barrels detonate one after another, 
 // rather than all in one frame.
@@ -51,11 +52,15 @@ public:
 	virtual void OnDifficultyChanged( int iDifficulty );
 	virtual void InitHealth();
 
+	// Classification
+	virtual Class_T		Classify( void ) { return (Class_T) CLASS_ASW_EXPLOSIVE_BARREL; }
+
 protected:
 	// from CASW_Exploding_Prop:
 	virtual void ExplodeNow( const CTakeDamageInfo &info );
 
 	int m_iExplosionDamage;
+	EHANDLE m_hAttacker;
 };
 
 

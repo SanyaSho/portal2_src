@@ -8,6 +8,9 @@
 #include "asw_marine_speech.h"
 #include "asw_util_shared.h"
 #include "asw_director.h"
+#include "asw_gamerules.h"
+#include "asw_achievements.h"
+#include "cvisibilitymonitor.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -22,18 +25,16 @@ BEGIN_DATADESC( CASW_Button_Area )
 	DEFINE_FIELD(m_bIsInUse, FIELD_BOOLEAN),
 	DEFINE_FIELD(m_fHackProgress, FIELD_FLOAT),
 	DEFINE_FIELD(m_fStartedHackTime, FIELD_FLOAT),
-	DEFINE_FIELD(m_hPanelProp, FIELD_EHANDLE),
 	DEFINE_FIELD(m_fLastButtonUseTime, FIELD_TIME),
 	DEFINE_FIELD(m_bWaitingForInput, FIELD_BOOLEAN ),
 	DEFINE_FIELD(m_bWasLocked, FIELD_BOOLEAN ),
 
-	DEFINE_KEYFIELD(m_iHackLevel, FIELD_INTEGER, "hacklevel" ),
+	//DEFINE_KEYFIELD(m_iHackLevel, FIELD_INTEGER, "hacklevel" ),
 	DEFINE_KEYFIELD(m_bIsLocked, FIELD_BOOLEAN, "locked" ),
 	DEFINE_KEYFIELD(m_bNoPower, FIELD_BOOLEAN, "nopower" ),
 	
 	DEFINE_KEYFIELD(m_bUseAfterHack, FIELD_BOOLEAN, "useafterhack" ),
 	DEFINE_KEYFIELD(m_bDisableAfterUse, FIELD_BOOLEAN, "disableafteruse" ),
-	DEFINE_KEYFIELD(m_szPanelPropName, FIELD_STRING, "panelpropname" ),
 
 	DEFINE_KEYFIELD( m_iWireColumns, FIELD_INTEGER, "wirecolumns"),
 	DEFINE_KEYFIELD( m_iWireRows, FIELD_INTEGER, "wirerows"),
@@ -60,11 +61,11 @@ IMPLEMENT_SERVERCLASS_ST(CASW_Button_Area, DT_ASW_Button_Area)
 	SendPropBool		(SENDINFO(m_bNoPower)),	
 	SendPropBool		(SENDINFO(m_bWaitingForInput)),	
 	SendPropString		(SENDINFO( m_NoPowerMessage ) ),
-	SendPropEHandle		(SENDINFO( m_hPanelProp ) ),
 END_SEND_TABLE()
 
 ConVar asw_ai_button_hacking_scale( "asw_ai_button_hacking_scale", "0.3", FCVAR_CHEAT, "Button panel hacking speed scale for AI marines" );
 ConVar asw_tech_order_hack_range( "asw_tech_order_hack_range", "1200", FCVAR_CHEAT, "Max range when searching for a nearby AI tech to hack for you" );
+ConVar asw_debug_button_skin( "asw_debug_button_skin", "0", FCVAR_CHEAT, "If set, button panels will output skin setting details" );
 extern ConVar asw_simple_hacking;
 extern ConVar asw_debug_medals;
 
@@ -72,6 +73,9 @@ CASW_Button_Area::CASW_Button_Area()
 {
 	//Msg("[S] CASW_Button_Area created\n");
 	AddEFlags( EFL_FORCE_CHECK_TRANSMIT );
+	m_iAliensKilledBeforeHack = 0;
+
+	m_iHackLevel = 6;
 }
 
 CASW_Button_Area::~CASW_Button_Area()
@@ -104,9 +108,6 @@ void CASW_Button_Area::Spawn( void )
 		m_bIsDoorButton = false;
 	}
 
-	m_hPanelProp = gEntList.FindEntityByName( NULL, m_szPanelPropName );	
-	m_bMultiplePanelProps = gEntList.FindEntityByName( m_hPanelProp.Get(), m_szPanelPropName ) != NULL;
-
 	if ( m_bIsLocked )
 	{
 		m_bWasLocked = true;
@@ -121,14 +122,16 @@ void CASW_Button_Area::Precache()
 	PrecacheScriptSound("ASWComputer.HackComplete");
 	PrecacheScriptSound("ASWComputer.AccessDenied");
 	PrecacheScriptSound("ASWButtonPanel.TileLit");
-	PrecacheScriptSound("ASWButtonPanel.SelectDoorTile");
 }
 
-void CASW_Button_Area::ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton )
+void CASW_Button_Area::ActivateUseIcon( CASW_Marine* pMarine, int nHoldType )
 {
+	if ( nHoldType == ASW_USE_HOLD_START )
+		return;
+
 	// player has used this item
 	//Msg("Player has activated a button area\n");
-	if ( !HasPower() )
+	if ( !HasPower() || !ASWGameResource() )
 	{
 		// todo: launch a window on the client saying there's no power, or whatever message is desired
 		//Msg("We don't have the power cap'n\n");
@@ -143,6 +146,12 @@ void CASW_Button_Area::ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton )
 			{				
 				if ( pMarine->StartUsing(this) )
 				{
+					if ( GetHackProgress() <= 0 && pMarine->GetMarineResource() )
+					{
+						pMarine->GetMarineResource()->m_iDamageTakenDuringHack = 0;
+					}
+					m_iAliensKilledBeforeHack = ASWGameResource()->GetAliensKilledInThisMission();
+
 					m_OnButtonHackStarted.FireOutput( pMarine, this );
 					if ( !asw_simple_hacking.GetBool() && pMarine->IsInhabited() )
 					{
@@ -203,7 +212,7 @@ void CASW_Button_Area::ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton )
 			CASW_Marine *pTech = UTIL_ASW_NearestMarine( WorldSpaceCenter(), flMarineDistance, MARINE_CLASS_TECH, true );
 			if ( pTech && flMarineDistance < asw_tech_order_hack_range.GetFloat() )
 			{
-				Msg( "Told tech to hack panel\n" );
+				//Msg( "Told tech to hack panel\n" );
 				pTech->OrderHackArea( this );
 			}
 			return;
@@ -311,7 +320,7 @@ void CASW_Button_Area::MarineStartedUsing(CASW_Marine* pMarine)
 
 void CASW_Button_Area::MarineStoppedUsing(CASW_Marine* pMarine)
 {
-	Msg( "Marine stopped using button area\n" );
+	//Msg( "Marine stopped using button area\n" );
 	m_bIsInUse = false;
 	UpdateWaitingForInput();
 
@@ -425,11 +434,35 @@ void CASW_Button_Area::SetHackProgress(float f, CASW_Marine *pMarine)
 		if (bFastHack && pMarine && pMarine->GetMarineResource())
 		{
 			pMarine->GetMarineResource()->m_iFastDoorHacks++;
+			//if ( pMarine->IsInhabited() && pMarine->GetCommander() )
+			//{
+			//	pMarine->GetCommander()->AwardAchievement( ACHIEVEMENT_ASW_FAST_WIRE_HACKS );
+			//}
 		}
 
 		if ( GetCurrentHack() )
 		{
 			GetCurrentHack()->OnHackComplete();
+		}
+
+		if ( pMarine->GetMarineResource() && pMarine->GetMarineResource()->m_iDamageTakenDuringHack <= 0 )
+		{
+			int nAliensKilled = ASWGameResource() ? ASWGameResource()->GetAliensKilledInThisMission() : 0;
+			if ( ( nAliensKilled - m_iAliensKilledBeforeHack ) > 10 )
+			{
+				for ( int i = 1; i <= gpGlobals->maxClients; i++ )	
+				{
+					CASW_Player *pPlayer = dynamic_cast<CASW_Player*>( UTIL_PlayerByIndex( i ) );
+					if ( !pPlayer || !pPlayer->IsConnected() || !pPlayer->GetMarine() || pPlayer->GetMarine() == pMarine )
+						continue;
+
+					if ( pPlayer->GetMarine()->GetMarineResource() )
+					{
+						pPlayer->GetMarine()->GetMarineResource()->m_bProtectedTech = true;
+					}
+					//pPlayer->AwardAchievement( ACHIEVEMENT_ASW_PROTECT_TECH );
+				}
+			}
 		}
 
 		// unlock it
@@ -456,11 +489,8 @@ void CASW_Button_Area::SetHackProgress(float f, CASW_Marine *pMarine)
 			pMarine->StopUsing();
 		}
 	}
-	if (f > 1.0f)
-		f = 1.0f;
-	if (f < 0)
-		f = 0;
-	m_fHackProgress = f;
+
+	m_fHackProgress = clamp( f, 0.0f, 1.0f );
 }
 
 bool CASW_Button_Area::KeyValue( const char *szKeyName, const char *szValue )
@@ -473,30 +503,106 @@ bool CASW_Button_Area::KeyValue( const char *szKeyName, const char *szValue )
 	return BaseClass::KeyValue( szKeyName, szValue );
 }
 
+bool CASW_Button_Area::WaitingForInputVismonEvaluator( CBaseEntity *pVisibleEntity, CBasePlayer *pViewingPlayer )
+{
+	CASW_Button_Area *pButtonArea = static_cast< CASW_Button_Area* >( pVisibleEntity );
+	return pButtonArea->m_bWaitingForInput;
+}
+
+bool CASW_Button_Area::WaitingForInputVismonCallback( CBaseEntity *pVisibleEntity, CBasePlayer *pViewingPlayer )
+{
+	CASW_Button_Area *pButtonArea = static_cast< CASW_Button_Area* >( pVisibleEntity );
+	IGameEvent * event = gameeventmanager->CreateEvent( "button_area_active" );
+	if ( event )
+	{
+		event->SetInt( "userid", pViewingPlayer->GetUserID() );
+		event->SetInt( "entindex", pButtonArea->entindex() );
+		event->SetInt( "prop", pButtonArea->m_hPanelProp.Get() ? pButtonArea->m_hPanelProp.Get()->entindex() : pButtonArea->entindex() );
+		event->SetBool( "locked", pButtonArea->IsLocked() );
+		gameeventmanager->FireEvent( event );
+	}
+
+	return false;
+}
+
 void CASW_Button_Area::UpdateWaitingForInput()
 {
-	m_bWaitingForInput = ( !m_bNoPower && !m_bIsInUse && ( m_bIsLocked || ( !m_bWasLocked && m_fLastButtonUseTime == 0 ) ) );
+	bool bOldWaitingForInput = m_bWaitingForInput;
+
+	bool bSet = false;
+
+	if ( m_bIsDoorButton )
+	{
+		CASW_Door *pDoor = GetDoor();
+		if ( pDoor && pDoor->IsAutoOpen() )
+		{
+			m_bWaitingForInput = false;
+			bSet = true;
+		}
+	}
+
+	if ( !bSet )
+	{
+		m_bWaitingForInput = ASWGameRules()->GetGameState() == ASW_GS_INGAME && 
+							 ( !m_bNoPower && !m_bIsInUse && ( m_bIsLocked || ( !m_bWasLocked && m_fLastButtonUseTime == 0 ) ) );
+	}
+
+	if ( !bOldWaitingForInput && m_bWaitingForInput )
+	{
+		VisibilityMonitor_AddEntity( this, asw_visrange_generic.GetFloat() * 0.9f, &CASW_Button_Area::WaitingForInputVismonCallback, &CASW_Button_Area::WaitingForInputVismonEvaluator );
+	}
+	else if ( bOldWaitingForInput && !m_bWaitingForInput )
+	{
+		VisibilityMonitor_RemoveEntity( this );
+
+		IGameEvent * event = gameeventmanager->CreateEvent( "button_area_inactive" );
+		if ( event )
+		{
+			event->SetInt( "entindex", entindex() );
+			gameeventmanager->FireEvent( event );
+		}
+	}
 }
 
 // updates the panel prop (if any) with a skin to reflect the button's state
 void CASW_Button_Area::UpdatePanelSkin()
 {
-	if (!m_hPanelProp.Get())
+	if ( !m_hPanelProp.Get() )
 		return;
 
+	if ( asw_debug_button_skin.GetBool() )
+	{
+		Msg( "CASW_Button_Area:%d: UpdatePanelSkin\n", entindex() );
+	}
 	CBaseAnimating *pAnim = dynamic_cast<CBaseAnimating*>(m_hPanelProp.Get());
 	while (pAnim)
 	{		
 		if (HasPower())
 		{
 			if (m_bIsLocked)
-				pAnim->m_nSkin = 0;	// locked skin
+			{
+				pAnim->m_nSkin = 1;	// locked skin
+				if ( asw_debug_button_skin.GetBool() )
+				{
+					Msg( "  Panel is locked, setting prop %d skin to %d\n", pAnim->entindex(), pAnim->m_nSkin.Get() );
+				}
+			}
 			else
-				pAnim->m_nSkin = 1;	// unlocked skin
+			{
+				pAnim->m_nSkin = 2;	// unlocked skin
+				if ( asw_debug_button_skin.GetBool() )
+				{
+					Msg( "  Panel is unlocked, setting prop %d skin to %d\n", pAnim->entindex(), pAnim->m_nSkin.Get() );
+				}
+			}
 		}
 		else
 		{
-			pAnim->m_nSkin = 2;	// no power skin
+			pAnim->m_nSkin = 0;	// no power skin
+			if ( asw_debug_button_skin.GetBool() )
+			{
+				Msg( "  Panel is no power, setting prop %d skin to %d\n", pAnim->entindex(), pAnim->m_nSkin.Get() );
+			}
 		}
 
 		if (m_bMultiplePanelProps)

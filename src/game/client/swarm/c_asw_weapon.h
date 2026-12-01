@@ -61,10 +61,14 @@ public:
 	virtual void ASWReloadSound(int iType);	// play one of the 3 part reload sounds
 	virtual const char* GetPartialReloadSound(int iPart);
 	virtual int GetChargesForHUD() { return Clip1(); }
+	virtual float GetBatteryCharge() { return -1.0f; }			// for weapons which want a battery charge display on the HUD
+	virtual float GetMinBatteryChargeToActivate() { return -1.0f; }
 	virtual bool PrefersFlatAiming() const { return false; }
 	virtual void ClientThink();
 	float m_fLastMuzzleFlashTime;	
 	float m_fMuzzleFlashScale;
+
+	virtual bool HasSecondaryExplosive( void ) const { return false; }
 
 	virtual bool			IsCarriedByLocalPlayer( void );
 	virtual bool			IsActiveByLocalPlayer( void );
@@ -77,6 +81,7 @@ public:
 	// shared code
 	virtual void PrimaryAttack( void );
 	virtual void SecondaryAttack();
+	virtual bool SecondaryAttackUsesPrimaryAmmo() { return false; }
 	virtual bool ReloadOrSwitchWeapons( void );
 	virtual const char *GetASWShootSound( int iIndex, int &iPitch );
 	virtual void WeaponSound( WeaponSound_t sound_type, float soundtime = 0.0f );
@@ -106,6 +111,7 @@ public:
 	virtual void SendWeaponSwitchEvents();
 	virtual const float GetAutoAimAmount();
 	virtual const float GetVerticalAdjustOnlyAutoAimAmount();
+	virtual const float GetAutoAimRadiusScale() { return 1.0f; }
 	virtual bool ASWCanBeSelected() { return true; }
 	virtual bool ShouldFlareAutoaim() { return false; }
 	virtual int GetEquipmentListIndex() { return m_iEquipmentListIndex; }
@@ -113,6 +119,7 @@ public:
 	virtual bool OffhandActivate() { return false; };
 	virtual bool WantsOffhandPostFrame() { return m_bShotDelayed; }
 	virtual bool SendWeaponAnim( int iActivity );
+	virtual void CalcBoneMerge( CStudioHdr *hdr, int boneMask, CBoneBitList &boneComputed );
 	virtual int ASW_SelectWeaponActivity(int idealActivity);
 	virtual float GetWeaponDamage();
 	virtual bool AllowsAutoSwitchFrom( void ) const;
@@ -123,8 +130,10 @@ public:
 	virtual bool CanDoForcedAction( int iForcedAction ) { return true; }		// check if we're allowed to perform a forced action (certain abilities limit this)
 	void PlaySoundDirectlyToOwner( const char *szSoundName );
 	void PlaySoundToOthers( const char *szSoundName );
+	virtual float GetPassiveMeleeDamageScale() { return 1.0f; }
 
 	virtual void OnStoppedFiring();
+	virtual void OnStartedRoll();
 	virtual void ClearIsFiring();
 	bool m_bIsFiring;
 	float m_fTurnRateModifier;
@@ -147,8 +156,8 @@ public:
 	float m_fReloadProgress;
 	float m_fFastReloadStart;
 	float m_fFastReloadEnd;
-	bool m_bActiveReloadSuccess;
-	bool m_bActiveReloadFailure;
+	bool m_bFastReloadSuccess;
+	bool m_bFastReloadFailure;
 	float m_flReloadFailTime;			// time from when you fail an active reload until you can shoot again
 	// attachments
 	int m_nMuzzleAttachment;
@@ -159,6 +168,7 @@ public:
 
 	// Functions for weapons on the ground
 	virtual bool AllowedToPickup(C_ASW_Marine *pMarine);
+	bool m_bSwappingWeapon;
 
 	// check if this weapon wants to perform a sync kill
 	virtual bool CheckSyncKill( byte &forced_action, short &sync_kill_ent ) { return false; }
@@ -167,7 +177,7 @@ public:
 	virtual C_BaseEntity* GetEntity() { return this; }
 	virtual bool IsUsable(C_BaseEntity *pUser);
 	virtual bool GetUseAction(ASWUseAction &action, C_ASW_Marine *pUser);
-	virtual void CustomPaint(int ix, int iy, int alpha) { }
+	virtual void CustomPaint(int ix, int iy, int alpha, vgui::Panel *pUseIcon) { }
 	virtual bool ShouldPaintBoxAround() { return true; }
 	virtual bool NeedsLOSCheck() { return true; }
 
@@ -178,6 +188,7 @@ public:
 
 	// laser pointer
 	virtual bool ShouldShowLaserPointer();
+	virtual bool ShouldAlignWeaponToLaserPointer();
 	void SimulateLaserPointer();
 	void CreateLaserPointerEffect( bool bLocalPlayer, int iAttachment );
 	void RemoveLaserPointerEffect();
@@ -187,6 +198,13 @@ public:
 	C_BaseEntity* GetLaserTargetEntity() { return m_hLaserTargetEntity.Get(); }
 	bool m_bLocalPlayerControlling;
 	EHANDLE m_hLaserTargetEntity;
+	Vector m_vecLaserPointerDirection;
+
+	// muzzle flash
+	void CreateMuzzleFlashEffect( int iAttachment );
+	void RemoveMuzzleFlashEffect();
+	CUtlReference<CNewParticleEffect> m_pMuzzleFlashEffect;
+	float m_fMuzzleFlashTime;
 
 private:	
 	C_ASW_Weapon( const C_ASW_Weapon & ); // not defined, not accessible
@@ -194,7 +212,7 @@ private:
 protected:
 	int m_iEquipmentListIndex;
 
-	CGlowObject m_GlowObject;
+	//CGlowObject m_GlowObject;
 };
 
 #endif /* _INCLUDED_C_ASW_WEAPON_H */

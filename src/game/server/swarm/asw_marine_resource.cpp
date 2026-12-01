@@ -9,6 +9,7 @@
 #include "asw_door.h"
 #include "asw_director.h"
 #include "asw_gamestats.h"
+#include "asw_gamerules.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -58,13 +59,44 @@ BEGIN_DATADESC( CASW_Marine_Resource )
 	DEFINE_FIELD( m_iGrubKills, FIELD_INTEGER ),
 	DEFINE_FIELD( m_iBarrelKills, FIELD_INTEGER ),
 	DEFINE_FIELD( m_iFiresPutOut, FIELD_INTEGER ),
+	DEFINE_FIELD( m_bDidFastReloadsInARow, FIELD_BOOLEAN ),
+	DEFINE_FIELD( m_bDamageAmpMedal, FIELD_BOOLEAN ),
+	DEFINE_FIELD( m_bKilledBoomerEarly, FIELD_BOOLEAN ),
+	DEFINE_FIELD( m_bStunGrenadeMedal, FIELD_BOOLEAN ),
+	DEFINE_FIELD( m_bFreezeGrenadeMedal, FIELD_BOOLEAN ),
+	DEFINE_FIELD( m_bDodgedRanger, FIELD_BOOLEAN ),
+	DEFINE_FIELD( m_bProtectedTech, FIELD_BOOLEAN ),
+	DEFINE_FIELD( m_bMeleeParasiteKill, FIELD_BOOLEAN ),
 	DEFINE_FIELD( m_iAliensKicked, FIELD_INTEGER ),
 	DEFINE_FIELD( m_iFastDoorHacks, FIELD_INTEGER ),
 	DEFINE_FIELD( m_iFastComputerHacks, FIELD_INTEGER ),
 	DEFINE_FIELD( m_iAliensKilledByBouncingBullets, FIELD_INTEGER ),
 END_DATADESC()
 
-IMPLEMENT_SERVERCLASS_ST(CASW_Marine_Resource, DT_ASW_Marine_Resource)	
+void *SendProxy_SendMarineResourceTimelinesDataTable( const SendProp *pProp, const void *pStruct, const void *pVarData, CSendProxyRecipients *pRecipients, int objectID )
+{
+	if ( ASWGameRules() && ASWGameRules()->GetGameState() == ASW_GS_INGAME )
+	{
+		// Don't send timeline data while in the mission
+		pRecipients->ClearAllRecipients();
+	}
+
+	return ( void * )pVarData;
+}
+
+// Only send active weapon index to local player
+BEGIN_SEND_TABLE_NOBASE( CASW_Marine_Resource, DT_MR_Timelines )
+	SendPropDataTable( SENDINFO_DT( m_TimelineFriendlyFire ), &REFERENCE_SEND_TABLE(DT_Timeline) ),
+	SendPropDataTable( SENDINFO_DT( m_TimelineKillsTotal ), &REFERENCE_SEND_TABLE(DT_Timeline) ),
+	SendPropDataTable( SENDINFO_DT( m_TimelineHealth ), &REFERENCE_SEND_TABLE(DT_Timeline) ),
+	SendPropDataTable( SENDINFO_DT( m_TimelineAmmo ), &REFERENCE_SEND_TABLE(DT_Timeline) ),
+	SendPropDataTable( SENDINFO_DT( m_TimelinePosX ), &REFERENCE_SEND_TABLE(DT_Timeline) ),
+	SendPropDataTable( SENDINFO_DT( m_TimelinePosY ), &REFERENCE_SEND_TABLE(DT_Timeline) ),
+END_SEND_TABLE();
+
+IMPLEMENT_SERVERCLASS_ST(CASW_Marine_Resource, DT_ASW_Marine_Resource)
+	// Timeline data only gets sent at mission end
+	SendPropDataTable( "mr_timelines", 0, &REFERENCE_SEND_TABLE(DT_MR_Timelines), SendProxy_SendMarineResourceTimelinesDataTable ),
 	SendPropInt		(SENDINFO(m_MarineProfileIndex), 10 ),
 	SendPropEHandle (SENDINFO(m_MarineEntity) ),
 	SendPropEHandle (SENDINFO(m_Commander) ),
@@ -73,15 +105,8 @@ IMPLEMENT_SERVERCLASS_ST(CASW_Marine_Resource, DT_ASW_Marine_Resource)
 	SendPropBool	(SENDINFO(m_bInfested) ),
 	SendPropBool	(SENDINFO(m_bInhabited) ),
 	SendPropInt		(SENDINFO(m_iServerFiring), 8 ),
-	SendPropInt		(SENDINFO(m_iShotsFired) ),
 	//SendPropFloat		(SENDINFO(m_fDamageTaken) ),
 	SendPropInt		(SENDINFO(m_iAliensKilled) ),
-	SendPropDataTable( SENDINFO_DT( m_TimelineFriendlyFire ), &REFERENCE_SEND_TABLE(DT_Timeline) ),
-	SendPropDataTable( SENDINFO_DT( m_TimelineKillsTotal ), &REFERENCE_SEND_TABLE(DT_Timeline) ),
-	SendPropDataTable( SENDINFO_DT( m_TimelineHealth ), &REFERENCE_SEND_TABLE(DT_Timeline) ),
-	SendPropDataTable( SENDINFO_DT( m_TimelineAmmo ), &REFERENCE_SEND_TABLE(DT_Timeline) ),
-	SendPropDataTable( SENDINFO_DT( m_TimelinePosX ), &REFERENCE_SEND_TABLE(DT_Timeline) ),
-	SendPropDataTable( SENDINFO_DT( m_TimelinePosY ), &REFERENCE_SEND_TABLE(DT_Timeline) ),
 	SendPropBool	(SENDINFO(m_bTakenWoundDamage) ),
 	SendPropBool	(SENDINFO(m_bHealthHalved) ),	
 	SendPropString	(SENDINFO(m_MedalsAwarded)),
@@ -95,6 +120,7 @@ extern ConVar asw_debug_medals;
 
 CASW_Marine_Resource::CASW_Marine_Resource()
 {
+	m_bAwardedMedals = false;
 	m_MarineProfileIndex = -1;
 	m_bInfested = false;
 	SetCommander(NULL);
@@ -105,6 +131,11 @@ CASW_Marine_Resource::CASW_Marine_Resource()
 	m_iPlayerShotsMissed = 0;
 	m_fDamageTaken = 0;
 	m_iAliensKilled = 0;
+	m_iAliensKilledSinceLastFriendlyFireIncident = 0;
+	m_bAwardedFFPartialAchievement = false;
+	m_bAwardedHealBeaconAchievement = false;
+	m_bDealtNonMeleeDamage = false;
+	m_iDamageTakenDuringHack = 0;
 
 	m_TimelineFriendlyFire.SetCompressionType( TIMELINE_COMPRESSION_SUM );
 	m_TimelineKillsTotal.SetCompressionType( TIMELINE_COMPRESSION_SUM );
@@ -149,6 +180,39 @@ void CASW_Marine_Resource::SetCommander(CASW_Player* pCommander)
 CASW_Player* CASW_Marine_Resource::GetCommander()
 {
 	return m_Commander;
+}
+
+void CASW_Marine_Resource::GetDisplayName( char *pwchDisplayName, int nMaxBytes )
+{
+	bool bPlayerName = false;
+	const char *pchName = NULL;
+
+	if ( gpGlobals->maxClients <= 1 )
+	{
+		// Always use the character name in singleplayer
+		pchName = GetProfile()->GetShortName();
+	}
+	else
+	{
+		bool bIsInhabited = IsInhabited();
+
+		CBasePlayer *pPlayer = UTIL_PlayerByIndex( m_iCommanderIndex );
+
+		if ( bIsInhabited && GetCommander() && pPlayer && pPlayer->IsConnected() )
+		{
+			// Use the player name
+			pchName = pPlayer->GetPlayerName();
+			bPlayerName = true;
+		}
+		else
+		{
+			// Use the character name
+			pchName = GetProfile()->GetShortName();
+		}
+	}
+
+	// Copy the name
+	V_strncpy( pwchDisplayName, pchName, nMaxBytes );
 }
 
 void CASW_Marine_Resource::SetMarineEntity(CASW_Marine* marine)
@@ -244,7 +308,7 @@ float CASW_Marine_Resource::OnFired_GetDamageScale()
 
 	// damage amp causes double damage always
 	CASW_Marine *pMarine = GetMarineEntity();
-	if ( pMarine && pMarine->GetDamageBuffEndTime() > 0.0f )
+	if ( pMarine && pMarine->GetDamageBuffEndTime() > gpGlobals->curtime )
 	{
 		flDamageScale *= 2.0f;
 	}
@@ -253,7 +317,7 @@ float CASW_Marine_Resource::OnFired_GetDamageScale()
 
 	// find the shortest leadership interval of our nearby leaders
 	float fChance = MarineSkills()->GetHighestSkillValueNearby(GetMarineEntity()->GetAbsOrigin(),
-		asw_leadership_radius.GetFloat(), true, false, false, false,
+		asw_leadership_radius.GetFloat(),
 		ASW_MARINE_SKILL_LEADERSHIP, ASW_MARINE_SUBSKILL_LEADERSHIP_ACCURACY_CHANCE );
 	float f = random->RandomFloat();
 	static int iLeadershipAccCount = 0;
@@ -370,9 +434,6 @@ void CASW_Marine_Resource::UsedWeapon(CASW_Weapon *pWeapon, int iShots)
 		m_iOnlyWeaponEquipIndex = -2;
 		return;
 	}
-
-	// Track in Gamestats
-	CASW_GameStats.Event_MarineWeaponFired( pWeapon );
 }
 
 // prints debug info to the console about various stats collected for awarding medals
@@ -419,6 +480,14 @@ void CASW_Marine_Resource::DebugMedalStats()
 	Msg(" Grubs killed: %d\n", m_iGrubKills);
 	Msg(" Aliens killed by barrels: %d\n", m_iBarrelKills);
 	Msg(" Fires put out: %d\n", m_iFiresPutOut);
+	Msg(" Did several fast reloads: %s\n", m_bDidFastReloadsInARow ? "yes" : "no" );
+	Msg(" Damage Amp medal: %s\n", m_bDamageAmpMedal ? "yes" : "no" );
+	Msg(" Killed boomer early: %s\n", m_bKilledBoomerEarly ? "yes" : "no" );
+	Msg(" Stun grenade medal: %s\n", m_bStunGrenadeMedal ? "yes" : "no" );
+	Msg(" Freeze grenade medal: %s\n", m_bFreezeGrenadeMedal ? "yes" : "no" );
+	Msg(" Dodged ranger: %s\n", m_bDodgedRanger ? "yes" : "no" );
+	Msg(" Protected tech: %s\n", m_bProtectedTech ? "yes" : "no" );
+	Msg(" Melee parasite kill: %s\n", m_bMeleeParasiteKill ? "yes" : "no" );
 	Msg(" Aliens kicked: %d\n", m_iAliensKicked);
 	Msg(" Fast Door Hacks: %d\n", m_iFastDoorHacks);
 	Msg(" Fast Computer Hacks: %d\n", m_iFastComputerHacks);

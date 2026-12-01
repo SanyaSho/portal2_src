@@ -27,10 +27,16 @@ END_RECV_TABLE()
 
 
 C_ASW_Simple_Alien::C_ASW_Simple_Alien()
+	//: m_GlowObject( this )
 {
 	m_bStepSideLeft = false;
 	m_nLastSetModel = 0;
 	m_vecLastRenderedPos = vec3_origin;
+
+	//m_GlowObject.SetColor( Vector( 0.3f, 0.6f, 0.1f ) );
+	//m_GlowObject.SetAlpha( 0.55f );
+	//m_GlowObject.SetRenderFlags( false, false );
+	//m_GlowObject.SetFullBloomRender( true );
 }
 
 
@@ -546,6 +552,16 @@ void C_ASW_Simple_Alien::ClientThink()
 	//ASWUpdateClientSideAnimation();
 
 	m_vecLastRenderedPos = WorldSpaceCenter();
+
+	//C_ASW_Player *pPlayer = C_ASW_Player::GetLocalASWPlayer();
+	//if ( pPlayer && pPlayer->IsSniperScopeActive() )
+	//{
+	//	m_GlowObject.SetRenderFlags( true, true );
+	//}
+	//else
+	//{
+	//	m_GlowObject.SetRenderFlags( false, false );
+	//}
 }
 
 const Vector& C_ASW_Simple_Alien::GetAimTargetPos(const Vector &vecFiringSrc, bool bWeaponPrefersFlatAiming)

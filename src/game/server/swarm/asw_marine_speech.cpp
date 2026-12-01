@@ -9,7 +9,6 @@
 #include "ndebugoverlay.h"
 #include "asw_game_resource.h"
 #include "te_effect_dispatch.h"
-#include "ai_speech.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -31,17 +30,15 @@ extern ISoundEmitterSystemBase *soundemitterbase;
 ConVar asw_debug_marine_chatter("asw_debug_marine_chatter", "0", 0, "Show debug info about when marine chatter is triggered");
 
 #define ACTOR_SARGE (1 << 0)
-#define ACTOR_JAEGER (1 << 1)
-#define ACTOR_WILDCAT (1 << 2)
-#define ACTOR_WOLFE (1 << 3)
-#define ACTOR_FAITH (1 << 4)
-#define ACTOR_BASTILLE (1 << 5)
-#define ACTOR_CRASH (1 << 6)
-#define ACTOR_FLYNN (1 << 7)
-#define ACTOR_VEGAS (1 << 8)
+#define ACTOR_WILDCAT (1 << 1)
+#define ACTOR_FAITH (1 << 2)
+#define ACTOR_CRASH (1 << 3)
+#define ACTOR_JAEGER (1 << 4)
+#define ACTOR_WOLFE (1 << 5)
+#define ACTOR_BASTILLE (1 << 6)
+#define ACTOR_VEGAS (1 << 7)
+#define ACTOR_FLYNN (1 << 8)
 #define ACTOR_ALL (ACTOR_SARGE | ACTOR_JAEGER | ACTOR_WILDCAT | ACTOR_WOLFE | ACTOR_FAITH | ACTOR_BASTILLE | ACTOR_CRASH | ACTOR_FLYNN)
-
-#pragma region(Static Data)
 
 int CASW_MarineSpeech::s_CurrentConversation = CONV_NONE;
 int CASW_MarineSpeech::s_CurrentConversationChatterStage = -1;
@@ -187,149 +184,6 @@ static int s_ConvNumStages[ASW_NUM_CONVERSATIONS]={
 	CHATTER_WOLFE_KILL_REPLY_BEHIND,
 */
 
-// Turn a chatter enum into an AI Concept. 
-// The table is hidden in this function to 
-// defer initialization until after the
-// symbol table is ready
-AIConcept_t &GetConceptForChatter( int iChatterEnum )
-{
-	//COMPILE_TIME_ASSERT( NUM_CHATTER_LINES == CHATTER_MISC );
-	static AIConcept_t sChatterToConcept[NUM_CHATTER_LINES];
-	static bool bInitialized = false;
-	if ( !bInitialized )
-	{
-		bInitialized = true;
-		sChatterToConcept[CHATTER_SELECTION] = "CHATTER_SELECTION";
-		sChatterToConcept[CHATTER_SELECTION_INJURED] = "CHATTER_SELECTION_INJURED";
-		sChatterToConcept[CHATTER_USE] = "CHATTER_USE";
-		sChatterToConcept[CHATTER_IDLE] = "CHATTER_IDLE";
-		sChatterToConcept[CHATTER_FRIENDLY_FIRE] = "CHATTER_FRIENDLY_FIRE";
-		sChatterToConcept[CHATTER_FIRING_AT_ALIEN] = "CHATTER_FIRING_AT_ALIEN";
-		sChatterToConcept[CHATTER_FOLLOW_ME] = "CHATTER_FOLLOW_ME";
-		sChatterToConcept[CHATTER_HOLD_POSITION] = "CHATTER_HOLD_POSITION";
-		sChatterToConcept[CHATTER_NEED_AMMO] = "CHATTER_NEED_AMMO";
-		sChatterToConcept[CHATTER_NO_AMMO] = "CHATTER_NO_AMMO";
-		sChatterToConcept[CHATTER_MEDIC] = "CHATTER_MEDIC";
-		sChatterToConcept[CHATTER_RELOADING] = "CHATTER_RELOADING";
-		sChatterToConcept[CHATTER_SENTRY] = "CHATTER_SENTRY";
-		sChatterToConcept[CHATTER_AMMO] = "CHATTER_AMMO";
-		sChatterToConcept[CHATTER_MEDKIT] = "CHATTER_MEDKIT";
-		sChatterToConcept[CHATTER_THANKS] = "CHATTER_THANKS";
-		sChatterToConcept[CHATTER_QUESTION] = "CHATTER_QUESTION";
-		sChatterToConcept[CHATTER_SARGE] = "CHATTER_SARGE";
-		sChatterToConcept[CHATTER_JAEGER] = "CHATTER_JAEGER";
-		sChatterToConcept[CHATTER_WILDCAT] = "CHATTER_WILDCAT";
-		sChatterToConcept[CHATTER_WOLFE] = "CHATTER_WOLFE";
-		sChatterToConcept[CHATTER_FAITH] = "CHATTER_FAITH";
-		sChatterToConcept[CHATTER_BASTILLE] = "CHATTER_BASTILLE";
-		sChatterToConcept[CHATTER_CRASH] = "CHATTER_CRASH";
-		sChatterToConcept[CHATTER_FLYNN] = "CHATTER_FLYNN";
-		sChatterToConcept[CHATTER_VEGAS] = "CHATTER_VEGAS";
-		sChatterToConcept[CHATTER_SUPPLIES] = "CHATTER_SUPPLIES";
-		sChatterToConcept[CHATTER_SUPPLIES_AMMO] = "CHATTER_SUPPLIES_AMMO";
-		sChatterToConcept[CHATTER_LOCKED_TERMINAL] = "CHATTER_LOCKED_TERMINAL";
-		sChatterToConcept[CHATTER_LOCKED_TERMINAL_CRASH] = "CHATTER_LOCKED_TERMINAL_CRASH";
-		sChatterToConcept[CHATTER_LOCKED_TERMINAL_FLYNN] = "CHATTER_LOCKED_TERMINAL_FLYNN";
-		sChatterToConcept[CHATTER_LOCKED_TERMINAL_VEGAS] = "CHATTER_LOCKED_TERMINAL_VEGAS";
-		sChatterToConcept[CHATTER_HOLDING_POSITION] = "CHATTER_HOLDING_POSITION";
-		sChatterToConcept[CHATTER_HOLDING_NORTH] = "CHATTER_HOLDING_NORTH";
-		sChatterToConcept[CHATTER_HOLDING_SOUTH] = "CHATTER_HOLDING_SOUTH";
-		sChatterToConcept[CHATTER_HOLDING_EAST] = "CHATTER_HOLDING_EAST";
-		sChatterToConcept[CHATTER_HOLDING_WEST] = "CHATTER_HOLDING_WEST";
-		sChatterToConcept[CHATTER_GOT_POINT] = "CHATTER_GOT_POINT";
-		sChatterToConcept[CHATTER_GOT_REAR] = "CHATTER_GOT_REAR";
-		sChatterToConcept[CHATTER_REQUEST_SEAL_DOOR] = "CHATTER_REQUEST_SEAL_DOOR";
-		sChatterToConcept[CHATTER_REQUEST_CUT_DOOR] = "CHATTER_REQUEST_CUT_DOOR";
-		sChatterToConcept[CHATTER_REQUEST_SHOOT_DOOR] = "CHATTER_REQUEST_SHOOT_DOOR";
-		sChatterToConcept[CHATTER_CUTTING_DOOR] = "CHATTER_CUTTING_DOOR";
-		sChatterToConcept[CHATTER_SEALING_DOOR] = "CHATTER_SEALING_DOOR";
-		sChatterToConcept[CHATTER_BIOMASS] = "CHATTER_BIOMASS";
-		sChatterToConcept[CHATTER_TIME_TO_LEAVE] = "CHATTER_TIME_TO_LEAVE";
-		sChatterToConcept[CHATTER_WATCH_OUT] = "CHATTER_WATCH_OUT";
-		sChatterToConcept[CHATTER_SHIELDBUG] = "CHATTER_SHIELDBUG";
-		sChatterToConcept[CHATTER_SHIELDBUG_HINT] = "CHATTER_SHIELDBUG_HINT";
-		sChatterToConcept[CHATTER_PARASITE] = "CHATTER_PARASITE";
-		sChatterToConcept[CHATTER_INFESTED] = "CHATTER_INFESTED";
-		sChatterToConcept[CHATTER_EGGS] = "CHATTER_EGGS";
-		sChatterToConcept[CHATTER_GRENADE] = "CHATTER_GRENADE";
-		sChatterToConcept[CHATTER_ALIEN_TOO_CLOSE] = "CHATTER_ALIEN_TOO_CLOSE";
-		sChatterToConcept[CHATTER_MAD_FIRING] = "CHATTER_MAD_FIRING";
-		sChatterToConcept[CHATTER_BREACHED_DOOR] = "CHATTER_BREACHED_DOOR";
-		sChatterToConcept[CHATTER_MARINE_DOWN] = "CHATTER_MARINE_DOWN";
-		sChatterToConcept[CHATTER_PAIN_SMALL] = "CHATTER_PAIN_SMALL";
-		sChatterToConcept[CHATTER_PAIN_LARGE] = "CHATTER_PAIN_LARGE";
-		sChatterToConcept[CHATTER_DIE] = "CHATTER_DIE";
-		sChatterToConcept[CHATTER_ON_FIRE] = "CHATTER_ON_FIRE";
-		sChatterToConcept[CHATTER_COMPLIMENTS] = "CHATTER_COMPLIMENTS";
-		sChatterToConcept[CHATTER_STIM_NOW] = "CHATTER_STIM_NOW";
-		sChatterToConcept[CHATTER_IMPATIENCE] = "CHATTER_IMPATIENCE";
-		sChatterToConcept[CHATTER_COMPLIMENTS_JAEGER] = "CHATTER_COMPLIMENTS_JAEGER";
-		sChatterToConcept[CHATTER_COMPLIMENTS_SARGE] = "CHATTER_COMPLIMENTS_SARGE";
-		sChatterToConcept[CHATTER_COMPLIMENTS_WILDCAT] = "CHATTER_COMPLIMENTS_WILDCAT";
-		sChatterToConcept[CHATTER_COMPLIMENTS_WOLFE] = "CHATTER_COMPLIMENTS_WOLFE";
-		sChatterToConcept[CHATTER_COMPLIMENTS_CRASH] = "CHATTER_COMPLIMENTS_CRASH";
-		sChatterToConcept[CHATTER_HEALING] = "CHATTER_HEALING";
-		sChatterToConcept[CHATTER_MEDS_LOW] = "CHATTER_MEDS_LOW";
-		sChatterToConcept[CHATTER_MEDS_NONE] = "CHATTER_MEDS_NONE";
-		sChatterToConcept[CHATTER_HACK_STARTED] = "CHATTER_HACK_STARTED";
-		sChatterToConcept[CHATTER_HACK_LONG_STARTED] = "CHATTER_HACK_LONG_STARTED";
-		sChatterToConcept[CHATTER_HACK_HALFWAY] = "CHATTER_HACK_HALFWAY";
-		sChatterToConcept[CHATTER_HACK_FINISHED] = "CHATTER_HACK_FINISHED";
-		sChatterToConcept[CHATTER_HACK_BUTTON_FINISHED] = "CHATTER_HACK_BUTTON_FINISHED";
-		sChatterToConcept[CHATTER_SCANNER] = "CHATTER_SCANNER";
-		sChatterToConcept[CHATTER_SCANNER_MULTIPLE] = "CHATTER_SCANNER_MULTIPLE";
-		sChatterToConcept[CHATTER_MINE_DEPLOYED] = "CHATTER_MINE_DEPLOYED";
-		sChatterToConcept[CHATTER_SYNUP_SPOTTED] = "CHATTER_SYNUP_SPOTTED";
-		sChatterToConcept[CHATTER_SYNUP_REPLY] = "CHATTER_SYNUP_REPLY";
-		sChatterToConcept[CHATTER_CRASH_COMPLAIN] = "CHATTER_CRASH_COMPLAIN";
-		sChatterToConcept[CHATTER_CRASH_COMPLAIN_REPLY] = "CHATTER_CRASH_COMPLAIN_REPLY";
-		sChatterToConcept[CHATTER_MEDIC_COMPLAIN] = "CHATTER_MEDIC_COMPLAIN";
-		sChatterToConcept[CHATTER_MEDIC_COMPLAIN_REPLY] = "CHATTER_MEDIC_COMPLAIN_REPLY";
-		sChatterToConcept[CHATTER_HEALING_CRASH] = "CHATTER_HEALING_CRASH";
-		sChatterToConcept[CHATTER_HEALING_CRASH_REPLY] = "CHATTER_HEALING_CRASH_REPLY";
-		sChatterToConcept[CHATTER_TEQUILA_START] = "CHATTER_TEQUILA_START";
-		sChatterToConcept[CHATTER_TEQUILA_REPLY] = "CHATTER_TEQUILA_REPLY";
-		sChatterToConcept[CHATTER_TEQUILA_REPLY_SARGE] = "CHATTER_TEQUILA_REPLY_SARGE";
-		sChatterToConcept[CHATTER_TEQUILA_REPLY_JAEGER] = "CHATTER_TEQUILA_REPLY_JAEGER";
-		sChatterToConcept[CHATTER_TEQUILA_REPLY_WILDCAT] = "CHATTER_TEQUILA_REPLY_WILDCAT";
-		sChatterToConcept[CHATTER_TEQUILA_REPLY_WOLFE] = "CHATTER_TEQUILA_REPLY_WOLFE";
-		sChatterToConcept[CHATTER_TEQUILA_REPLY_FAITH] = "CHATTER_TEQUILA_REPLY_FAITH";
-		sChatterToConcept[CHATTER_TEQUILA_REPLY_BASTILLE] = "CHATTER_TEQUILA_REPLY_BASTILLE";
-		sChatterToConcept[CHATTER_CRASH_IDLE] = "CHATTER_CRASH_IDLE";
-		sChatterToConcept[CHATTER_CRASH_IDLE_REPLY] = "CHATTER_CRASH_IDLE_REPLY";
-		sChatterToConcept[CHATTER_SERIOUS_INJURY] = "CHATTER_SERIOUS_INJURY";
-		sChatterToConcept[CHATTER_SERIOUS_INJURY_REPLY] = "CHATTER_SERIOUS_INJURY_REPLY";
-		sChatterToConcept[CHATTER_SERIOUS_INJURY_FOLLOW_UP] = "CHATTER_SERIOUS_INJURY_FOLLOW_UP";
-		sChatterToConcept[CHATTER_STILL_BREATHING] = "CHATTER_STILL_BREATHING";
-		sChatterToConcept[CHATTER_STILL_BREATHING_REPLY] = "CHATTER_STILL_BREATHING_REPLY";
-		sChatterToConcept[CHATTER_SARGE_IDLE] = "CHATTER_SARGE_IDLE";
-		sChatterToConcept[CHATTER_SARGE_IDLE_REPLY] = "CHATTER_SARGE_IDLE_REPLY";
-		sChatterToConcept[CHATTER_BIG_ALIEN_DEAD] = "CHATTER_BIG_ALIEN_DEAD";
-		sChatterToConcept[CHATTER_BIG_ALIEN_REPLY] = "CHATTER_BIG_ALIEN_REPLY";
-		sChatterToConcept[CHATTER_AUTOGUN] = "CHATTER_AUTOGUN";
-		sChatterToConcept[CHATTER_AUTOGUN_REPLY] = "CHATTER_AUTOGUN_REPLY";
-		sChatterToConcept[CHATTER_WOLFE_BEST] = "CHATTER_WOLFE_BEST";
-		sChatterToConcept[CHATTER_WOLFE_BEST_REPLY] = "CHATTER_WOLFE_BEST_REPLY";
-		sChatterToConcept[CHATTER_FIRST_BLOOD_START] = "CHATTER_FIRST_BLOOD_START";
-		sChatterToConcept[CHATTER_FIRST_BLOOD_WIN] = "CHATTER_FIRST_BLOOD_WIN";
-		sChatterToConcept[CHATTER_SARGE_JAEGER_CONV_1] = "CHATTER_SARGE_JAEGER_CONV_1";
-		sChatterToConcept[CHATTER_SARGE_JAEGER_CONV_1_REPLY] = "CHATTER_SARGE_JAEGER_CONV_1_REPLY";
-		sChatterToConcept[CHATTER_SARGE_JAEGER_CONV_2] = "CHATTER_SARGE_JAEGER_CONV_2";
-		sChatterToConcept[CHATTER_SARGE_JAEGER_CONV_2_REPLY] = "CHATTER_SARGE_JAEGER_CONV_2_REPLY";
-		sChatterToConcept[CHATTER_WILDCAT_KILL] = "CHATTER_WILDCAT_KILL";
-		sChatterToConcept[CHATTER_WILDCAT_KILL_REPLY_AHEAD] = "CHATTER_WILDCAT_KILL_REPLY_AHEAD";
-		sChatterToConcept[CHATTER_WILDCAT_KILL_REPLY_BEHIND] = "CHATTER_WILDCAT_KILL_REPLY_BEHIND";
-		sChatterToConcept[CHATTER_WOLFE_KILL] = "CHATTER_WOLFE_KILL";
-		sChatterToConcept[CHATTER_WOLFE_KILL_REPLY_AHEAD] = "CHATTER_WOLFE_KILL_REPLY_AHEAD";
-		sChatterToConcept[CHATTER_WOLFE_KILL_REPLY_BEHIND] = "CHATTER_WOLFE_KILL_REPLY_BEHIND";
-		sChatterToConcept[CHATTER_MISC] = "CHATTER_MISC";
-	}
-
-	return sChatterToConcept[iChatterEnum];
-}
-
-#pragma endregion
-
 bool CASW_MarineSpeech::StartConversation(int iConversation, CASW_Marine *pMarine, CASW_Marine *pSecondMarine)
 {
 	if (!pMarine || !pMarine->GetMarineProfile() || iConversation < 0 || iConversation > CONV_COMPLIMENT_WILDCAT
@@ -393,7 +247,7 @@ bool CASW_MarineSpeech::StartConversation(int iConversation, CASW_Marine *pMarin
 		return false;
 
 	if (asw_debug_marine_chatter.GetBool())
-		Msg("Starting conv %d successfully, between marines %s and %s\n", iConversation, pMarine->GetMarineProfile()->m_ShortName,
+		Msg("%f: Starting conv %d successfully, between marines %s and %s\n", gpGlobals->curtime, iConversation, pMarine->GetMarineProfile()->m_ShortName,
 			pChosen ? pChosen->GetMarineProfile()->m_ShortName : "no-one");
 	s_CurrentConversation = iConversation;
 	s_CurrentConversationChatterStage = 0;
@@ -465,8 +319,13 @@ bool CASW_MarineSpeech::ForceChatter(int iChatterType, int iTimerType)
 	// check for discarding chatter if it only has a random chance of playing and we don't hit
 	if (random->RandomFloat() > pProfile->m_fChatterChance[iChatterType])
 		return true;
+
+	// if marine doesn't have this line, then don't try playing it
+	const char *szChatter = pProfile->m_Chatter[iChatterType];
+	if (szChatter[0] == '\0')
+		return false;
 		
-	InternalPlayChatter(m_pMarine, GetConceptForChatter(iChatterType), iTimerType, iChatterType);
+	InternalPlayChatter(m_pMarine, szChatter, iTimerType, iChatterType);
 	return true;
 }
 
@@ -519,7 +378,12 @@ bool CASW_MarineSpeech::Chatter(int iChatterType, int iSubChatter, CBasePlayer *
 		SetIncomingChatterTime(gpGlobals->curtime + ASW_INTERVAL_CHATTER_INCOMING);
 	}
 
-	InternalPlayChatter(m_pMarine, GetConceptForChatter(iChatterType), ASW_CHATTER_TIMER_TEAM, iChatterType, iSubChatter, pOnlyForPlayer);
+	// if marine doesn't have this line, then don't try playing it
+	const char *szChatter = pProfile->m_Chatter[iChatterType];
+	if (szChatter[0] == '\0')
+		return false;
+
+	InternalPlayChatter(m_pMarine, szChatter, ASW_CHATTER_TIMER_TEAM, iChatterType, iSubChatter, pOnlyForPlayer);
 	return true;
 }
 
@@ -545,12 +409,17 @@ bool CASW_MarineSpeech::PersonalChatter(int iChatterType)
 	if (random->RandomFloat() > pProfile->m_fChatterChance[iChatterType])
 		return true;
 
-	InternalPlayChatter(m_pMarine, GetConceptForChatter(iChatterType), ASW_CHATTER_TIMER_PERSONAL, iChatterType);
+	// if marine doesn't have this line, then don't try playing it
+	const char *szChatter = pProfile->m_Chatter[iChatterType];
+	if (szChatter[0] == '\0')
+		return false;
+
+	InternalPlayChatter(m_pMarine, szChatter, ASW_CHATTER_TIMER_PERSONAL, iChatterType);
 	return true;
 }
 
 
-void CASW_MarineSpeech::InternalPlayChatter(CASW_Marine* pMarine,  AIConcept_t chatterConcept, int iSetTimer, int iChatterType, int iSubChatter, CBasePlayer *pOnlyForPlayer)
+void CASW_MarineSpeech::InternalPlayChatter(CASW_Marine* pMarine, const char* szSoundName, int iSetTimer, int iChatterType, int iSubChatter, CBasePlayer *pOnlyForPlayer)
 {
 	if (!pMarine || !ASWGameRules() || iSubChatter >= NUM_SUB_CHATTERS)
 		return;
@@ -572,27 +441,8 @@ void CASW_MarineSpeech::InternalPlayChatter(CASW_Marine* pMarine,  AIConcept_t c
 	}
 
 	if (asw_debug_marine_chatter.GetBool())
-		Msg("%s playing chatter %s %d\n", pMarine->GetMarineProfile()->m_ShortName, chatterConcept.GetStringConcept(), iChatterType);
+		Msg("%s playing chatter %s %d\n", pMarine->GetMarineProfile()->m_ShortName, szSoundName, iChatterType);
 
-
-	if (iSetTimer != ASW_CHATTER_TIMER_NONE)
-	{
-		float duration = pMarine->GetMarineProfile()->m_fChatterDuration[iChatterType][iSubChatter];
-		if (iSetTimer == ASW_CHATTER_TIMER_TEAM)
-		{
-			// make sure no one else talks until this is done
-			SetTeamChatterTime(gpGlobals->curtime + duration);
-			SetPersonalChatterTime(gpGlobals->curtime + duration);
-		}
-		else	// ASW_CHATTER_TIMER_PERSONAL
-		{
-			SetPersonalChatterTime(gpGlobals->curtime + duration);
-		}
-	}
-
-	pMarine->GetExpresser()->Speak( chatterConcept );
-
-#if 0
 	// select a sub chatter
 	int iMaxChatter = pMarine->GetMarineProfile()->m_iChatterCount[iChatterType];
 	if (iMaxChatter <= 0)
@@ -656,8 +506,7 @@ void CASW_MarineSpeech::InternalPlayChatter(CASW_Marine* pMarine,  AIConcept_t c
 			filter.SetIgnorePredictionCull(true);
 			DispatchEffect( filter, 0.0, "ASWSpeech", data );
 		}
-	}	
-#endif
+	}
 }
 
 void CASW_MarineSpeech::Precache()
@@ -691,14 +540,25 @@ float CASW_MarineSpeech::GetIncomingChatterTime()
 
 void CASW_MarineSpeech::SetTeamChatterTime(float f)
 {
+	if ( asw_debug_marine_chatter.GetBool() )
+		Msg( "%f:SetTeamChatterTime %f\n", gpGlobals->curtime, f );
 	if (ASWGameRules())
 		ASWGameRules()->SetChatterTime(f);
 }
 
 void CASW_MarineSpeech::SetIncomingChatterTime(float f)
 {
+	if ( asw_debug_marine_chatter.GetBool() )
+		Msg( "%f:SetIncomingChatterTime %f\n", gpGlobals->curtime, f );
 	if (ASWGameRules())
 		ASWGameRules()->SetIncomingChatterTime(f);
+}
+
+void CASW_MarineSpeech::SetPersonalChatterTime(float f)
+{
+	if ( asw_debug_marine_chatter.GetBool() )
+		Msg( "%f:SetPersonalChatterTime %f\n", gpGlobals->curtime, f );
+	m_fPersonalChatterTime = f;
 }
 
 bool CASW_MarineSpeech::FindDirectionalHoldingChatter(int &iChatterType)
@@ -816,7 +676,7 @@ void CASW_MarineSpeech::QueueChatter(int iChatterType, float fPlayTime, float fM
 		m_fFriendlyFireTime = gpGlobals->curtime + ASW_INTERVAL_FF;
 	}
 	if (asw_debug_marine_chatter.GetBool())
-		Msg("queuing speech %d\n", iChatterType);
+		Msg("%f: queuing speech %d at time %f\n", gpGlobals->curtime, iChatterType, fPlayTime);
 	CASW_Queued_Speech entry;
 	entry.iChatterType = iChatterType;
 	entry.fPlayTime = fPlayTime;
@@ -839,7 +699,7 @@ void CASW_MarineSpeech::Update()
 		{
 			// try to play the queued speech
 			if (asw_debug_marine_chatter.GetBool())
-				Msg("trying to play queued speech %d\n", m_SpeechQueue[i].iChatterType);
+				Msg("%f: trying to play queued speech %d\n", gpGlobals->curtime, m_SpeechQueue[i].iChatterType);
 			bool bPlay = true;
 
 			if ((m_SpeechQueue[i].iChatterType == CHATTER_HOLDING_POSITION
@@ -934,11 +794,11 @@ void CASW_MarineSpeech::Update()
 									int iProfileIndex = s_hActor2.Get()->GetMarineProfile()->m_ProfileIndex;
 									// change the line to one appropriate for who we're talking to
 									if (iProfileIndex == 0) iCurrentConvLine = CHATTER_TEQUILA_REPLY_SARGE;
-									else if (iProfileIndex == 1) iCurrentConvLine = CHATTER_TEQUILA_REPLY_JAEGER;
-									else if (iProfileIndex == 2) iCurrentConvLine = CHATTER_TEQUILA_REPLY_WILDCAT;
-									else if (iProfileIndex == 3) iCurrentConvLine = CHATTER_TEQUILA_REPLY_WOLFE;
-									else if (iProfileIndex == 4) iCurrentConvLine = CHATTER_TEQUILA_REPLY_FAITH;
-									else if (iProfileIndex == 5) iCurrentConvLine = CHATTER_TEQUILA_REPLY_BASTILLE;
+									else if (iProfileIndex == 4) iCurrentConvLine = CHATTER_TEQUILA_REPLY_JAEGER;
+									else if (iProfileIndex == 1) iCurrentConvLine = CHATTER_TEQUILA_REPLY_WILDCAT;
+									else if (iProfileIndex == 5) iCurrentConvLine = CHATTER_TEQUILA_REPLY_WOLFE;
+									else if (iProfileIndex == 2) iCurrentConvLine = CHATTER_TEQUILA_REPLY_FAITH;
+									else if (iProfileIndex == 6) iCurrentConvLine = CHATTER_TEQUILA_REPLY_BASTILLE;
 									else iCurrentConvLine = -1;
 								}
 								else if (s_CurrentConversation == CONV_SERIOUS_INJURY)
@@ -1000,8 +860,308 @@ bool CASW_MarineSpeech::GetWildcatAhead()
 	return iWildcatKills > iWolfeKills;
 }
 
+struct MarineFlavorSpeech
+{
+	unsigned char uchChatterType;
+	unsigned char uchSubChatter;
+};
+
+const int g_nNumFlavorSpeech = 25;
+
+MarineFlavorSpeech g_MarineFlavorSpeech[ g_nNumFlavorSpeech ][ ASW_VOICE_TYPE_TOTAL ] =
+{
+	{
+		{ 44, 1 }, // Sarge
+		{ 1,0 }, // Jaeger
+		{ 3,1 }, // Wildcat
+		{ 0,0 }, // Wolf
+		{ 0,1 }, // Faith
+		{ 2,2 }, // Bastille
+		{ 0,1 }, // Crash
+		{ 0,0 }, // Flynn
+		{ 0,1 }, // Vegas
+	},
+	{
+		{ 123, 0 }, // Sarge
+		{ 3,5 }, // Jaeger
+		{ 3,2 }, // Wildcat
+		{ 1,0 }, // Wolf
+		{ 1,3 }, // Faith
+		{ 2,3 }, // Bastille
+		{ 1,1 }, // Crash
+		{ 1,1 }, // Flynn
+		{ 1,2 }, // Vegas
+	},
+	{
+		{ 123, 2 }, // Sarge
+		{ 3,10 }, // Jaeger
+		{ 3,4 }, // Wildcat
+		{ 1,3 }, // Wolf
+		{ 2,2 }, // Faith
+		{ 3,0 }, // Bastille
+		{ 2,0 }, // Crash
+		{ 3,0 }, // Flynn
+		{ 2,1 }, // Vegas
+	},
+	{
+		{ 104, 0 }, // Sarge
+		{ 3,12 }, // Jaeger
+		{ 3,5 }, // Wildcat
+		{ 2,0 }, // Wolf
+		{ 2,0 }, // Faith
+		{ 3,8 }, // Bastille
+		{ 3,3 }, // Crash
+		{ 3,2 }, // Flynn
+		{ 3,0 }, // Vegas
+	},
+	{
+		{ 104, 1 }, // Sarge
+		{ 3,13 }, // Jaeger
+		{ 3,6 }, // Wildcat
+		{ 3,1 }, // Wolf
+		{ 3,4 }, // Faith
+		{ 3,10 }, // Bastille
+		{ 3,4 }, // Crash
+		{ 123,0 }, // Flynn
+		{ 3,2 }, // Vegas
+	},
+	{
+		{ 114, 1 }, // Sarge
+		{ 3,9 }, // Jaeger
+		{ 0,0 }, // Wildcat
+		{ 3,0 }, // Wolf
+		{ 3,7 }, // Faith
+		{ 3,11 }, // Bastille
+		{ 27,2 }, // Crash
+		{ 3,5 }, // Flynn
+		{ 3,8 }, // Vegas
+	},
+	{
+		{ 2, 2 }, // Sarge
+		{ 3,7 }, // Jaeger
+		{ 1,2 }, // Wildcat
+		{ 3,2 }, // Wolf
+		{ 3,3 }, // Faith
+		{ 3,13 }, // Bastille
+		{ 54,3 }, // Crash
+		{ 3,3 }, // Flynn
+		{ 3,5 }, // Vegas
+	},
+	{
+		{ 3, 5 }, // Sarge
+		{ 3,6 }, // Jaeger
+		{ 45,1 }, // Wildcat
+		{ 3,3 }, // Wolf
+		{ 3,8 }, // Faith
+		{ 3,0 }, // Bastille
+		{ 72,4 }, // Crash
+		{ 3,1 }, // Flynn
+		{ 6,3 }, // Vegas
+	},
+	{
+		{ 3, 7 }, // Sarge
+		{ 3,2 }, // Jaeger
+		{ 54,1 }, // Wildcat
+		{ 3,6 }, // Wolf
+		{ 3,9 }, // Faith
+		{ 3,15 }, // Bastille
+		{ 73,1 }, // Crash
+		{ 5,3 }, // Flynn
+		{ 45,1 }, // Vegas
+	},
+	{
+		{ 3, 8 }, // Sarge
+		{ 5,2 }, // Jaeger
+		{ 61,0 }, // Wildcat
+		{ 3,4 }, // Wolf
+		{ 54,2 }, // Faith
+		{ 3,5 }, // Bastille
+		{ 75,4 }, // Crash
+		{ 75,0 }, // Flynn
+		{ 47,2 }, // Vegas
+	},
+	{
+		{ 3, 12 }, // Sarge
+		{ 54,3 }, // Jaeger
+		{ 3,3 }, // Wildcat
+		{ 3,5 }, // Wolf
+		{ 54,3 }, // Faith
+		{ 45,2 }, // Bastille
+		{ 75,4 }, // Crash
+		{ 61,0 }, // Flynn
+		{ 54,2 }, // Vegas
+	},
+	{
+		{ 3, 2 }, // Sarge
+		{ 54,4 }, // Jaeger
+		{ 108,1 }, // Wildcat
+		{ 3,6 }, // Wolf
+		{ 71,2 }, // Faith
+		{ 54,1 }, // Bastille
+		{ 61,2 }, // Crash
+		{ 123,0 }, // Flynn
+		{ 54,0 }, // Vegas
+	},
+	{
+		{ 3, 9 }, // Sarge
+		{ 108,0 }, // Jaeger
+		{ 63,0 }, // Wildcat
+		{ 66,2 }, // Wolf
+		{ 84,1 }, // Faith
+		{ 69,13 }, // Bastille
+		{ 82,0 }, // Crash
+		{ 85,0 }, // Flynn
+		{ 54,3 }, // Vegas
+	},
+	{
+		{ 47, 1 }, // Sarge
+		{ 101,0 }, // Jaeger
+		{ 4,0 }, // Wildcat
+		{ 123,3 }, // Wolf
+		{ 0,1 }, // Faith
+		{ 69,18 }, // Bastille
+		{ 96,0 }, // Crash
+		{ 0,0 }, // Flynn
+		{ 72,0 }, // Vegas
+	},
+	{
+		{ 52, 2 }, // Sarge
+		{ 1,0 }, // Jaeger
+		{ 3,1 }, // Wildcat
+		{ 110,8 }, // Wolf
+		{ 1,3 }, // Faith
+		{ 69,10 }, // Bastille
+		{ 2,1 }, // Crash
+		{ 85, }, // Flynn
+		{ 73,7 }, // Vegas
+	},
+	{
+		{ 3, 13 }, // Sarge
+		{ 3,5 }, // Jaeger
+		{ 3,2 }, // Wildcat
+		{ 85,0 }, // Wolf
+		{ 2,2 }, // Faith
+		{ 71,0 }, // Bastille
+		{ 3,5 }, // Crash
+		{ 1,1 }, // Flynn
+		{ 75,4 }, // Vegas
+	},
+	{
+		{ 3, 14 }, // Sarge
+		{ 3,10 }, // Jaeger
+		{ 3,4 }, // Wildcat
+		{ 0,0 }, // Wolf
+		{ 2,0 }, // Faith
+		{ 61,0 }, // Bastille
+		{ 0,1 }, // Crash
+		{ 3,0 }, // Flynn
+		{ 61,0 }, // Vegas
+	},
+	{
+		{ 3, 14 }, // Sarge
+		{ 3,12 }, // Jaeger
+		{ 3,5 }, // Wildcat
+		{ 1,0 }, // Wolf
+		{ 3,4 }, // Faith
+		{ 123,11 }, // Bastille
+		{ 1,3 }, // Crash
+		{ 3,2 }, // Flynn
+		{ 61,1 }, // Vegas
+	},
+	{
+		{ 3, 16 }, // Sarge
+		{ 3,13 }, // Jaeger
+		{ 3,6 }, // Wildcat
+		{ 1,3 }, // Wolf
+		{ 3,7 }, // Faith
+		{ 123,7 }, // Bastille
+		{ 2,0 }, // Crash
+		{ 1,1 }, // Flynn
+		{ 61,2 }, // Vegas
+	},
+	{
+		{ 3, 17 }, // Sarge
+		{ 3,9 }, // Jaeger
+		{ 0,0 }, // Wildcat
+		{ 2,0 }, // Wolf
+		{ 3,3 }, // Faith
+		{ 83,0 }, // Bastille
+		{ 3,3 }, // Crash
+		{ 3,5 }, // Flynn
+		{ 63,0 }, // Vegas
+	},
+	{
+		{ 61, 1 }, // Sarge
+		{ 3,7 }, // Jaeger
+		{ 1,2 }, // Wildcat
+		{ 3,1 }, // Wolf
+		{ 3,8 }, // Faith
+		{ 84,1 }, // Bastille
+		{ 3,4 }, // Crash
+		{ 3,3 }, // Flynn
+		{ 112,1 }, // Vegas
+	},
+	{
+		{ 61, 2 }, // Sarge
+		{ 3,6 }, // Jaeger
+		{ 45,1 }, // Wildcat
+		{ 3,0 }, // Wolf
+		{ 3,0 }, // Faith
+		{ 87,0 }, // Bastille
+		{ 27,2 }, // Crash
+		{ 3,1 }, // Flynn
+		{ 112,0 }, // Vegas
+	},
+	{
+		{ 1, 1 }, // Sarge
+		{ 3,2 }, // Jaeger
+		{ 54,1 }, // Wildcat
+		{ 3,2 }, // Wolf
+		{ 3,9 }, // Faith
+		{ 98,1 }, // Bastille
+		{ 54,3 }, // Crash
+		{ 5,3 }, // Flynn
+		{ 88,0 }, // Vegas
+	},
+	{
+		{ 1, 3 }, // Sarge
+		{ 5,2 }, // Jaeger
+		{ 61,0 }, // Wildcat
+		{ 3,4 }, // Wolf
+		{ 54,2 }, // Faith
+		{ 99,0 }, // Bastille
+		{ 72,4 }, // Crash
+		{ 75,0 }, // Flynn
+		{ 99,0 }, // Vegas
+	},
+	{
+		{ 38, 2 }, // Sarge
+		{ 54,3 }, // Jaeger
+		{ 3,3 }, // Wildcat
+		{ 3,5 }, // Wolf
+		{ 54,3 }, // Faith
+		{ 2,2 }, // Bastille
+		{ 73,1 }, // Crash
+		{ 61,0 }, // Flynn
+		{ 102,0 }, // Vegas
+	},
+};
+
 bool CASW_MarineSpeech::ClientRequestChatter(int iChatterType, int iSubChatter)
 {
+	CASW_Marine_Profile *pProfile = m_pMarine->GetMarineResource()->GetProfile();
+	if ( !pProfile )
+	{
+		return false;
+	}
+
+	if ( iChatterType == -1 )
+	{
+		int nRandomSpeech = RandomInt( 0, g_nNumFlavorSpeech - 1 );
+		iChatterType = g_MarineFlavorSpeech[ nRandomSpeech ][ pProfile->GetVoiceType() ].uchChatterType;
+		iSubChatter = g_MarineFlavorSpeech[ nRandomSpeech ][ pProfile->GetVoiceType() ].uchSubChatter;
+	}
+
 	// todo: disallow some chatter types (misleading or annoying ones like onfire, infested, etc)
 	if (iChatterType < 0 || iChatterType >= NUM_CHATTER_LINES)
 	{
@@ -1015,13 +1175,6 @@ bool CASW_MarineSpeech::ClientRequestChatter(int iChatterType, int iSubChatter)
 		return false;
 	}
 
-	
-	CASW_Marine_Profile *pProfile = m_pMarine->GetMarineResource()->GetProfile();
-	if (!pProfile)
-	{
-		return false;
-	}
-
 	if (gpGlobals->curtime < GetTeamChatterTime())
 	{
 		return false;
@@ -1030,7 +1183,14 @@ bool CASW_MarineSpeech::ClientRequestChatter(int iChatterType, int iSubChatter)
 	//if (!TranslateChatter(iChatterType, pProfile))
 		//return false;
 
-	InternalPlayChatter(m_pMarine, GetConceptForChatter(iChatterType), ASW_CHATTER_TIMER_TEAM, iChatterType, iSubChatter);
+	// if marine doesn't have this line, then don't try playing it
+	const char *szChatter = pProfile->m_Chatter[iChatterType];
+	if (szChatter[0] == '\0')
+	{
+		return false;
+	}
+
+	InternalPlayChatter(m_pMarine, szChatter, ASW_CHATTER_TIMER_TEAM, iChatterType, iSubChatter);
 	return true;
 }
 

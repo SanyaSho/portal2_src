@@ -7,7 +7,6 @@
 
 #include <vgui/VGUI.h>
 #include <vgui_controls/Panel.h>
-#include "RosterPanel.h"
 #include <vgui/IImage.h>
 #include "igameevents.h"
 #include "asw_hud_minimap.h"

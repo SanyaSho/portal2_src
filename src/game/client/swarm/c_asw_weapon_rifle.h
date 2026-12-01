@@ -21,9 +21,11 @@ public:
 	virtual const char* GetTracerEffectName() { return "tracer_rifle"; }	// particle effect name
 	virtual const char* GetMuzzleEffectName() { return "muzzle_rifle"; }	// particle effect name
 
+	virtual const float GetAutoAimAmount() { return AUTOAIM_2DEGREES * 0.3f; }
 	virtual bool ShouldFlareAutoaim() { return true; }
 	virtual void SecondaryAttack();
 	virtual bool SupportsBayonet();
+	virtual bool HasSecondaryExplosive( void ) const { return true; }
 	virtual const Vector& GetBulletSpread( void )
 	{
 		static Vector cone = VECTOR_CONE_3DEGREES;

@@ -27,8 +27,9 @@ void PlayerListContainer::PerformLayout()
 {	
 	BaseClass::PerformLayout();
 
-	SetPos( ScreenWidth() * 0.15f, ScreenHeight() * 0.07f);
-	SetSize( ScreenWidth() * 0.7f, ScreenHeight() * 0.86f );
+	//SetPos( ScreenWidth() * 0.15f, ScreenHeight() * 0.07f);
+	//SetSize( ScreenWidth() * 0.7f, ScreenHeight() * 0.86f );
+	SetBounds( 0, 0, ScreenWidth(), ScreenHeight() );
 }
 
 // ================================== Frame version ==================================================
@@ -53,8 +54,9 @@ void PlayerListContainerFrame::PerformLayout()
 {
 	BaseClass::PerformLayout();
 
-	SetPos( ScreenWidth() * 0.15f, ScreenHeight() * 0.1f);
-	SetSize( ScreenWidth() * 0.7f, ScreenHeight() * 0.8f );
+	//SetPos( ScreenWidth() * 0.15f, ScreenHeight() * 0.1f);
+	//SetSize( ScreenWidth() * 0.7f, ScreenHeight() * 0.8f );
+	SetBounds( 0, 0, ScreenWidth(), ScreenHeight() );
 }
 
 void PlayerListContainerFrame::ApplySchemeSettings(vgui::IScheme *scheme)

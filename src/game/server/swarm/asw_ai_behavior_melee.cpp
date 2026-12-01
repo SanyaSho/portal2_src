@@ -371,7 +371,10 @@ void CAI_ASW_MeleeBehavior::HullAttack( float flDistance, float flDamage, float 
 	{
 		SetBehaviorParam( m_StatusParm, 1 );
 		// Play a random attack hit sound
-		GetOuter()->EmitSound( GetSymbolText( AttackHitSound ) );
+		if ( AttackHitSound != UTL_INVAL_SYMBOL )
+		{
+			GetOuter()->EmitSound( GetSymbolText( AttackHitSound ) );
+		}
 
 		// change our sequence to one with the hit in it
 		if ( !m_bSecondaryMelee && ( GetActivity() == ACT_MELEE_ATTACK1 ) )

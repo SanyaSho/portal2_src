@@ -12,8 +12,6 @@ class C_ASW_Button_Area : public C_ASW_Use_Area
 public:
 	C_ASW_Button_Area();
 
-	virtual void OnDataChanged( DataUpdateType_t updateType );
-
 	bool IsLocked() { return m_bIsLocked; }
 	int GetHackLevel() { return m_iHackLevel; }
 	bool IsDoorButton() { return m_bIsDoorButton; }
@@ -23,20 +21,20 @@ public:
 	
 	// accessors for icons
 	int GetLockedIconTextureID();
-	const char* GetLockedIconText() { return m_szLockedIconText; }
+	const char* GetLockedIconText() { return "#asw_requires_tech"; }
 	int GetOpenIconTextureID();
-	const char* GetOpenIconText() { return m_szOpenIconText; }
+	const char* GetOpenIconText() { return "#asw_open"; }
 	int GetCloseIconTextureID();
-	const char* GetCloseIconText() { return m_szCloseIconText; }
+	const char* GetCloseIconText() { return "#asw_close"; }
 	int GetUseIconTextureID();
-	const char* GetUseIconText() { return m_szUseIconText; }
+	const char* GetUseIconText() { return "#asw_use_panel"; }
 	int GetHackIconTextureID();
 	const char* GetHackIconText(C_ASW_Marine *pUser);
 	int GetNoPowerIconTextureID();
 	const char* GetNoPowerText();
 
 	virtual bool GetUseAction(ASWUseAction &action, C_ASW_Marine *pUser);
-	virtual void CustomPaint(int ix, int iy, int alpha) { }
+	virtual void CustomPaint(int ix, int iy, int alpha, vgui::Panel *pUseIcon ) { }
 	virtual C_BaseEntity* GetGlowEntity() { return m_hPanelProp.Get(); }
 
 	// traditional Swarm hacking
@@ -50,8 +48,6 @@ public:
 	bool HasPower() { return !m_bNoPower; }
 	bool IsWaitingForInput( void ) const { return m_bWaitingForInput; }
 	
-	CNetworkHandle( C_BaseEntity, m_hPanelProp );
-
 protected:
 	bool m_bIsLocked;
 	bool m_bNoPower;
@@ -62,33 +58,21 @@ protected:
 	C_ASW_Button_Area( const C_ASW_Button_Area & ); // not defined, not accessible		
 
 	// icons used to interact with buttons
-	char m_szLockedIconTexture[96];
-	char m_szLockedIconText[32];
 	static bool s_bLoadedLockedIconTexture;
 	static int s_nLockedIconTextureID;
 
-	char m_szOpenIconTexture[96];
-	char m_szOpenIconText[32];
 	static bool s_bLoadedOpenIconTexture;
 	static int s_nOpenIconTextureID;
 
-	char m_szCloseIconTexture[96];
-	char m_szCloseIconText[32];
 	static bool s_bLoadedCloseIconTexture;
 	static int s_nCloseIconTextureID;
 
-	char m_szUseIconTexture[96];
-	char m_szUseIconText[32];
 	static bool s_bLoadedUseIconTexture;
 	static int s_nUseIconTextureID;
 
-	char m_szHackIconTexture[96];
-	char m_szHackIconText[32];
 	static bool s_bLoadedHackIconTexture;
 	static int s_nHackIconTextureID;
 
-	char m_szNoPowerIconTexture[96];
-	char m_szNoPowerText[32];
 	static bool s_bLoadedNoPowerIconTexture;
 	static int s_nNoPowerIconTextureID;	
 };

@@ -47,7 +47,7 @@ BEGIN_PREDICTION_DATA( CASW_Weapon_Welder )
 	
 END_PREDICTION_DATA()
 
-LINK_ENTITY_TO_CLASS( asw_weapon_welder, CASW_Weapon_Welder );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_weapon_welder, ASW_Weapon_Welder );
 PRECACHE_WEAPON_REGISTER(asw_weapon_welder);
 
 #ifndef CLIENT_DLL
@@ -154,7 +154,7 @@ void CASW_Weapon_Welder::WeldDoor(bool bSeal)
 #ifdef CLIENT_DLL
 		pMarine->SetFacingPoint(vecFacingPoint, GetFireRate()*2.0f);
 #else
-		if ( !ASWGameRules()->IsMultiplayer() )
+		if ( gpGlobals->maxClients <= 1 )
 		{
 			pMarine->SetFacingPoint(vecFacingPoint, GetFireRate()*2.0f);
 		}
@@ -190,11 +190,29 @@ void CASW_Weapon_Welder::WeldDoor(bool bSeal)
 		//Msg( "Couldn't find door to weld\n" );
 	}
 
+	if ( pMarine->GetActiveWeapon() != this )
+	{
+		bool bAttack1, bAttack2, bReload, bOldReload, bOldAttack1;
+		GetButtons( bAttack1, bAttack2, bReload, bOldReload, bOldAttack1 );
+
+		if ( bAttack1 || bAttack2 || bReload || pMarine->GetCurrentMeleeAttack() )
+		{
+			bWelding = false;
+		}
+	}
+
 	if ( !bWelding )
 	{
 		m_iAutomaticWeldDirection = 0;
 		m_bShotDelayed = false;
 #ifdef GAME_DLL
+		if ( pMarine->GetMarineResource() )
+		{
+			pMarine->GetMarineResource()->m_hWeldingDoor = NULL;
+		}
+
+		m_pWeldDoor = NULL;
+
 		pMarine->OnWeldFinished();
 #endif
 		m_bIsFiring = false;
@@ -230,6 +248,8 @@ void CASW_Weapon_Welder::ItemPostFrame()
 			}
 
 			m_pWeldDoor = NULL;
+
+			pMarine->OnWeldFinished();
 			//Msg( "Clearing weld door as no marine\n" );
 		}
 		return BaseItemPostFrame();
@@ -249,15 +269,10 @@ void CASW_Weapon_Welder::ItemPostFrame()
 		}
 
 		float fSkillScale = MarineSkills()->GetHighestSkillValueNearby(pMarine->GetAbsOrigin(), ENGINEERING_AURA_RADIUS,
-				false, false, false, true, ASW_MARINE_SKILL_ENGINEERING, ASW_MARINE_SUBSKILL_ENGINEERING_WELDING);
-
-		if ( fSkillScale < 1.0 )
-		{
-			fSkillScale = 0.6f;
-		}
+				ASW_MARINE_SKILL_ENGINEERING, ASW_MARINE_SUBSKILL_ENGINEERING_WELDING);
 
 		CASW_Marine *pSkillMarine = MarineSkills()->GetLastSkillMarine();		
-		if ( pSkillMarine && pSkillMarine->GetMarineResource() )
+		if ( fSkillScale > 0.0f && pSkillMarine && pSkillMarine->GetMarineResource() )
 		{
 			pSkillMarine->m_fUsingEngineeringAura = gpGlobals->curtime;
 			m_pWeldDoor->m_fSkillMarineHelping = gpGlobals->curtime;
@@ -265,6 +280,11 @@ void CASW_Weapon_Welder::ItemPostFrame()
 		else
 		{
 			m_pWeldDoor->m_fSkillMarineHelping = 0;
+		}
+
+		if ( fSkillScale < 1.0 )
+		{
+			fSkillScale = 0.6f;
 		}
 
 		float fSealAmount = gpGlobals->frametime * fSkillScale;
@@ -291,6 +311,10 @@ void CASW_Weapon_Welder::ItemPostFrame()
 			{
 				m_bShotDelayed = false;
 #ifdef GAME_DLL
+				if ( pMarine->GetMarineResource() )
+				{
+					pMarine->GetMarineResource()->m_hWeldingDoor = NULL;
+				}
 				m_pWeldDoor = NULL;
 				pMarine->OnWeldFinished();
 #endif
@@ -303,9 +327,14 @@ void CASW_Weapon_Welder::ItemPostFrame()
 			{
 				m_bShotDelayed = false;
 #ifdef GAME_DLL
+				if ( pMarine->GetMarineResource() )
+				{
+					pMarine->GetMarineResource()->m_hWeldingDoor = NULL;
+				}
 				m_pWeldDoor = NULL;
 				pMarine->OnWeldFinished();
 #endif
+				m_bIsFiring = false;
 			}
 		}
 	}
@@ -435,7 +464,7 @@ void CASW_Weapon_Welder::UpdateDoorWeldingEffects( void )
 	}
 
 	C_ASW_Door* pDoor = GetMarine()->GetMarineResource()->m_hWeldingDoor.Get();
-	if ( !pDoor )
+	if ( !pDoor || pDoor->IsOpen() )
 	{
 		RemoveWeldingEffects();
 		StopWelderSound();
@@ -520,7 +549,7 @@ CSoundPatch *CASW_Weapon_Welder::GetWelderSound( void )
 		CPASAttenuationFilter filter( this );
 #else
 		CPASAttenuationFilter filter( this );
-		if (ASWGameRules()->IsMultiplayer())
+		if ( gpGlobals->maxClients > 1 )
 		{
 			CASW_Marine *pMarine = GetMarine();
 			if (pMarine)
@@ -554,7 +583,7 @@ void CASW_Weapon_Welder::StopWelderSound()
 		
 		CSoundEnvelopeController::GetController().SoundFadeOut( m_pWeldingSound, 0.1f, true );
 		m_pWeldingSound = NULL;
-		Msg( "Stopping welder sound\n" );
+		//Msg( "Stopping welder sound\n" );
 	}
 }
 
@@ -637,7 +666,7 @@ CASW_Door* CASW_Weapon_Welder::FindDoor()
 			if ( pDoorArea )
 			{
 				CASW_Door* pDoor = pDoorArea->GetASWDoor();
-				if ( pDoor )
+				if ( pDoor && pDoor->GetHealth() > 0 )
 				{
 					return pDoor;
 				}
@@ -656,6 +685,11 @@ CASW_Door* CASW_Weapon_Welder::FindDoor()
 			if ( pArea->Classify() == CLASS_ASW_DOOR_AREA )
 			{
 				CASW_Door_Area *pDoorArea = assert_cast<CASW_Door_Area*>( pArea );
+				CASW_Door* pDoor = pDoorArea->GetASWDoor();
+				if ( !pDoor || pDoor->GetHealth() <= 0 )
+				{
+					continue;
+				}
 
 				float flDist = GetAbsOrigin().DistTo( pArea->WorldSpaceCenter() );
 				if ( flDist < flClosestDist && pArea->CollisionProp()->IsPointInBounds( pMarine->WorldSpaceCenter() ) )
@@ -666,7 +700,6 @@ CASW_Door* CASW_Weapon_Welder::FindDoor()
 			}
 		}
 
-// 		CASW_Door_Area *pClosestArea = dynamic_cast<CASW_Door_Area*>( pMarine->m_hAreaToUse.Get() );
 		if ( pClosestArea )
 		{
 			CASW_Door* pDoor = pClosestArea->GetASWDoor();

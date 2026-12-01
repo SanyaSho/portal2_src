@@ -1,4 +1,4 @@
-//========= Copyright (c) 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -91,5 +91,5 @@ void RegisterUserMessages( void )
 	usermessages->Register( "ASWShowHoldoutWaveEnd", -1 );
 	usermessages->Register( "ShowObjectives", -1 );
 	usermessages->Register( "ASWBuzzerDeath", -1 );	
-	usermessages->Register( "ASWEggEffects", -1 );
+	usermessages->Register( "ASWEggEffects", -1 );	
 }

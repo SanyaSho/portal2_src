@@ -50,7 +50,7 @@ using namespace BaseModUI;
 static ConVar connect_lobby( "connect_lobby", "", FCVAR_HIDDEN, "Sets the lobby ID to connect to on start." );
 static ConVar ui_old_options_menu( "ui_old_options_menu", "0", FCVAR_HIDDEN, "Brings up the old tabbed options dialog from Keyboard/Mouse when set to 1." );
 static ConVar ui_play_online_browser( "ui_play_online_browser",
-#if defined( _DEMO ) && !defined( _GAMECONSOLE )
+#if defined( _DEMO ) && !defined( _X360 )
 									 "0",
 									 FCVAR_NONE,
 #else
@@ -58,6 +58,8 @@ static ConVar ui_play_online_browser( "ui_play_online_browser",
 									 FCVAR_RELEASE,
 #endif
 									 "Whether play online displays a browser or plain search dialog." );
+
+ConVar asw_show_all_singleplayer_maps( "asw_show_all_singleplayer_maps", "0", FCVAR_NONE, "If set, offline practice option on the main menu will show all maps." );
 
 void Demo_DisableButton( Button *pButton );
 void OpenGammaDialog( VPANEL parent );
@@ -245,25 +247,55 @@ void MainMenu::OnCommand( const char *command )
 	}
 	else if ( !Q_strcmp( command, "SoloPlay" ) )
 	{
-		KeyValues *pSettings = KeyValues::FromString(
-			"Settings",
-			" System { "
+		if ( !asw_show_all_singleplayer_maps.GetBool() )
+		{
+			KeyValues *pSettings = KeyValues::FromString(
+			"settings",
+			" system { "
 			" network offline "
 			" } "
-			" Game { "
-			" mode coop "
+			" game { "
+			" mode single_mission "
+			" campaign jacob "
+			" mission asi-jac1-landingbay_pract "
 			" } "
 			);
-		KeyValues::AutoDelete autodelete( pSettings );
+			KeyValues::AutoDelete autodelete( pSettings );
 
-		// TCR: We need to respect the default difficulty
-		pSettings->SetString( "Game/difficulty", GameModeGetDefaultDifficulty( pSettings->GetString( "Game/mode" ) ) );
+			pSettings->SetString( "Game/difficulty", GameModeGetDefaultDifficulty( pSettings->GetString( "Game/mode" ) ) );
 
-		g_pMatchFramework->CreateSession( pSettings );
+			g_pMatchFramework->CreateSession( pSettings );
+
+			// Automatically start the credits session, no configuration required
+			if ( IMatchSession *pMatchSession = g_pMatchFramework->GetMatchSession() )
+			{
+				pMatchSession->Command( KeyValues::AutoDeleteInline( new KeyValues( "Start" ) ) );
+			}
+		}
+		else
+		{
+			KeyValues *pSettings = KeyValues::FromString(
+				"Settings",
+				" System { "
+				" network offline "
+				" } "
+				" Game { "
+				" mode campaign "
+				" campaign jacob "
+				" mission asi-jac1-landingbay_01 "
+				" } "
+				);
+			KeyValues::AutoDelete autodelete( pSettings );
+
+			// TCR: We need to respect the default difficulty
+			pSettings->SetString( "Game/difficulty", GameModeGetDefaultDifficulty( pSettings->GetString( "Game/mode" ) ) );
+
+			g_pMatchFramework->CreateSession( pSettings );
+		}
 	}
 	else if ( !Q_strcmp( command, "DeveloperCommentary" ) )
 	{
-#ifdef _GAMECONSOLE
+#ifdef _X360
 		if ( XBX_GetNumGameUsers() > 1 )
 		{
 			GenericConfirmation* confirmation = 
@@ -304,7 +336,7 @@ void MainMenu::OnCommand( const char *command )
 		if ( CheckAndDisplayErrorIfNotLoggedIn() )
 			return;
 
-#ifdef _GAMECONSOLE
+#ifdef _X360
 		// If 360 make sure that the user is not a guest
 		if ( XBX_GetUserIsGuest( CBaseModPanel::GetSingleton().GetLastActiveUserId() ) )
 		{
@@ -318,7 +350,7 @@ void MainMenu::OnCommand( const char *command )
 
 			return;
 		}
-#endif //_GAMECONSOLE
+#endif //_X360
 		if ( m_ActiveControl )
 		{
 			m_ActiveControl->NavigateFrom( );
@@ -328,7 +360,7 @@ void MainMenu::OnCommand( const char *command )
 	}
 	else if ( !Q_strcmp( command, "FlmExtrasFlyoutCheck" ) )
 	{
-		if ( IsGameConsole() && CUIGameData::Get()->SignedInToLive() )
+		if ( IsX360() && CUIGameData::Get()->SignedInToLive() )
 			OnCommand( "FlmExtrasFlyout_Live" );
 		else
 			OnCommand( "FlmExtrasFlyout_Simple" );
@@ -336,7 +368,7 @@ void MainMenu::OnCommand( const char *command )
 	}
 	else if ( char const *szInviteType = StringAfterPrefix( command, "InviteUI_" ) )
 	{
-		if ( IsGameConsole() )
+		if ( IsX360() )
 		{
 			CUIGameData::Get()->OpenInviteUI( szInviteType );
 		}
@@ -371,7 +403,7 @@ void MainMenu::OnCommand( const char *command )
 	}
 	else if (!Q_strcmp(command, "Storage"))
 	{
-#ifdef _GAMECONSOLE
+#ifdef _X360
 		if ( XBX_GetUserIsGuest( iUserSlot ) )
 		{
 			CBaseModPanel::GetSingleton().PlayUISound( UISOUND_INVALID );
@@ -388,7 +420,7 @@ void MainMenu::OnCommand( const char *command )
 	}
 	else if (!Q_strcmp(command, "Credits"))
 	{
-#ifdef _GAMECONSOLE
+#ifdef _X360
 		if ( XBX_GetNumGameUsers() > 1 )
 		{
 			GenericConfirmation* confirmation = 
@@ -413,7 +445,7 @@ void MainMenu::OnCommand( const char *command )
 				" network offline "
 			" } "
 			" game { "
-				" mode coop "
+				" mode single_mission "
 			" } "
 			" options { "
 				" play credits "
@@ -450,7 +482,7 @@ void MainMenu::OnCommand( const char *command )
 			NavigateFrom();
 		}
 
-		if ( IsGameConsole() )
+		if ( IsX360() )
 		{
 			engine->ExecuteClientCmd( "demo_exit" );
 		}
@@ -500,7 +532,7 @@ void MainMenu::OnCommand( const char *command )
 	}
 	else if (!Q_strcmp(command, "ActivateAttractScreen"))
 	{
-		if ( IsGameConsole() )
+		if ( IsX360() )
 		{
 			Close();
 			CBaseModPanel::GetSingleton().CloseAllWindows();
@@ -572,6 +604,11 @@ void MainMenu::OnCommand( const char *command )
 			CBaseModPanel::GetSingleton().OpenWindow(WT_KEYBOARDMOUSE, this, true );
 		}
 	}
+	else if( Q_stricmp( "#L4D360UI_Controller_Edit_Keys_Buttons", command ) == 0 )
+	{
+		FlyoutMenu::CloseActiveMenu();
+		CBaseModPanel::GetSingleton().OpenKeyBindingsDialog( this );
+	}
 	else if (!Q_strcmp(command, "MultiplayerSettings"))
 	{
 		if ( ui_old_options_menu.GetBool() )
@@ -639,12 +676,58 @@ void MainMenu::OnCommand( const char *command )
 	{
 		CBaseModPanel::GetSingleton().OpenWindow( WT_ADDONS, this, true );
 	}
+	else if( !Q_strcmp( command, "CreateGame" ) )
+	{
+		KeyValues *pSettings = KeyValues::FromString(
+			"settings",
+			" system { "
+			" network LIVE "
+			" access public "
+			" } "
+			" game { "
+			" mode = "
+			" campaign = "
+			" mission = "
+			" } "
+			" options { "
+			" action create "
+			" } "
+			);
+		KeyValues::AutoDelete autodelete( pSettings );
+
+		char const *szGameMode = "campaign";
+		pSettings->SetString( "game/mode", szGameMode );
+		pSettings->SetString( "game/campaign", "jacob" );
+		pSettings->SetString( "game/mission", "asi-jac1-landingbay_01" );
+
+		if ( !CUIGameData::Get()->SignedInToLive() )
+		{
+			pSettings->SetString( "system/network", "lan" );
+			pSettings->SetString( "system/access", "public" );
+		}
+
+		if ( StringHasPrefix( szGameMode, "team" ) )
+		{
+			pSettings->SetString( "system/netflag", "teamlobby" );
+		}
+// 		else if ( !Q_stricmp( "custommatch", m_pDataSettings->GetString( "options/action", "" ) ) )
+// 		{
+// 			pSettings->SetString( "system/access", "public" );
+// 		}
+
+		// TCR: We need to respect the default difficulty
+		pSettings->SetString( "game/difficulty", GameModeGetDefaultDifficulty( szGameMode ) );
+
+		CBaseModPanel::GetSingleton().PlayUISound( UISOUND_ACCEPT );
+		CBaseModPanel::GetSingleton().CloseAllWindows();
+		CBaseModPanel::GetSingleton().OpenWindow( WT_GAMESETTINGS, NULL, true, pSettings );
+	}
 	else
 	{
 		const char *pchCommand = command;
 		if ( !Q_strcmp(command, "FlmOptionsFlyout") )
 		{
-#ifdef _GAMECONSOLE
+#ifdef _X360
 			if ( XBX_GetPrimaryUserIsGuest() )
 			{
 				pchCommand = "FlmOptionsGuestFlyout";
@@ -769,7 +852,7 @@ void MainMenu::OnKeyCodePressed( KeyCode code )
 		}
 
 	case KEY_XBUTTON_BACK:
-#ifdef _GAMECONSOLE
+#ifdef _X360
 		if ( XBX_GetNumGameUsers() > 1 )
 		{
 			OnCommand( "DisableSplitscreen" );
@@ -778,7 +861,7 @@ void MainMenu::OnKeyCodePressed( KeyCode code )
 		break;
 
 	case KEY_XBUTTON_INACTIVE_START:
-#ifdef _GAMECONSOLE
+#ifdef _X360
 		if ( !XBX_GetPrimaryUserIsGuest() &&
 			 userId != (int) XBX_GetPrimaryUserId() &&
 			 userId >= 0 &&
@@ -874,7 +957,7 @@ void MainMenu::OnOpen()
 
 	SetFooterState();
 
-#ifndef _GAMECONSOLE
+#ifndef _X360
 	bool bSteamCloudVisible = false;
 
 	{
@@ -903,7 +986,7 @@ void MainMenu::RunFrame()
 }
 
 //=============================================================================
-#ifdef _GAMECONSOLE
+#ifdef _X360
 void MainMenu::Activate()
 {
 	BaseClass::Activate();
@@ -922,7 +1005,7 @@ void MainMenu::SetFooterState()
 	if ( footer )
 	{
 		CBaseModFooterPanel::FooterButtons_t buttons = FB_ABUTTON;
-#if defined( _GAMECONSOLE )
+#if defined( _X360 )
 		if ( XBX_GetPrimaryUserIsGuest() == 0 )
 		{
 			buttons |= FB_XBUTTON;
@@ -942,7 +1025,15 @@ void MainMenu::ApplySchemeSettings( IScheme *pScheme )
 
 	const char *pSettings = "Resource/UI/BaseModUI/MainMenu.res";
 
-#if !defined( _GAMECONSOLE )
+#if !defined( _X360 )
+	if ( !g_pMatchFramework->GetMatchSystem() )
+	{
+		Msg( "BAD!\n" );
+	}
+	if ( !g_pMatchFramework->GetMatchSystem()->GetPlayerManager() )
+	{
+		Msg( "BAD PLAYER MANAGER!\n" );
+	}
 	if ( !g_pMatchFramework->GetMatchSystem()->GetPlayerManager()->GetLocalPlayer( 0 ) )
 	{
 		pSettings = "Resource/UI/BaseModUI/MainMenuStub.res";
@@ -954,13 +1045,13 @@ void MainMenu::ApplySchemeSettings( IScheme *pScheme )
 	BaseModHybridButton *button = dynamic_cast< BaseModHybridButton* >( FindChildByName( "BtnPlaySolo" ) );
 	if ( button )
 	{
-#ifdef _GAMECONSOLE
+#ifdef _X360
 		button->SetText( ( XBX_GetNumGameUsers() > 1 ) ? ( "#L4D360UI_MainMenu_PlaySplitscreen" ) : ( "#L4D360UI_MainMenu_PlaySolo" ) );
 		button->SetHelpText( ( XBX_GetNumGameUsers() > 1 ) ? ( "#L4D360UI_MainMenu_OfflineCoOp_Tip" ) : ( "#L4D360UI_MainMenu_PlaySolo_Tip" ) );
 #endif
 	}
 
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	if ( !XBX_GetPrimaryUserIsGuest() )
 	{
 		wchar_t wszListText[ 128 ];
@@ -1050,7 +1141,7 @@ void MainMenu::ApplySchemeSettings( IScheme *pScheme )
 
 	SetFooterState();
 
-	if ( IsGameConsole() )
+	if ( IsX360() )
 	{		
 		GameModes *pGameModes =  dynamic_cast< GameModes* >( FindChildByName( "BtnGameModes" ) );	
 		if ( pGameModes )
@@ -1081,13 +1172,13 @@ void MainMenu::ApplySchemeSettings( IScheme *pScheme )
 		}
 	}
 
-#if defined( _GAMECONSOLE ) && defined( _DEMO )
+#if defined( _X360 ) && defined( _DEMO )
 	SetControlVisible( "BtnExtras", !engine->IsDemoHostedFromShell() );
 	SetControlVisible( "BtnQuit", engine->IsDemoHostedFromShell() );
 #endif
 
 	// CERT CATCH ALL JUST IN CASE!
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	bool bAllUsersCorrectlySignedIn = ( XBX_GetNumGameUsers() > 0 );
 	for ( int k = 0; k < ( int ) XBX_GetNumGameUsers(); ++ k )
 	{
@@ -1131,7 +1222,7 @@ void MainMenu::AcceptCommentaryRulesCallback()
 				" network offline "
 			" } "
 			" game { "
-				" mode coop "
+				" mode single_mission "
 			" } "
 			" options { "
 				" play commentary "
@@ -1169,7 +1260,7 @@ void MainMenu::AcceptVersusSoftLockCallback()
 }
 
 
-#ifndef _GAMECONSOLE
+#ifndef _X360
 CON_COMMAND_F( openserverbrowser, "Opens server browser", 0 )
 {
 	bool isSteam = IsPC() && steamapicontext->SteamFriends() && steamapicontext->SteamUtils();
@@ -1188,7 +1279,7 @@ CON_COMMAND_F( openserverbrowser, "Opens server browser", 0 )
 
 #ifdef INFESTED_DLL
 		KeyValues *pSchemeKV = new KeyValues( "SetCustomScheme" );
-		pSchemeKV->SetString( "SchemeName", "SwarmFrameScheme" );
+		pSchemeKV->SetString( "SchemeName", "SwarmServerBrowserScheme" );
 		g_VModuleLoader.PostMessageToAllModules( pSchemeKV );
 #endif
 	}

@@ -15,9 +15,9 @@
 #include "tier1/keyvalues.h"
 #include "tier1/fmtstr.h"
 
-#ifndef _GAMECONSOLE
+#ifndef _X360
 #include "steam/steam_api.h"
-#endif // _GAMECONSOLE
+#endif // _X360
 
 #include "matchmaking/imatchframework.h"
 #include "matchmaking/imatchsystem.h"
@@ -172,7 +172,7 @@ public:
 
 	bool IsXUIOpen();
 
-	void OpenWaitScreen( const char * messageText, float minDisplayTime = 3.0f, KeyValues *pSettings = NULL );
+	void OpenWaitScreen( const char * messageText, float minDisplayTime = 3.0f, KeyValues *pSettings = NULL, float maxDisplayTime = 0.0f );
 	void UpdateWaitPanel( const char * messageText, float minDisplayTime = 3.0f );
 	void UpdateWaitPanel( const wchar_t * messageText, float minDisplayTime = 3.0f );
 	void CloseWaitScreen( vgui::Panel * callbackPanel, const char * messageName );
@@ -184,7 +184,7 @@ public:
 	vgui::IImage * GetAvatarImage( XUID playerID );
 	char const * GetPlayerName( XUID playerID, char const *szPlayerNameSpeculative );
 
-#if !defined( _GAMECONSOLE ) && !defined( NO_STEAM )
+#if !defined( _X360 ) && !defined( NO_STEAM )
 	STEAM_CALLBACK( CUIGameData, Steam_OnPersonaStateChanged, PersonaStateChange_t, m_CallbackPersonaStateChanged );
 #endif
 

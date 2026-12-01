@@ -88,10 +88,13 @@ public:
 	bool FInViewCone( const Vector &vecSpot );
 	bool Knockback(Vector vecForce);
 	virtual int DrawDebugTextOverlays();
+	virtual void SetDefaultEyeOffset();
 
 	// make the aliens wake up when a marine gets within a certain distance
 	void UpdateSleepState( bool bInPVS );
 	void UpdateEfficiency( bool bInPVS );
+	virtual void UpdateOnRemove();
+	bool m_bRegisteredAsAwake;
 	float m_fLastSleepCheckTime;
 	bool m_bVisibleWhenAsleep;
 	
@@ -150,6 +153,7 @@ public:
 	virtual bool CanBecomeRagdoll( void );
 	bool m_bTimeToRagdoll;
 	bool m_bNeverRagdoll;		// set this to true if you only want the alien to die by gibbing or fancy animation - they will never ragdoll
+	bool m_bNeverInstagib;		// set this to true if you never want the alien to instagib - make sur eyou have another method of dying or it will fall back to instagib
 	float m_fFancyDeathChance;
 	virtual bool CanDoFancyDeath( void );
 	virtual bool HasDeadBodyGroup() { return false; };
@@ -209,7 +213,7 @@ public:
 	virtual void GatherConditions();
 	virtual void IgnoreMarines(bool bIgnoreMarines);
 	virtual void MoveAside();
-	virtual void ASW_Ignite( float flFlameLifetime, float flSize, CBaseEntity *pAttacker );
+	virtual void ASW_Ignite( float flFlameLifetime, float flSize, CBaseEntity *pAttacker, CBaseEntity *pDamagingWeapon = NULL );
 	virtual void Ignite( float flFlameLifetime, bool bNPCOnly = true, float flSize = 0.0f, bool bCalledByLevelDesigner = false );
 	virtual void Extinguish();
 	virtual void ElectroStun( float flStunTime );
@@ -227,6 +231,7 @@ public:
 	// burrowing
 	bool		m_bStartBurrowed;
 	void	Unburrow( void );
+	void	CheckForBlockingTraps();
 	void	ClearBurrowPoint( const Vector &origin );
 	void	LookupBurrowActivities();
 	float	m_flBurrowTime;

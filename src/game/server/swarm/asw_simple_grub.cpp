@@ -77,9 +77,11 @@ void CASW_Simple_Grub::Precache()
 	PrecacheModel( SWARM_GRUB_MODEL );
 	PrecacheModel( "Models/Swarm/Grubs/GrubGib4.mdl" );
 
-	PrecacheScriptSound("ASW_Parasite.Death");
+	PrecacheScriptSound("ASW_Grub.Pain");
 	PrecacheScriptSound("ASW_Parasite.Attack");
 	PrecacheScriptSound("ASW_Parasite.Idle");
+	PrecacheParticleSystem( "grub_death" );
+	PrecacheParticleSystem( "grub_death_fire" );
 }
 
 // =========================================
@@ -112,7 +114,7 @@ void CASW_Simple_Grub::PainSound( const CTakeDamageInfo &info )
 {
 	if (gpGlobals->curtime > m_fNextPainSound)
 	{
-		EmitSound("ASW_Parasite.Death");
+		EmitSound("ASW_Grub.Pain");
 		m_fNextPainSound = gpGlobals->curtime + 0.5f;
 	}
 }

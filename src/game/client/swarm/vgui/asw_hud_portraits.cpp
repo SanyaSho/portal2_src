@@ -38,14 +38,13 @@ extern ConVar asw_draw_hud;
 ConVar asw_portraits_border("asw_portraits_border", "8", 0, "Black border around HUD portraits");
 ConVar asw_portraits_border_shrink("asw_portraits_border_shrink", "0.5f", 0, "How much of the border is applied to the actual size of the portrait.");
 ConVar asw_portraits_hide( "asw_portraits_hide", "0", FCVAR_NONE );
-extern ConVar asw_tutorial;
 
 //DECLARE_HUDELEMENT( CASWHudPortraits );
 
 CASWHudPortraits::CASWHudPortraits( const char *pElementName ) : CASW_HudElement( pElementName ), CHudNumericDisplay(NULL, "ASWHudPortraits")
 {
 	SetHiddenBits( HIDEHUD_REMOTE_TURRET );
-	vgui::HScheme scheme = vgui::scheme()->LoadSchemeFromFile("resource/SwarmScheme.res", "SwarmScheme");
+	vgui::HScheme scheme = vgui::scheme()->LoadSchemeFromFile("resource/SwarmSchemeNew.res", "SwarmSchemeNew");
 	SetScheme(scheme);
 
 	m_iNumMyMarines = 0;

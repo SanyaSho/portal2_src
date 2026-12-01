@@ -28,7 +28,7 @@ public:
 
 	// IASW_Server_Usable_Entity
 	virtual CBaseEntity* GetEntity() = 0;
-	virtual void ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton ) = 0;
+	virtual void ActivateUseIcon( CASW_Marine* pMarine, int nHoldType ) = 0;
 	virtual bool IsUsable(CBaseEntity *pUser) = 0;
 	virtual bool RequirementsMet( CBaseEntity *pUser ) { return true; }
 	virtual void MarineStartedUsing(CASW_Marine* pMarine) = 0;

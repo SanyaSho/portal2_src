@@ -2,14 +2,6 @@
 {
 	"ManagedPanel"
 	{
-		"Name"		"ASW_Ninja"
-		"ParentClass"		"vgui::EditablePanel"
-		"SourceFile"		"swarm/vgui/asw_ninja.cpp"
-		"HeaderFile"		"swarm/vgui/asw_ninja.h"
-		"ResFile"		"resource/ui/asw_ninja.res"
-	}
-	"ManagedPanel"
-	{
 		"Name"		"ExperienceReport"
 		"ParentClass"		"vgui::EditablePanel"
 		"SourceFile"		"swarm/vgui/experience_report.cpp"
@@ -183,5 +175,53 @@
 		"SourceFile"		"swarm/vgui/nb_select_save_entry.cpp"
 		"HeaderFile"		"swarm/vgui/nb_select_save_entry.h"
 		"ResFile"		"resource/ui/nb_select_save_entry.res"
+	}
+	"ManagedPanel"
+	{
+		"Name"		"NB_Button"
+		"ParentClass"		"vgui::Button"
+		"SourceFile"		"swarm/vgui/nb_button.cpp"
+		"HeaderFile"		"swarm/vgui/nb_button.h"
+		"ResFile"		"resource/ui/nb_button.res"
+	}
+	"ManagedPanel"
+	{
+		"Name"		"NB_Campaign_Map"
+		"ParentClass"		"vgui::EditablePanel"
+		"SourceFile"		"swarm/vgui/nb_campaign_map.cpp"
+		"HeaderFile"		"swarm/vgui/nb_campaign_map.h"
+		"ResFile"		"resource/ui/nb_campaign_map.res"
+	}
+	"ManagedPanel"
+	{
+		"Name"		"NB_Campaign_Mission_Details"
+		"ParentClass"		"vgui::EditablePanel"
+		"SourceFile"		"swarm/vgui/nb_campaign_mission_details.cpp"
+		"HeaderFile"		"swarm/vgui/nb_campaign_mission_details.h"
+		"ResFile"		"resource/ui/nb_campaign_mission_details.res"
+	}
+	"ManagedPanel"
+	{
+		"Name"		"NB_Commander_List"
+		"ParentClass"		"vgui::EditablePanel"
+		"SourceFile"		"swarm/vgui/nb_commander_list.cpp"
+		"HeaderFile"		"swarm/vgui/nb_commander_list.h"
+		"ResFile"		"resource/ui/nb_commander_list.res"
+	}
+	"ManagedPanel"
+	{
+		"Name"		"NB_Commander_List_Entry"
+		"ParentClass"		"vgui::EditablePanel"
+		"SourceFile"		"swarm/vgui/nb_commander_list_entry.cpp"
+		"HeaderFile"		"swarm/vgui/nb_commander_list_entry.h"
+		"ResFile"		"resource/ui/nb_commander_list_entry.res"
+	}
+	"ManagedPanel"
+	{
+		"Name"		"NB_Weapon_Unlocked"
+		"ParentClass"		"vgui::EditablePanel"
+		"SourceFile"		"swarm/vgui/nb_weapon_unlocked.cpp"
+		"HeaderFile"		"swarm/vgui/nb_weapon_unlocked.h"
+		"ResFile"		"resource/ui/nb_weapon_unlocked.res"
 	}
 }

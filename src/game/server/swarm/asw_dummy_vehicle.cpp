@@ -105,8 +105,11 @@ CASW_Marine* CASW_Dummy_Vehicle::ASWGetDriver()
 	return dynamic_cast<CASW_Marine*>(m_hDriver.Get());
 }
 
-void CASW_Dummy_Vehicle::ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton )
+void CASW_Dummy_Vehicle::ActivateUseIcon( CASW_Marine* pMarine, int nHoldType )
 {
+	if ( nHoldType == ASW_USE_HOLD_START )
+		return;
+
 	if ( pMarine )
 	{
 		if ( pMarine->IsInVehicle() )

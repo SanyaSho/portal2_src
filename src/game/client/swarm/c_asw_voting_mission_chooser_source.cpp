@@ -51,6 +51,7 @@ void C_ASW_Voting_Mission_Chooser_Source::ResetCurrentPage()
 	m_iNumCampaignSlots = -1;
 	m_nSaveOffset = -1;
 	m_iNumSavedSlots = -1;
+	m_nCampaignIndex = -1;
 }
 
 void C_ASW_Voting_Mission_Chooser_Source::RefreshSavedCampaigns()
@@ -58,13 +59,29 @@ void C_ASW_Voting_Mission_Chooser_Source::RefreshSavedCampaigns()
 	// need to tell the server to refresh his list? or don't support this with voting
 }
 
+void C_ASW_Voting_Mission_Chooser_Source::FindMissionsInCampaign( int iCampaignIndex, int nMissionOffset, int iNumSlots )
+{
+	if (nMissionOffset != m_nMissionOffset || iNumSlots != m_iNumMissionSlots || iCampaignIndex != m_nCampaignIndex )
+	{
+		m_nMissionOffset = nMissionOffset;
+		m_iNumMissionSlots = iNumSlots;
+		m_bRequireOverview = true;
+		m_nCampaignIndex = iCampaignIndex;
+		// tell the server our new page/slots/overview settings, so he can update the networked strings appropriately
+		char buffer[64];
+		Q_snprintf(buffer,sizeof(buffer), "cl_vcampmaplist %d %d", iCampaignIndex, nMissionOffset);
+		engine->ClientCmd(buffer);
+	}
+}
+
 void C_ASW_Voting_Mission_Chooser_Source::FindMissions(int nMissionOffset, int iNumSlots, bool bRequireOverview)
 {
-	if (nMissionOffset != m_nMissionOffset || iNumSlots != m_iNumMissionSlots || bRequireOverview != m_bRequireOverview)
+	if (nMissionOffset != m_nMissionOffset || iNumSlots != m_iNumMissionSlots || bRequireOverview != m_bRequireOverview || m_nCampaignIndex != -1 )
 	{
 		m_nMissionOffset = nMissionOffset;
 		m_iNumMissionSlots = iNumSlots;
 		m_bRequireOverview = bRequireOverview;
+		m_nCampaignIndex = -1;
 		// tell the server our new page/slots/overview settings, so he can update the networked strings appropriately
 		char buffer[64];
 		Q_snprintf(buffer,sizeof(buffer), "cl_vmaplist %d", nMissionOffset);
@@ -131,6 +148,12 @@ int C_ASW_Voting_Mission_Chooser_Source::GetNumMissions(bool bRequireOverview)
 		return m_hVotingMission->m_iNumMissions;
 	}
 	return 0;
+}
+
+int C_ASW_Voting_Mission_Chooser_Source::GetNumMissionsInCampaign( int nCampaignIndex )
+{
+	Assert( m_nCampaignIndex == nCampaignIndex );
+	return GetNumMissions( true );
 }
 
 int C_ASW_Voting_Mission_Chooser_Source::GetNumCampaigns()

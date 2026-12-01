@@ -6,6 +6,9 @@
 	#include "c_asw_marine.h"
 	#include "fx.h"
 	#include "soundenvelope.h"
+	#include "c_te_effect_dispatch.h"
+	#include "c_user_message_register.h"
+	#include "c_asw_fx.h"
 	#define CASW_Marine C_ASW_Marine
 #else
 	#include "EntityFlame.h"
@@ -21,6 +24,8 @@
 #include "asw_remote_turret_shared.h"
 #include "ammodef.h"
 #include "fmtstr.h"
+#include "effect_dispatch_data.h"
+#include "particle_parse.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -46,7 +51,7 @@ BEGIN_NETWORK_TABLE( CASW_Remote_Turret, DT_ASW_Remote_Turret )
 #endif
 END_NETWORK_TABLE()
 
-LINK_ENTITY_TO_CLASS( asw_remote_turret, CASW_Remote_Turret );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_remote_turret, ASW_Remote_Turret );
 PRECACHE_WEAPON_REGISTER(asw_remote_turret);
 
 #define ASW_REMOTE_TURRET_MODEL "models/swarm/SentryGun/remoteturret.mdl"
@@ -110,7 +115,7 @@ void CASW_Remote_Turret::Precache()
 {
 	PrecacheModel(ASW_REMOTE_TURRET_MODEL);
 	PrecacheScriptSound("ASW_Sentry.Fire");
-	PrecacheScriptSound("ASW_Sentry.TurnLoop");
+	PrecacheScriptSound("ASW_Sentry.Turn");
 
 	BaseClass::Precache();
 }
@@ -421,9 +426,16 @@ void CASW_Remote_Turret::FireTurret(CBasePlayer *pPlayer)
 	FireBulletsInfo_t info(1, vecShootOrigin, vecShootDir, GetBulletSpread(), asw_weapon_max_shooting_distance.GetFloat(), m_iAmmoType);
 	info.m_flDamage = GetSentryDamage();
 	info.m_pAttacker = this;
+	info.m_iTracerFreq = 1;
 	FireBullets(info);
 	EmitSound("ASW_Sentry.Fire");
-	DoMuzzleFlash();
+
+	CEffectData	data;
+	data.m_vOrigin = GetAbsOrigin();
+	CPASFilter filter( data.m_vOrigin );
+	DispatchParticleEffect( "muzzle_sentrygun", PATTACH_POINT_FOLLOW, this, "muzzle", false, -1, &filter );
+
+	//DoMuzzleFlash();
 #ifdef CLIENT_DLL
 	//FX_MicroExplosion(vecShootOrigin, Vector(0,0,1));
 #else
@@ -668,3 +680,68 @@ int CASW_Remote_Turret::GetSentryDamage()
 
 	return 25.0f - ((ASWGameRules()->GetMissionDifficulty() - 5.0f) * 0.75f);
 }
+
+#ifdef CLIENT_DLL
+extern void ASWDoParticleTracer( const char *pTracerEffectName, const Vector &vecStart, const Vector &vecEnd, bool bRedTracer, int iAttributeEffects = 0 );
+#endif
+
+void CASW_Remote_Turret::MakeTracer( const Vector &vecTracerSrc, const trace_t &tr, int iTracerType )
+{
+#ifdef GAME_DLL
+	CBroadcastRecipientFilter filter;
+	if ( gpGlobals->maxClients <= 1 )
+	{
+		filter.SetIgnorePredictionCull( true );
+	}
+	const char* szTracer = "ASWRemoteTurretTracer";
+	UserMessageBegin( filter, szTracer );
+	WRITE_SHORT( entindex() );
+	WRITE_FLOAT( tr.endpos.x );
+	WRITE_FLOAT( tr.endpos.y );
+	WRITE_FLOAT( tr.endpos.z );
+	MessageEnd();
+#else
+	ASWRemoteTurretTracer( tr.endpos );
+#endif
+}
+
+#ifdef CLIENT_DLL
+void __MsgFunc_ASWRemoteTurretTracer( bf_read &msg )
+{
+	int iSentry = msg.ReadShort();		
+	CASW_Remote_Turret *pSentry = dynamic_cast<CASW_Remote_Turret*>( ClientEntityList().GetEnt( iSentry ) );
+
+	Vector vecEnd;
+	vecEnd.x = msg.ReadFloat();
+	vecEnd.y = msg.ReadFloat();
+	vecEnd.z = msg.ReadFloat();
+
+	if ( pSentry )
+	{
+		pSentry->ASWRemoteTurretTracer( vecEnd );
+	}
+}
+USER_MESSAGE_REGISTER( ASWRemoteTurretTracer );
+
+void CASW_Remote_Turret::ASWRemoteTurretTracer( const Vector &vecEnd )
+{
+	MDLCACHE_CRITICAL_SECTION();
+	Vector vecStart;
+	QAngle vecAngles;
+
+	if ( IsDormant() )
+		return;
+
+	C_BaseAnimating::PushAllowBoneAccess( true, false, "remoteturret" );
+
+	// Get the muzzle origin
+	if ( !GetAttachment( GetMuzzleAttachment(), vecStart, vecAngles ) )
+	{
+		return;
+	}
+
+	ASWDoParticleTracer( "tracer_autogun", vecStart, vecEnd, false );
+
+	C_BaseAnimating::PopBoneAccess( "remoteturret" );
+}
+#endif

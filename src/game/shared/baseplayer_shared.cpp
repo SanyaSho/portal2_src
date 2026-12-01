@@ -59,7 +59,7 @@
 #include "igamemovement.h"
 
 
-#if defined( PORTAL2 ) || !defined( CLIENT_DLL )
+#if defined( PORTAL2 )
 #include "portal2/portal_grabcontroller_shared.h"
 #endif
 
@@ -2273,6 +2273,7 @@ bool CBasePlayer::ClearUseEntity()
 
 		// Stop controlling the train/object
 		// TODO: Send HUD Update
+#if defined ( PORTAL2 )
 		CPlayerPickupController *pPickup = (CPlayerPickupController*)GetUseEntity();
 		Assert( pPickup );
 		if ( pPickup )
@@ -2283,6 +2284,9 @@ bool CBasePlayer::ClearUseEntity()
 				return true;
 			}
 		}
+#else
+		GetUseEntity()->Use( this, this, USE_OFF, 0 );
+#endif // PORTAL2
 	}
 
 	return false;

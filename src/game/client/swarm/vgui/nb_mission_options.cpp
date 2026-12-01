@@ -6,6 +6,8 @@
 #include "asw_gamerules.h"
 #include "c_asw_game_resource.h"
 #include "c_asw_player.h"
+#include "nb_header_footer.h"
+#include "nb_button.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -13,13 +15,7 @@
 CNB_Mission_Options::CNB_Mission_Options( vgui::Panel *parent, const char *name ) : BaseClass( parent, name )
 {
 	// == MANAGED_MEMBER_CREATION_START: Do not edit by hand ==
-	m_pTitle = new vgui::Label( this, "Title", "" );
-	m_pBackground = new vgui::Panel( this, "Background" );
-	m_pTopBar = new vgui::Panel( this, "TopBar" );
-	m_pTopBarLine = new vgui::Panel( this, "TopBarLine" );
-	m_pBottomBar = new vgui::Panel( this, "BottomBar" );
-	m_pBottomBarLine = new vgui::Panel( this, "BottomBarLine" );
-	m_pBackButton = new vgui::Button( this, "BackButton", "", this, "BackButton" );
+	m_pHeaderFooter = new CNB_Header_Footer( this, "HeaderFooter" );
 	m_pDifficultyUpButton = new vgui::Button( this, "DifficultyUpButton", "", this, "DifficultyUpButton" );
 	m_pDifficultyDownButton = new vgui::Button( this, "DifficultyDownButton", "", this, "DifficultyDownButton" );
 	m_pDifficultyTitle = new vgui::Label( this, "DifficultyTitle", "" );
@@ -28,7 +24,10 @@ CNB_Mission_Options::CNB_Mission_Options( vgui::Panel *parent, const char *name 
 	m_pStyleTitle = new vgui::Label( this, "StyleTitle", "" );
 	m_pStyleLabel = new vgui::Label( this, "StyleLabel", "" );
 	// == MANAGED_MEMBER_CREATION_END ==
+	m_pBackButton = new CNB_Button( this, "BackButton", "", this, "BackButton" );
 	
+	m_pHeaderFooter->SetTitle( "#nb_mission_settings" );
+
 	m_pGameStyle[0] = new vgui::Button( this, "GameStyleButton0", "", this, "GameStyleButton0" );
 	m_pGameStyle[1] = new vgui::Button( this, "GameStyleButton1", "", this, "GameStyleButton1" );
 	m_pGameStyle[2] = new vgui::Button( this, "GameStyleButton2", "", this, "GameStyleButton2" );
@@ -71,6 +70,8 @@ void CNB_Mission_Options::OnThink()
 			m_pSkillLevelLabel->SetText("#asw_difficulty_hard");
 		else if (m_iLastSkillLevel == 1)
 			m_pSkillLevelLabel->SetText("#asw_difficulty_easy");
+		else if (m_iLastSkillLevel == 5)
+			m_pSkillLevelLabel->SetText("#asw_difficulty_imba");
 		else 
 			m_pSkillLevelLabel->SetText("#asw_difficulty_normal");
 
@@ -81,6 +82,7 @@ void CNB_Mission_Options::OnThink()
 		case 2: m_pSkillDescriptionLabel->SetText("#asw_difficulty_chooser_normald"); break;
 		case 3: m_pSkillDescriptionLabel->SetText("#asw_difficulty_chooser_hardd"); break;
 		case 4: m_pSkillDescriptionLabel->SetText("#asw_difficulty_chooser_insaned"); break;
+		case 5: m_pSkillDescriptionLabel->SetText("#asw_difficulty_chooser_imbad"); break;
 		default: m_pSkillDescriptionLabel->SetText("???"); break;
 		}
 

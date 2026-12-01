@@ -13,7 +13,7 @@
 #include "c_physicsprop.h"
 #include "iasw_client_aim_target.h"
 #include "object_motion_blur_effect.h"
-
+#include "asw_shareddefs.h"
 
 class CNewParticleEffect;
 
@@ -36,6 +36,8 @@ public:
 
 	// asw
 	virtual void OnDataChanged( DataUpdateType_t updateType );
+
+	virtual Class_T		Classify( void ) { return (Class_T) CLASS_ASW_PHYSICS_PROP; }
 	
 	IMPLEMENT_AUTO_LIST_GET();
 	virtual float GetRadius() { return 15; }

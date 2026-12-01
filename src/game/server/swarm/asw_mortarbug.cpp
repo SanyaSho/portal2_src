@@ -13,6 +13,11 @@
 #include "asw_weapon_assault_shotgun_shared.h"
 #include "asw_mortarbug_shell_shared.h"
 #include "particle_parse.h"
+#include "ai_network.h"
+#include "ai_networkmanager.h"
+#include "ai_pathfinder.h"
+#include "ai_link.h"
+#include "asw_util_shared.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -36,10 +41,10 @@ END_DATADESC()
 
 ConVar asw_mortarbug_speedboost( "asw_mortarbug_speedboost", "1.0",FCVAR_CHEAT , "boost speed for the mortarbug" );
 ConVar asw_mortarbug_touch_damage( "asw_mortarbug_touch_damage", "5",FCVAR_CHEAT , "Damage caused by mortarbug on touch" );
-ConVar asw_mortarbug_spitspeed( "asw_mortarbug_spitspeed", "350", FCVAR_NONE, "Speed at which mortarbug grenade travels." );
+ConVar asw_mortarbug_spitspeed( "asw_mortarbug_spitspeed", "350", FCVAR_CHEAT, "Speed at which mortarbug grenade travels." );
 ConVar asw_debug_mortarbug( "asw_debug_mortarbug", "0", FCVAR_NONE, "Display mortarbug debug info" );
-ConVar asw_mortarbug_face_target("asw_mortarbug_face_target", "1", FCVAR_NONE, "Mortarbug faces his target when moving" );
-ConVar asw_mortarbug_new_model("asw_mortarbug_new_model", "0", FCVAR_NONE, "set to 1 to use the new model" );
+ConVar asw_mortarbug_face_target("asw_mortarbug_face_target", "1", FCVAR_CHEAT, "Mortarbug faces his target when moving" );
+
 extern ConVar sv_gravity;
 extern ConVar asw_mortarbug_shell_gravity;	// TODO: Replace with proper spit projectile's gravity
 
@@ -54,12 +59,7 @@ CASW_Mortarbug::CASW_Mortarbug()
 {
 	m_fLastFireTime = 0;
 	m_fLastTouchHurtTime = 0;
-	if ( asw_mortarbug_new_model.GetBool() )
-	{
-	 	m_pszAlienModelName = SWARM_NEW_MORTARBUG_MODEL;
-	}
-	else
-		m_pszAlienModelName = SWARM_MORTARBUG_MODEL;
+	m_pszAlienModelName = SWARM_MORTARBUG_MODEL;
 	m_nAlienCollisionGroup = ASW_COLLISION_GROUP_ALIEN;
 }
 
@@ -69,6 +69,8 @@ CASW_Mortarbug::~CASW_Mortarbug()
 
 void CASW_Mortarbug::Spawn( void )
 {
+	SetHullType(HULL_WIDE_SHORT);
+
 	BaseClass::Spawn();
 	
 	SetHullType(HULL_WIDE_SHORT);
@@ -88,6 +90,7 @@ void CASW_Mortarbug::Precache( void )
 	PrecacheScriptSound( "ASW_MortarBug.Spit" );
 	PrecacheScriptSound( "ASW_MortarBug.OnFire" );
 	PrecacheScriptSound( "ASW_MortarBug.Death" );
+	PrecacheParticleSystem( "mortar_launch" );
 
 	UTIL_PrecacheOther( ASW_MORTARBUG_PROJECTILE );
 
@@ -107,6 +110,9 @@ float CASW_Mortarbug::GetIdealAccel( ) const
 
 float CASW_Mortarbug::MaxYawSpeed( void )
 {
+	if ( m_bElectroStunned.Get() )
+		return 0.1f;
+
 	return 16.0f * asw_mortarbug_speedboost.GetFloat();
 }
 
@@ -320,8 +326,11 @@ int CASW_Mortarbug::SelectMortarbugCombatSchedule()
 		if ( GetEnemy() )
 		{
 			m_vSavePosition = GetEnemy()->BodyTarget( GetAbsOrigin() );
-		}
-		return SCHED_RANGE_ATTACK1;
+			//if ( CanFireMortar( GetMortarFireSource( &GetAbsOrigin() ), m_vSavePosition, false ) )
+			{
+				return SCHED_RANGE_ATTACK1;
+			}
+		}		
 	}
 
 	if ( HasCondition(COND_CAN_RANGE_ATTACK2) )
@@ -336,8 +345,10 @@ int CASW_Mortarbug::SelectMortarbugCombatSchedule()
 	if ( HasCondition(COND_NOT_FACING_ATTACK) )
 		return SCHED_COMBAT_FACE;
 
+	return SCHED_ESTABLISH_LINE_OF_MORTAR_FIRE;
+
 	// if we're not attacking, then back away
-	return SCHED_RUN_FROM_ENEMY;
+	//return SCHED_RUN_FROM_ENEMY;
 }
 
 int CASW_Mortarbug::TranslateSchedule( int scheduleType )
@@ -410,19 +421,20 @@ CBaseEntity* CASW_Mortarbug::SpawnProjectile()
 	for ( int i = 0; i < 3; i++ )
 	{
 		pShell = CASW_Mortarbug_Shell::CreateShell( vSpitPos, vecToss, this );
-
+		pShell->m_bDoScreenShake = ( i == 1 );
 		pShell->SetAbsVelocity( vecToss * ( flVelocity + 40.0f * (i-1) ) );
 		//pShell->SetAbsVelocity( ( vecToss + RandomVector( -0.035f, 0.035f ) ) * flVelocity );
 	}
 
-	// TODO: Replace with proper particle system
-	for ( int i = 0; i < 8; i++ )
+	// only do effects if we havent done them in the last second
+	if ( gpGlobals->curtime > m_fLastFireTime + 1.0f )
 	{
-		DispatchParticleEffect( "blood_impact_yellow_01", vSpitPos + RandomVector( -12.0f, 12.0f ), RandomAngle( 0, 360 ) );
+		DispatchParticleEffect( "mortar_launch", PATTACH_POINT_FOLLOW, this, "attach_spit" );
+		EmitSound( "ASW_MortarBug.Spit" );		// TODO: Replace with launching sound
 	}
-
-	EmitSound( "NPC_Antlion.PoisonShoot" );		// TODO: Replace with launching sound
 	
+	m_fLastFireTime = gpGlobals->curtime;
+
 	return pShell;
 }
 
@@ -506,6 +518,32 @@ void CASW_Mortarbug::StartTask( const Task_t *pTask )
 			ResetIdealActivity((Activity) ACT_MORTARBUG_SPIT);
 			break;
 		}
+	case TASK_GET_PATH_TO_MORTAR_ENEMY:
+		{
+			if ( !GetEnemy() )
+			{
+				TaskFail(FAIL_NO_ENEMY);
+				return;
+			}
+
+			float flMaxRange = 2000;
+			float flMinRange = 100;
+
+			Vector vecEnemy = GetEnemy()->BodyTarget( GetAbsOrigin() );
+			
+
+			int iNode = FindMortarNode( vecEnemy, flMinRange, flMaxRange, 1.0f );
+			if ( iNode != NO_NODE )
+			{
+				// move to the spot with line of sight
+				m_vInterruptSavePosition = g_pBigAINet->GetNode(iNode)->GetPosition(GetHullType());
+			}
+			else
+			{
+				TaskFail( FAIL_NO_SHOOT );
+			}
+			break;
+		}
 	default:
 		BaseClass::StartTask( pTask );
 		break;
@@ -522,6 +560,27 @@ void CASW_Mortarbug::RunTask( const Task_t *pTask )
 			{
 				TaskComplete();
 			}
+			break;
+		}
+	case TASK_GET_PATH_TO_MORTAR_ENEMY:
+		{
+			if ( GetEnemy() == NULL )
+			{
+				TaskFail(FAIL_NO_ENEMY);
+				return;
+			}
+			if ( GetTaskInterrupt() > 0 )
+			{
+				ClearTaskInterrupt();
+
+				Vector vecEnemy = GetEnemy()->GetAbsOrigin();
+				AI_NavGoal_t goal( m_vInterruptSavePosition, ACT_RUN, AIN_HULL_TOLERANCE );
+
+				GetNavigator()->SetGoal( goal, AIN_CLEAR_TARGET );
+				GetNavigator()->SetArrivalDirection( vecEnemy - goal.dest );
+			}
+			else
+				TaskInterrupt();
 			break;
 		}
 	default:
@@ -561,6 +620,9 @@ void CASW_Mortarbug::Event_Killed( const CTakeDamageInfo &info )
 
 int CASW_Mortarbug::OnTakeDamage_Alive( const CTakeDamageInfo &info )
 {
+	if ( info.GetInflictor() && info.GetInflictor()->Classify() == CLASS_ASW_MORTAR_SHELL )
+		return 0;
+
 	CTakeDamageInfo newInfo(info);
 
 	float damage = info.GetDamage();
@@ -776,10 +838,152 @@ bool CASW_Mortarbug::GetSpitVector( const Vector &vecStartPos, const Vector &vec
 	return true;
 }
 
+bool CASW_Mortarbug::CanFireMortar( const Vector &vecSrc, const Vector &vecDest, bool bDrawArc )
+{
+	float flGravity = asw_mortarbug_shell_gravity.GetFloat();
+
+	Vector vecVelocity = UTIL_LaunchVector( vecSrc, vecDest, flGravity ) * 28.0f;
+
+	Vector vecResult = UTIL_Check_Throw( vecSrc, vecVelocity, flGravity,
+		-Vector( 12,12,12 ), Vector( 12,12,12 ), MASK_NPCSOLID, COLLISION_GROUP_PROJECTILE, this, bDrawArc );
+
+	float flDist = vecResult.DistTo( vecDest );
+	return ( flDist < 50.0f );
+}
+
+Vector CASW_Mortarbug::GetMortarFireSource( const Vector *vecStandingPos )
+{
+	Vector vecOrigin = GetAbsOrigin();
+	Vector vSpitPos = GetAbsOrigin() + Vector( 0, 0, 10 );
+	GetAttachment( "attach_spit", vSpitPos );
+
+	
+	return *vecStandingPos + vSpitPos - vecOrigin;
+}
+
+int CASW_Mortarbug::FindMortarNode( const Vector &vThreatPos, float flMinThreatDist, float flMaxThreatDist, float flBlockTime )
+{
+	if ( !CAI_NetworkManager::NetworksLoaded() )
+		return NO_NODE;
+
+	AI_PROFILE_SCOPE( CASW_Mortarbug::FindMortarNode );
+
+	Remember( bits_MEMORY_TASK_EXPENSIVE );
+
+	int iMyNode	= GetPathfinder()->NearestNodeToNPC();
+	if ( iMyNode == NO_NODE )
+	{
+		Vector pos = GetAbsOrigin();
+		DevWarning( 2, "FindMortarNode() - %s has no nearest node! (Check near %f %f %f)\n", GetClassname(), pos.x, pos.y, pos.z);
+		return NO_NODE;
+	}
+
+	// ------------------------------------------------------------------------------------
+	// We're going to search for a shoot node by expanding to our current node's neighbors
+	// and then their neighbors, until a shooting position is found, or all nodes are beyond MaxDist
+	// ------------------------------------------------------------------------------------
+	AI_NearNode_t *pBuffer = (AI_NearNode_t *)stackalloc( sizeof(AI_NearNode_t) * g_pBigAINet->NumNodes() );
+	CNodeList list( pBuffer, g_pBigAINet->NumNodes() );
+	CVarBitVec wasVisited(g_pBigAINet->NumNodes());	// Nodes visited
+
+	// mark start as visited
+	wasVisited.Set( iMyNode );
+	list.Insert( AI_NearNode_t(iMyNode, 0) );
+
+	static int nSearchRandomizer = 0;		// tries to ensure the links are searched in a different order each time;
+
+	while ( list.Count() )
+	{
+		int nodeIndex = list.ElementAtHead().nodeIndex;
+		// remove this item from the list
+		list.RemoveAtHead();
+
+		const Vector &nodeOrigin = g_pBigAINet->GetNode(nodeIndex)->GetPosition(GetHullType());
+
+		// HACKHACK: Can't we rework this loop and get rid of this?
+		// skip the starting node, or we probably wouldn't have called this function.
+		if ( nodeIndex != iMyNode )
+		{
+			bool skip = false;
+
+			// Don't accept climb nodes, and assume my nearest node isn't valid because
+			// we decided to make this check in the first place.  Keep moving
+			if ( !skip && !g_pBigAINet->GetNode(nodeIndex)->IsLocked() &&
+				g_pBigAINet->GetNode(nodeIndex)->GetType() != NODE_CLIMB )
+			{
+				// Now check its distance and only accept if in range
+				float flThreatDist = ( nodeOrigin - vThreatPos ).Length();
+
+				if ( flThreatDist < flMaxThreatDist &&
+					flThreatDist > flMinThreatDist )
+				{
+					//CAI_Node *pNode = g_pBigAINet->GetNode(nodeIndex);
+					if ( CanFireMortar( GetMortarFireSource( &nodeOrigin ), vThreatPos, asw_debug_mortarbug.GetInt() == 2 ) )
+					{
+						// Note when this node was used, so we don't try 
+						// to use it again right away.
+						g_pBigAINet->GetNode(nodeIndex)->Lock( flBlockTime );
+
+						if ( asw_debug_mortarbug.GetBool() )
+						{
+							NDebugOverlay::Text( nodeOrigin, CFmtStr( "%d:los", nodeIndex), false, 1 );
+
+							// draw the arc
+							CanFireMortar( GetMortarFireSource( &nodeOrigin ), vThreatPos, true );
+						}
+
+						// The next NPC who searches should use a slight different pattern
+						nSearchRandomizer = nodeIndex;
+						return nodeIndex;
+					}
+					else
+					{
+						if ( asw_debug_mortarbug.GetBool() )
+						{
+							NDebugOverlay::Text( nodeOrigin, CFmtStr( "%d:!throw", nodeIndex), false, 1 );
+						}
+					}
+				}
+				else
+				{
+					if ( asw_debug_mortarbug.GetBool() )
+					{
+						CFmtStr msg( "%d:%s", nodeIndex, ( flThreatDist < flMaxThreatDist ) ? "too close" : "too far" );
+						NDebugOverlay::Text( nodeOrigin, msg, false, 1 );
+					}
+				}
+			}
+		}
+
+		// Go through each link and add connected nodes to the list
+		for (int link=0; link < g_pBigAINet->GetNode(nodeIndex)->NumLinks();link++) 
+		{
+			int index = (link + nSearchRandomizer) % g_pBigAINet->GetNode(nodeIndex)->NumLinks();
+			CAI_Link *nodeLink = g_pBigAINet->GetNode(nodeIndex)->GetLinkByIndex(index);
+
+			if ( !GetPathfinder()->IsLinkUsable( nodeLink, iMyNode ) )
+				continue;
+
+			int newID = nodeLink->DestNodeID(nodeIndex);
+
+			// If not already visited, add to the list
+			if (!wasVisited.IsBitSet(newID))
+			{
+				float dist = (GetLocalOrigin() - g_pBigAINet->GetNode(newID)->GetPosition(GetHullType())).LengthSqr();
+				list.Insert( AI_NearNode_t(newID, dist) );
+				wasVisited.Set( newID );
+			}
+		}
+	}
+	// We failed.  No range attack node node was found
+	return NO_NODE;
+}
+
 AI_BEGIN_CUSTOM_NPC( asw_mortarbug, CASW_Mortarbug )
 
 	// Tasks
 	DECLARE_TASK( TASK_MORTARBUG_SPIT )
+	DECLARE_TASK( TASK_GET_PATH_TO_MORTAR_ENEMY )
 	// Activities
 	DECLARE_ACTIVITY( ACT_MORTARBUG_SPIT )
 	// Events
@@ -797,7 +1001,30 @@ AI_BEGIN_CUSTOM_NPC( asw_mortarbug, CASW_Mortarbug )
 		"		TASK_MORTARBUG_SPIT		0"
 		""
 		"	Interrupts"
-		"		COND_HEAVY_DAMAGE"
 	)
 	
+	DEFINE_SCHEDULE
+	(
+		SCHED_ESTABLISH_LINE_OF_MORTAR_FIRE,
+
+		"	Tasks"
+		"		TASK_SET_FAIL_SCHEDULE			SCHEDULE:SCHED_ESTABLISH_LINE_OF_FIRE"
+		"		TASK_GET_PATH_TO_MORTAR_ENEMY		0"
+		"		TASK_SPEAK_SENTENCE				1"
+		"		TASK_RUN_PATH					0"
+		"		TASK_WAIT_FOR_MOVEMENT			0"
+		"		TASK_SET_SCHEDULE				SCHEDULE:SCHED_COMBAT_FACE"
+		""
+		"	Interrupts "
+		"		COND_NEW_ENEMY"
+		"		COND_ENEMY_DEAD"
+		"		COND_LOST_ENEMY"
+		"		COND_CAN_RANGE_ATTACK1"
+		"		COND_CAN_MELEE_ATTACK1"
+		"		COND_CAN_RANGE_ATTACK2"
+		"		COND_CAN_MELEE_ATTACK2"
+		"		COND_HEAR_DANGER"
+	)
+
+
 AI_END_CUSTOM_NPC()

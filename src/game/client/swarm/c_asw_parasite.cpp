@@ -7,6 +7,8 @@
 
 IMPLEMENT_CLIENTCLASS_DT(C_ASW_Parasite, DT_ASW_Parasite, CASW_Parasite)
 	RecvPropBool(RECVINFO(m_bStartIdleSound)),
+	RecvPropBool(RECVINFO(m_bDoEggIdle)),
+	RecvPropBool(RECVINFO(m_bInfesting)),
 END_RECV_TABLE()
 
 BEGIN_PREDICTION_DATA( C_ASW_Parasite )
@@ -17,6 +19,8 @@ C_ASW_Parasite::C_ASW_Parasite()
 {
 	m_pLoopingSound = NULL;
 	m_bStartIdleSound = false;
+	m_bDoEggIdle = false;
+	m_bInfesting = false;
 }
 
 
@@ -70,4 +74,9 @@ void C_ASW_Parasite::SoundShutdown()
 		CSoundEnvelopeController::GetController().SoundDestroy( m_pLoopingSound );
 		m_pLoopingSound = NULL;
 	}
+}
+
+bool C_ASW_Parasite::IsAimTarget()
+{
+	return BaseClass::IsAimTarget() && !m_bDoEggIdle && !m_bInfesting;
 }

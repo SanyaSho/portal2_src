@@ -16,10 +16,11 @@
 #include "modes.h"
 #include "videocfg/videocfg.h"
 #include "VGenericConfirmation.h"
-
+#include "nb_header_footer.h"
 #include "materialsystem/materialsystem_config.h"
+#include "cdll_util.h"
 
-#ifdef _GAMECONSOLE
+#ifdef _X360
 #include "xbox/xbox_launch.h"
 #endif
 
@@ -33,6 +34,7 @@ using namespace BaseModUI;
 #define VIDEO_ANTIALIAS_COMMAND_PREFIX "_antialias"
 #define VIDEO_RESLUTION_COMMAND_PREFIX "_res"
 
+extern ConVar ui_gameui_modal;
 
 int GetScreenAspectMode( int width, int height );
 void GetResolutionName( vmode_t *mode, char *sz, int sizeofsz );
@@ -78,7 +80,10 @@ void PagedPoolMemOpenned( DropDownMenu *pDropDownMenu, FlyoutMenu *pFlyoutMenu )
 Video::Video(Panel *parent, const char *panelName):
 BaseClass(parent, panelName)
 {
-	GameUI().PreventEngineHideGameUI();
+	if ( ui_gameui_modal.GetBool() )
+	{
+		GameUI().PreventEngineHideGameUI();
+	}
 	SetDeleteSelfOnClose(true);
 
 	SetProportional( true );
@@ -89,6 +94,7 @@ BaseClass(parent, panelName)
 	m_drpAspectRatio = NULL;
 	m_drpResolution = NULL;
 	m_drpDisplayMode = NULL;
+	m_drpLockMouse = NULL;
 	m_sldFilmGrain = NULL;
 
 	m_btnAdvanced = NULL;
@@ -108,6 +114,13 @@ BaseClass(parent, panelName)
 
 	m_btn3rdPartyCredits = NULL;
 
+	m_pHeaderFooter = new CNB_Header_Footer( this, "HeaderFooter" );
+	m_pHeaderFooter->SetTitle( "" );
+	m_pHeaderFooter->SetHeaderEnabled( false );
+	m_pHeaderFooter->SetFooterEnabled( true );
+	m_pHeaderFooter->SetGradientBarEnabled( true );
+	m_pHeaderFooter->SetGradientBarPos( 100, 310 );
+
 	CGameUIConVarRef mat_grain_scale_override( "mat_grain_scale_override" );
 	m_flFilmGrainInitialValue = mat_grain_scale_override.GetFloat();
 
@@ -118,6 +131,13 @@ BaseClass(parent, panelName)
 Video::~Video()
 {
 	GameUI().AllowEngineHideGameUI();
+}
+
+void Video::PerformLayout()
+{
+	BaseClass::PerformLayout();
+
+	SetBounds( 0, 0, ScreenWidth(), ScreenHeight() );
 }
 
 void Video::OpenPagedPoolMem( void )
@@ -167,12 +187,15 @@ void Video::SetupActivateData( void )
 
 	CGameUIConVarRef cpu_level( "cpu_level" );
 	m_iCPUDetail = clamp( cpu_level.GetInt(), 0, 2 );
+
+	CGameUIConVarRef in_lock_mouse_to_window( "in_lock_mouse_to_window" );
+	m_bLockMouse = in_lock_mouse_to_window.GetBool();
 }
 
 //=============================================================================
 bool Video::SetupRecommendedActivateData( void )
 {
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	AssertMsg( false, "VideoCFG is not supported on 360." );
 	return false;
 #else
@@ -202,6 +225,7 @@ bool Video::SetupRecommendedActivateData( void )
 	m_iCPUDetail = pConfigKeys->GetInt( "setting.cpu_level", 0 );
 	m_flFilmGrain = pConfigKeys->GetFloat( "setting.mat_grain_scale_override", 1.0f );
 	m_iQueuedMode = pConfigKeys->GetInt( "setting.mat_queue_mode", -1 );
+	m_bLockMouse = pConfigKeys->GetBool( "setting.in_lock_mouse_to_window", true );
 
 	pConfigKeys->deleteThis();
 
@@ -284,6 +308,24 @@ void Video::Activate( bool bRecommendedSettings )
 	if ( m_drpResolution )
 	{
 		FlyoutMenu *pFlyout = m_drpResolution->GetCurrentFlyout();
+		if ( pFlyout )
+		{
+			pFlyout->SetListener( this );
+		}
+	}
+
+	if ( m_drpLockMouse )
+	{
+		if ( m_bLockMouse )
+		{
+			m_drpLockMouse->SetCurrentSelection( "#L4D360UI_Enabled" );
+		}
+		else
+		{
+			m_drpLockMouse->SetCurrentSelection( "#L4D360UI_Disabled" );
+		}
+
+		FlyoutMenu *pFlyout = m_drpLockMouse->GetCurrentFlyout();
 		if ( pFlyout )
 		{
 			pFlyout->SetListener( this );
@@ -645,6 +687,17 @@ void Video::OnThink()
 		needsActivate = true;
 	}
 
+	if ( !m_drpLockMouse )
+	{
+		m_drpLockMouse = dynamic_cast< DropDownMenu* >( FindChildByName( "DrpLockMouse" ) );
+		needsActivate = true;
+	}
+	
+	if ( m_drpLockMouse )
+	{
+		m_drpLockMouse->SetVisible( m_bWindowed );
+	}
+
 	if( !m_sldFilmGrain )
 	{
 		m_sldFilmGrain = dynamic_cast< SliderControl* >( FindChildByName( "SldFilmGrain" ) );
@@ -710,18 +763,18 @@ void Video::OnThink()
 		m_btnUseRecommended = dynamic_cast< BaseModHybridButton* >( FindChildByName( "BtnUseRecommended" ) );
 		needsActivate = true;
 	}
+// 
+// 	if( !m_btnCancel )
+// 	{
+// 		m_btnCancel = dynamic_cast< BaseModHybridButton* >( FindChildByName( "BtnCancel" ) );
+// 		needsActivate = true;
+// 	}
 
-	if( !m_btnCancel )
-	{
-		m_btnCancel = dynamic_cast< BaseModHybridButton* >( FindChildByName( "BtnCancel" ) );
-		needsActivate = true;
-	}
-
-	if( !m_btnDone )
-	{
-		m_btnDone = dynamic_cast< BaseModHybridButton* >( FindChildByName( "BtnDone" ) );
-		needsActivate = true;
-	}
+// 	if( !m_btnDone )
+// 	{
+// 		m_btnDone = dynamic_cast< BaseModHybridButton* >( FindChildByName( "BtnDone" ) );
+// 		needsActivate = true;
+// 	}
 
 	if( !m_btn3rdPartyCredits )
 	{
@@ -808,6 +861,16 @@ void Video::OnCommand(const char *command)
 		m_bNoBorder = false;
 		m_bDirtyValues = true;
 		PrepareResolutionList();
+	}
+	else if ( !Q_strcmp( command, "LockMouseEnabled" ) )
+	{
+		m_bLockMouse = true;
+		m_bDirtyValues = true;
+	}
+	else if ( !Q_strcmp( command, "LockMouseDisabled" ) )
+	{
+		m_bLockMouse = false;
+		m_bDirtyValues = true;
 	}
 	else if ( !Q_strcmp( command, "ShowAdvanced" ) )
 	{
@@ -1303,6 +1366,9 @@ void Video::ApplyChanges()
 	CGameUIConVarRef gpu_level( "gpu_level" );
 	gpu_level.SetValue( m_iGPUDetail );
 
+	CGameUIConVarRef in_lock_mouse_to_window( "in_lock_mouse_to_window" );
+	in_lock_mouse_to_window.SetValue( m_bLockMouse );
+
 	// Make sure there is a resolution change
 	const MaterialSystem_Config_t &config = materials->GetCurrentConfigForVideoCard();
 	if ( config.m_VideoMode.m_Width != m_iResolutionWidth || 
@@ -1323,7 +1389,7 @@ void Video::ApplyChanges()
 	m_bDirtyValues = false;
 
 	// Update the current video config file.
-#ifdef _GAMECONSOLE
+#ifdef _X360
 	AssertMsg( false, "VideoCFG is not supported on 360." );
 #else
 	int nAspectRatioMode = GetScreenAspectMode( config.m_VideoMode.m_Width, config.m_VideoMode.m_Height );
@@ -1370,8 +1436,8 @@ Panel* Video::NavigateBack()
 
 void Video::PaintBackground()
 {
-	bool bIsAdvanced = ( m_btnAdvanced && !m_btnAdvanced->IsVisible() );
-	BaseClass::DrawDialogBackground( bIsAdvanced ? "#GameUI_VideoAdvanced_Title" : "#GameUI_Video", NULL, "#L4D360UI_AudioVideo_Desc", NULL, NULL, true );
+	//bool bIsAdvanced = ( m_btnAdvanced && !m_btnAdvanced->IsVisible() );
+	//BaseClass::DrawDialogBackground( bIsAdvanced ? "#GameUI_VideoAdvanced_Title" : "#GameUI_Video", NULL, "#L4D360UI_AudioVideo_Desc", NULL, NULL, true );
 }
 
 void Video::ApplySchemeSettings( vgui::IScheme *pScheme )

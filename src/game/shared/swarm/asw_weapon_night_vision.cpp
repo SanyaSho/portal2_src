@@ -36,7 +36,7 @@ BEGIN_PREDICTION_DATA( CASW_Weapon_Night_Vision )
 END_PREDICTION_DATA()
 #endif
 
-LINK_ENTITY_TO_CLASS( asw_weapon_night_vision, CASW_Weapon_Night_Vision );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_weapon_night_vision, ASW_Weapon_Night_Vision );
 PRECACHE_WEAPON_REGISTER( asw_weapon_night_vision );
 
 #ifndef CLIENT_DLL
@@ -58,7 +58,7 @@ ConVar asw_night_vision_flash_min( "asw_night_vision_flash_min", "0.0", FCVAR_CH
 
 #endif /* not client */
 
-ConVar asw_night_vision_duration( "asw_night_vision_duration", "10.0", FCVAR_CHEAT | FCVAR_REPLICATED );
+ConVar asw_night_vision_duration( "asw_night_vision_duration", "20.0", FCVAR_CHEAT | FCVAR_REPLICATED );
 
 CASW_Weapon_Night_Vision::CASW_Weapon_Night_Vision()
 {
@@ -114,6 +114,9 @@ void CASW_Weapon_Night_Vision::PrimaryAttack( void )
 	{
 		PlaySoundDirectlyToOwner( "ASW_NightVision.TurnOnFP" );
 		PlaySoundToOthers( "ASW_NightVision.TurnOn" );
+#ifndef CLIENT_DLL
+		pMarine->OnWeaponFired( this, 1 );
+#endif
 	}
 	else
 	{
@@ -180,7 +183,7 @@ void CASW_Weapon_Night_Vision::UpdateVisionPower()
 	}
 	else
 	{
-		float flNewPower = GetPower() + gpGlobals->frametime;
+		float flNewPower = GetPower() + gpGlobals->frametime * 1.4f;
 		flNewPower = MIN( asw_night_vision_duration.GetFloat(), flNewPower );
 		m_flPower = flNewPower;
 	}
@@ -224,4 +227,9 @@ int CASW_Weapon_Night_Vision::ASW_SelectWeaponActivity(int idealActivity)
 {
 	// we just use the normal 'no weapon' anims for this
 	return idealActivity;
+}
+
+float CASW_Weapon_Night_Vision::GetBatteryCharge()
+{
+	return GetPower() / asw_night_vision_duration.GetFloat();
 }

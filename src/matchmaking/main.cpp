@@ -86,6 +86,9 @@ static MatchExtInterface_t s_table[] =
 	{ VENGINE_CLIENT_INTERFACE_VERSION,	(ExtFn_t) &CMatchExtensions::GetIVEngineClient,		false },
 	{ INTERFACEVERSION_VENGINESERVER,	(ExtFn_t) &CMatchExtensions::GetIVEngineServer,		false },
 	{ INTERFACEVERSION_GAMEEVENTSMANAGER2, (ExtFn_t) &CMatchExtensions::GetIGameEventManager2, false },
+//#ifdef SWARM_DLL
+	{ ASW_MISSION_CHOOSER_VERSION,		(ExtFn_t) &CMatchExtensions::GetIASW_Mission_Chooser, false },
+//#endif
 #ifdef _X360
 	{ XBOXSYSTEM_INTERFACE_VERSION,		(ExtFn_t) &CMatchExtensions::GetIXboxSystem,		false },
 	{ XONLINE_INTERFACE_VERSION,		(ExtFn_t) &CMatchExtensions::GetIXOnline,			false },

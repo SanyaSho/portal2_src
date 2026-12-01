@@ -62,7 +62,7 @@ BEGIN_PREDICTION_DATA( CASW_Weapon_Railgun )
 END_PREDICTION_DATA()
 #endif
 
-LINK_ENTITY_TO_CLASS( asw_weapon_railgun, CASW_Weapon_Railgun );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_weapon_railgun, ASW_Weapon_Railgun );
 PRECACHE_WEAPON_REGISTER(asw_weapon_railgun);
 
 extern ConVar asw_weapon_max_shooting_distance;
@@ -343,7 +343,7 @@ void CASW_Weapon_Railgun::PrimaryAttack()
 		0.5,							// radius
 		0.5 );						// magnitude
 		*/
-	pMarine->FirePenetratingBullets( info, 10, 1.0f, 0 );
+	pMarine->FirePenetratingBullets( info, 10, 1.0f, 0, true, NULL, false );
 	//pMarine->FireBullets( info );
 #endif	// ASW_RAILGUN_SWEEP_STYLE
 	
@@ -353,7 +353,7 @@ void CASW_Weapon_Railgun::PrimaryAttack()
 	if (pMarine && pMarine->GetMarineResource())
 	{
 		pMarine->GetMarineResource()->UsedWeapon(this, info.m_iShots);
-		pMarine->OnWeaponFired( this );
+		pMarine->OnWeaponFired( this, info.m_iShots );
 	}
 #endif
 
@@ -544,8 +544,10 @@ float CASW_Weapon_Railgun::GetWeaponDamage()
 	//float flDamage = 35.0f;
 	float flDamage = GetWeaponInfo()->m_flBaseDamage;
 
-	if (GetMarine())
-		flDamage = MarineSkills()->GetSkillBasedValueByMarine(GetMarine(), ASW_MARINE_SKILL_ACCURACY, ASW_MARINE_SUBSKILL_ACCURACY_RAILGUN_DMG);
+	if ( GetMarine() )
+	{
+		flDamage += MarineSkills()->GetSkillBasedValueByMarine(GetMarine(), ASW_MARINE_SKILL_ACCURACY, ASW_MARINE_SUBSKILL_ACCURACY_RAILGUN_DMG);
+	}
 
 	//CALL_ATTRIB_HOOK_FLOAT( flDamage, mod_damage_done );
 

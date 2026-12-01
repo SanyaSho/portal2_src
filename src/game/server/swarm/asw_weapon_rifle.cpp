@@ -146,6 +146,7 @@ void CASW_Weapon_Rifle::SecondaryAttack( void )
 		fGrenadeDamage,
 		fGrenadeRadius,
 		vecSrc, angGrenFacing, vecThrow, AngularImpulse(0,0,0), pMarine, this );
+		pMarine->OnWeaponFired( this, 1, true );
 #endif
 
 	SendWeaponAnim( GetPrimaryAttackActivity() );

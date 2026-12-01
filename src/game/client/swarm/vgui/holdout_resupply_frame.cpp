@@ -3,7 +3,6 @@
 #include "vgui_controls/ImagePanel.h"
 #include "vgui_controls/Label.h"
 #include "vgui_controls/Button.h"
-#include "loadoutpanel.h"
 #include "asw_holdout_mode.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -39,7 +38,6 @@ Holdout_Resupply_Frame::Holdout_Resupply_Frame( vgui::Panel *parent, const char 
 	m_pTitleLabel = new vgui::Label( this, "TitleLabel", "" );
 	m_pCountdownLabel = new vgui::Label( this, "CountdownLabel", "" );
 	m_pCountdownTimeLabel = new vgui::Label( this, "CountdownTimeLabel", "" );
-	m_pLoadoutPanel = new LoadoutPanel( this, "LoadoutPanel" );
 	m_pOkayButton = new vgui::Button( this, "OkayButton", "", this, "okay_button" );
 
 	RequestFocus();

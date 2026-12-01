@@ -13,6 +13,9 @@
 #include "asw_briefing.h"
 #include "asw_model_panel.h"
 #include <vgui_controls/AnimationController.h>
+#include "nb_header_footer.h"
+#include "nb_button.h"
+#include "asw_medal_store.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -20,23 +23,26 @@
 CNB_Select_Weapon_Panel::CNB_Select_Weapon_Panel( vgui::Panel *parent, const char *name ) : BaseClass( parent, name )
 {
 	// == MANAGED_MEMBER_CREATION_START: Do not edit by hand ==
+	m_pHeaderFooter = new CNB_Header_Footer( this, "HeaderFooter" );
 	m_pTitle = new vgui::Label( this, "Title", "" );
 	m_pHorizList = new CNB_Horiz_List( this, "HorizList" );
 	m_pWeaponLabel = new vgui::Label( this, "WeaponLabel", "" );
 	m_pDescriptionTitle = new vgui::Label( this, "DescriptionTitle", "" );
 	m_pDescriptionLabel = new vgui::Label( this, "DescriptionLabel", "" );
-	m_pBottomBar = new vgui::Panel( this, "BottomBar" );
-	m_pBottomBarLine = new vgui::Panel( this, "BottomBarLine" );
-	m_pAcceptButton = new vgui::Button( this, "AcceptButton", "", this, "AcceptButton" );
-	m_pBackButton = new vgui::Button( this, "BackButton", "", this, "BackButton" );
-	m_pBackground = new vgui::Panel( this, "Background" );
 	m_pWeaponDetail0 = new CNB_Weapon_Detail( this, "WeaponDetail0" );
 	m_pWeaponDetail1 = new CNB_Weapon_Detail( this, "WeaponDetail1" );
 	m_pWeaponDetail2 = new CNB_Weapon_Detail( this, "WeaponDetail2" );
 	m_pWeaponDetail3 = new CNB_Weapon_Detail( this, "WeaponDetail3" );
 	m_pWeaponDetail4 = new CNB_Weapon_Detail( this, "WeaponDetail4" );
+	m_pWeaponDetail5 = new CNB_Weapon_Detail( this, "WeaponDetail5" );
+	m_pWeaponDetail6 = new CNB_Weapon_Detail( this, "WeaponDetail6" );
 	m_pItemModelPanel = new CASW_Model_Panel( this, "ItemModelPanel" );
 	// == MANAGED_MEMBER_CREATION_END ==
+	m_pAcceptButton = new CNB_Button( this, "AcceptButton", "", this, "AcceptButton" );
+	m_pBackButton = new CNB_Button( this, "BackButton", "", this, "BackButton" );
+
+	m_pHeaderFooter->SetHeaderEnabled( false );
+	m_pHeaderFooter->SetBackgroundStyle( NB_BACKGROUND_BLUE );
 
 	m_pItemModelPanel->m_bShouldPaint = false;
 	m_pItemModelPanel->SetVisible( false );
@@ -126,7 +132,7 @@ void CNB_Select_Weapon_Panel::OnThink()
 		m_pWeaponLabel->SetText( pWeaponInfo->szEquipLongName );
 		m_pDescriptionLabel->SetText( pWeaponInfo->szEquipDescription1 );
 
-		bool bShowDetails = ( m_nInventorySlot != ASW_INVENTORY_SLOT_EXTRA && pWeaponInfo->m_flBaseDamage > 0 );
+		bool bShowDetails = ( (m_nInventorySlot != ASW_INVENTORY_SLOT_EXTRA && pWeaponInfo->m_flBaseDamage > 0 ) || pWeaponInfo->m_iDisplayClipSize >= 0 );
 
 		int nWeaponHash = pItem->m_iItemIndex * ( m_nInventorySlot + 1 );
 		bool bWeaponChanged = false;
@@ -140,25 +146,31 @@ void CNB_Select_Weapon_Panel::OnThink()
 
 		if ( bShowDetails )
 		{
-			m_pWeaponDetail0->SetVisible( true );
-			m_pWeaponDetail1->SetVisible( true );
-			m_pWeaponDetail2->SetVisible( true );
-			m_pWeaponDetail3->SetVisible( true );
-			m_pWeaponDetail4->SetVisible( true );			
+			m_pWeaponDetail0->m_bHidden = false;
+			m_pWeaponDetail1->m_bHidden = false;
+			m_pWeaponDetail2->m_bHidden = false;
+			m_pWeaponDetail3->m_bHidden = false;
+			m_pWeaponDetail4->m_bHidden = false;
+			m_pWeaponDetail5->m_bHidden = false;
+			m_pWeaponDetail6->m_bHidden = false;
 		}
 		else
 		{
-			m_pWeaponDetail0->SetVisible( false );
-			m_pWeaponDetail1->SetVisible( false );
-			m_pWeaponDetail2->SetVisible( false );
-			m_pWeaponDetail3->SetVisible( false );
-			m_pWeaponDetail4->SetVisible( false );
+			m_pWeaponDetail0->m_bHidden = true;
+			m_pWeaponDetail1->m_bHidden = true;
+			m_pWeaponDetail2->m_bHidden = true;
+			m_pWeaponDetail3->m_bHidden = true;
+			m_pWeaponDetail4->m_bHidden = true;
+			m_pWeaponDetail5->m_bHidden = false;
+			m_pWeaponDetail6->m_bHidden = false;
 		}
 
 		if ( bShowModelPanel )
 		{
 			Vector vecPos = Vector( -275.0, 0.0, 190.0 );
 			QAngle angRot = QAngle( 32.0, 0.0, 0.0 );
+
+			vecPos.z += pWeaponInfo->m_flModelPanelZOffset;
 
 			Vector vecBoundsMins, vecBoundsMax;
 			m_pItemModelPanel->GetBoundingBox( vecBoundsMins, vecBoundsMax );
@@ -184,6 +196,13 @@ void CNB_Select_Weapon_Panel::OnThink()
 					m_pItemModelPanel->SetMDL( pWeaponInfo->szWorldModel );
 				}
 
+				int nSkin = 0;
+				if ( pWeaponInfo->m_iDisplayModelSkin > 0 )
+					nSkin = pWeaponInfo->m_iDisplayModelSkin;
+				else
+					nSkin = pWeaponInfo->m_iPlayerModelSkin;
+
+				m_pItemModelPanel->SetSkin( nSkin );
 				m_pItemModelPanel->SetModelAnim( m_pItemModelPanel->FindAnimByName( "idle" ) );
 				m_pItemModelPanel->m_bShouldPaint = true;
 				m_pItemModelPanel->SetVisible( true );
@@ -212,17 +231,15 @@ void CNB_Select_Weapon_Panel::OnThink()
 			m_pItemModelPanel->SetVisible( false );
 		}
 		
-		m_pWeaponDetail0->SetWeaponDetails( pHighlighted->m_nEquipIndex, pHighlighted->m_nInventorySlot, 0 );
-		m_pWeaponDetail1->SetWeaponDetails( pHighlighted->m_nEquipIndex, pHighlighted->m_nInventorySlot, 1 );
-		m_pWeaponDetail2->SetWeaponDetails( pHighlighted->m_nEquipIndex, pHighlighted->m_nInventorySlot, 2 );
-		m_pWeaponDetail3->SetWeaponDetails( pHighlighted->m_nEquipIndex, pHighlighted->m_nInventorySlot, 3 );
-		m_pWeaponDetail4->SetWeaponDetails( pHighlighted->m_nEquipIndex, pHighlighted->m_nInventorySlot, 4 );
+		m_pWeaponDetail0->SetWeaponDetails( pHighlighted->m_nEquipIndex, pHighlighted->m_nInventorySlot, pHighlighted->m_nProfileIndex, 0 );
+		m_pWeaponDetail1->SetWeaponDetails( pHighlighted->m_nEquipIndex, pHighlighted->m_nInventorySlot, pHighlighted->m_nProfileIndex, 1 );
+		m_pWeaponDetail2->SetWeaponDetails( pHighlighted->m_nEquipIndex, pHighlighted->m_nInventorySlot, pHighlighted->m_nProfileIndex, 2 );
+		m_pWeaponDetail3->SetWeaponDetails( pHighlighted->m_nEquipIndex, pHighlighted->m_nInventorySlot, pHighlighted->m_nProfileIndex, 3 );
+		m_pWeaponDetail4->SetWeaponDetails( pHighlighted->m_nEquipIndex, pHighlighted->m_nInventorySlot, pHighlighted->m_nProfileIndex, 4 );
+		m_pWeaponDetail5->SetWeaponDetails( pHighlighted->m_nEquipIndex, pHighlighted->m_nInventorySlot, pHighlighted->m_nProfileIndex, 5 );
+		m_pWeaponDetail6->SetWeaponDetails( pHighlighted->m_nEquipIndex, pHighlighted->m_nInventorySlot, pHighlighted->m_nProfileIndex, 6 );
 
 		m_pAcceptButton->SetEnabled( pHighlighted->m_bCanEquip );
-	}
-	else
-	{
-
 	}
 }
 
@@ -232,6 +249,7 @@ void CNB_Select_Weapon_Panel::OnCommand( const char *command )
 	if ( !Q_stricmp( command, "BackButton" ) )
 	{
 		MarkForDeletion();
+		Briefing()->SetChangingWeaponSlot( 0 );
 		return;
 	}
 	else if ( !Q_stricmp( command, "AcceptButton" ) )
@@ -243,6 +261,10 @@ void CNB_Select_Weapon_Panel::OnCommand( const char *command )
 			if ( !pHighlighted->m_bCanEquip )
 				return;
 
+			if ( GetMedalStore() )
+			{
+				GetMedalStore()->OnSelectedEquipment( m_nInventorySlot == ASW_INVENTORY_SLOT_EXTRA, pHighlighted->m_nEquipIndex );			}
+
 			Briefing()->SelectWeapon( m_nProfileIndex, m_nInventorySlot, pHighlighted->m_nEquipIndex );			
 
 			// TODO: Replace this with "vgui::surface()->PlaySound" (and figure out how to keep the abstraction)
@@ -250,6 +272,7 @@ void CNB_Select_Weapon_Panel::OnCommand( const char *command )
 			C_BaseEntity::EmitSound( filter, -1 /*SOUND_FROM_LOCAL_PLAYER*/, "ASWInterface.SelectWeapon" );
 
 			MarkForDeletion();
+			Briefing()->SetChangingWeaponSlot( 0 );
 		}
 		return;
 	}

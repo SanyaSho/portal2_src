@@ -5,6 +5,8 @@
 #include "ammodef.h"
 #include "asw_player.h"
 #include "asw_marine.h"
+#include "asw_ammo_drop_shared.h"
+#include "particle_parse.h"
 #include "cvisibilitymonitor.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -15,27 +17,56 @@
 // Generic give ammo function
 //-------------
 
-int ASW_GiveAmmo( CASW_Marine* pMarine, float flCount, const char *pszAmmoName, CBaseEntity *pAmmoEntity, bool bSuppressSound = false )
+int ASW_GiveAmmo( CASW_Marine *pMarine, float flCount, const char *pszAmmoName, CBaseEntity *pAmmoEntity, bool bSuppressSound = false )
 {
 	int iAmmoType = GetAmmoDef()->Index(pszAmmoName);
-	if (iAmmoType == -1)
+	if ( iAmmoType == -1 )
 	{
 		Msg("ERROR: Attempting to give unknown ammo type (%s)\n",pszAmmoName);
 		return 0;
 	}
 
-	//flCount *= g_pGameRules->GetAmmoQuantityScale(iAmmoType);
-
-	// Don't give out less than 1 of anything.
-//	flCount = MAX( 1.0f, flCount );
-
 	int amount = pMarine->GiveAmmo( flCount, iAmmoType, bSuppressSound );
-	if (amount == 0)
+	if ( amount == 0 )
 		amount = pMarine->GiveAmmoToAmmoBag( flCount, iAmmoType, bSuppressSound );
 
-	if (amount > 0)
+	if ( amount > 0 )
+	{
 		pMarine->TookAmmoPickup( pAmmoEntity );
-	//Msg("increased ammo by %d\n", amount);
+
+		// Check the ammo type... for some doing a spilling bullet effect isn't fictionally appropriate
+		if ( iAmmoType != GetAmmoDef()->Index( "ASW_F" ) && iAmmoType != GetAmmoDef()->Index( "ASW_ML" ) && iAmmoType != GetAmmoDef()->Index( "ASW_TG" ) && iAmmoType != GetAmmoDef()->Index( "ASW_GL" ) )
+		{
+			// Do effects
+			int iAmmoCost = CASW_Ammo_Drop_Shared::GetAmmoUnitCost( iAmmoType );
+
+			if ( iAmmoCost < 20 )
+			{
+				pAmmoEntity->EmitSound( "ASW_Ammobag.Pickup_sml" );
+				DispatchParticleEffect( "ammo_satchel_take_sml", pAmmoEntity->GetAbsOrigin() + Vector( 0, 0, 4 ), vec3_angle );
+			}
+			else if ( iAmmoCost < 75 )
+			{
+				pAmmoEntity->EmitSound( "ASW_Ammobag.Pickup_med" );
+				DispatchParticleEffect( "ammo_satchel_take_med", pAmmoEntity->GetAbsOrigin() + Vector( 0, 0, 4 ), vec3_angle );
+			}
+			else
+			{
+				pAmmoEntity->EmitSound( "ASW_Ammobag.Pickup_lrg" );
+				DispatchParticleEffect( "ammo_satchel_take_lrg", pAmmoEntity->GetAbsOrigin() + Vector( 0, 0, 4 ), vec3_angle );
+			}
+		}
+
+		IGameEvent * event = gameeventmanager->CreateEvent( "ammo_pickup" );
+		if ( event )
+		{
+			CASW_Player *pPlayer = pMarine->GetCommander();
+			event->SetInt( "userid", ( pPlayer ? pPlayer->GetUserID() : 0 ) );
+			event->SetInt( "entindex", pMarine->entindex() );
+
+			gameeventmanager->FireEvent( event );
+		}
+	}
 
 	return amount;
 }
@@ -100,8 +131,11 @@ void CASW_Ammo_Rifle::Precache( void )
 	PrecacheModel ("models/swarm/ammo/ammoassaultrifle.mdl");
 }
 
-void CASW_Ammo_Rifle::ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton )
+void CASW_Ammo_Rifle::ActivateUseIcon( CASW_Marine* pMarine, int nHoldType )
 {
+	if ( nHoldType == ASW_USE_HOLD_START )
+		return;
+
 	// player has used this item	
 	if ( ASW_GiveAmmo( pMarine, 98, "ASW_R", this ) )
 	{			
@@ -135,8 +169,11 @@ void CASW_Ammo_Autogun::Precache( void )
 	PrecacheModel ("models/swarm/ammo/ammoautogun.mdl");
 }
 
-void CASW_Ammo_Autogun::ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton )
+void CASW_Ammo_Autogun::ActivateUseIcon( CASW_Marine* pMarine, int nHoldType )
 {
+	if ( nHoldType == ASW_USE_HOLD_START )
+		return;
+
 	// player has used this item	
 	if ( ASW_GiveAmmo( pMarine, 250, "ASW_AG", this ) )
 	{			
@@ -170,9 +207,12 @@ void CASW_Ammo_Shotgun::Precache( void )
 	PrecacheModel ("models/swarm/Ammo/ammoshotgun.mdl");
 }
 
-void CASW_Ammo_Shotgun::ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton )
+void CASW_Ammo_Shotgun::ActivateUseIcon( CASW_Marine* pMarine, int nHoldType )
 {
-	if (ASW_GiveAmmo( pMarine, 6, "ASW_SG", this ))		// two clips per pack
+	if ( nHoldType == ASW_USE_HOLD_START )
+		return;
+
+	if (ASW_GiveAmmo( pMarine, 8, "ASW_SG", this ))		// two clips per pack
 	{			
 		UTIL_Remove(this);	
 	}
@@ -204,8 +244,11 @@ void CASW_Ammo_Assault_Shotgun::Precache( void )
 	PrecacheModel ("models/swarm/Ammo/ammovindicator.mdl");
 }
 
-void CASW_Ammo_Assault_Shotgun::ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton )
+void CASW_Ammo_Assault_Shotgun::ActivateUseIcon( CASW_Marine* pMarine, int nHoldType )
 {
+	if ( nHoldType == ASW_USE_HOLD_START )
+		return;
+
 	if (ASW_GiveAmmo( pMarine, 14, "ASW_ASG", this ))
 	{			
 		UTIL_Remove(this);	
@@ -238,9 +281,12 @@ void CASW_Ammo_Flamer::Precache( void )
 	PrecacheModel ("models/swarm/Ammo/ammoflamer.mdl");
 }
 
-void CASW_Ammo_Flamer::ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton )
+void CASW_Ammo_Flamer::ActivateUseIcon( CASW_Marine* pMarine, int nHoldType )
 {
-	if (ASW_GiveAmmo( pMarine, 60, "ASW_F", this ))
+	if ( nHoldType == ASW_USE_HOLD_START )
+		return;
+
+	if (ASW_GiveAmmo( pMarine, 40, "ASW_F", this ))
 	{			
 		UTIL_Remove(this);	
 	}
@@ -272,8 +318,11 @@ void CASW_Ammo_Pistol::Precache( void )
 	PrecacheModel ("models/swarm/Ammo/ammopistol.mdl");
 }
 
-void CASW_Ammo_Pistol::ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton )
+void CASW_Ammo_Pistol::ActivateUseIcon( CASW_Marine* pMarine, int nHoldType )
 {
+	if ( nHoldType == ASW_USE_HOLD_START )
+		return;
+
 	if (ASW_GiveAmmo( pMarine, 16, "ASW_P", this ))
 	{			
 		UTIL_Remove(this);	
@@ -306,8 +355,11 @@ void CASW_Ammo_Mining_Laser::Precache( void )
 	PrecacheModel ("models/swarm/Ammo/ammobattery.mdl");
 }
 
-void CASW_Ammo_Mining_Laser::ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton )
+void CASW_Ammo_Mining_Laser::ActivateUseIcon( CASW_Marine* pMarine, int nHoldType )
 {
+	if ( nHoldType == ASW_USE_HOLD_START )
+		return;
+
 	if (ASW_GiveAmmo( pMarine, 50, "ASW_ML", this ))
 	{			
 		UTIL_Remove(this);	
@@ -340,8 +392,11 @@ void CASW_Ammo_Railgun::Precache( void )
 	PrecacheModel ("models/swarm/Ammo/ammorailgun.mdl");
 }
 
-void CASW_Ammo_Railgun::ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton )
+void CASW_Ammo_Railgun::ActivateUseIcon( CASW_Marine* pMarine, int nHoldType )
 {
+	if ( nHoldType == ASW_USE_HOLD_START )
+		return;
+
 	if (ASW_GiveAmmo( pMarine, 12, "ASW_RG", this ))
 	{			
 		UTIL_Remove(this);	
@@ -374,8 +429,11 @@ void CASW_Ammo_Chainsaw::Precache( void )
 	PrecacheModel ("models/swarm/Ammo/ammobattery.mdl");
 }
 
-void CASW_Ammo_Chainsaw::ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton )
+void CASW_Ammo_Chainsaw::ActivateUseIcon( CASW_Marine* pMarine, int nHoldType )
 {
+	if ( nHoldType == ASW_USE_HOLD_START )
+		return;
+
 	if (ASW_GiveAmmo( pMarine, 150, "ASW_CS", this ))
 	{			
 		UTIL_Remove(this);	
@@ -408,8 +466,11 @@ void CASW_Ammo_PDW::Precache( void )
 	PrecacheModel ("models/swarm/Ammo/ammopdw.mdl");
 }
 
-void CASW_Ammo_PDW::ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton )
+void CASW_Ammo_PDW::ActivateUseIcon( CASW_Marine* pMarine, int nHoldType )
 {
+	if ( nHoldType == ASW_USE_HOLD_START )
+		return;
+
 	if (ASW_GiveAmmo( pMarine, 80, "ASW_PDW", this ))
 	{			
 		UTIL_Remove(this);	

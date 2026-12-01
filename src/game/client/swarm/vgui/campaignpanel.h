@@ -5,6 +5,7 @@
 #endif
 
 #include <vgui/VGUI.h>
+#include <vgui_controls/EditablePanel.h>
 #include <vgui_controls/ImagePanel.h>
 #include <vgui_controls/Label.h>
 #include "asw_shareddefs.h"
@@ -24,31 +25,35 @@ class C_ASW_Campaign_Save;
 class CampaignMapLocation;
 //class ChatEchoPanel;
 class SoftLine;
-class ScanLinePanel;
 class MapEdgesBox;
 class PlayersWaitingPanel;
 class CampaignMapSearchLights;
+class CNB_Header_Footer;
+class CNB_Button;
+class CNB_Commander_List;
+class CNB_Campaign_Mission_Details;
+class CNB_Vote_Panel;
 
 #define ASW_NUM_CAMPAIGN_LABELS 16
 #define ASW_CAMPAIGN_PANEL_PLAYERS 6
 
 // this panel shows the campaign map and allows the players to decide which mission to try next
 
-class CampaignPanel : public vgui::Panel
+class CampaignPanel : public vgui::EditablePanel
 {
-	DECLARE_CLASS_SIMPLE( CampaignPanel, vgui::Panel );
+	DECLARE_CLASS_SIMPLE( CampaignPanel, vgui::EditablePanel );
 public:
 	CampaignPanel(vgui::Panel *parent, const char *name);
 	virtual ~CampaignPanel();
 
-	virtual void Think();
+	virtual void OnThink();
 	virtual void Paint();
 	virtual void PerformLayout();
 	void ApplySchemeSettings( vgui::IScheme *scheme );	
 	void OnCommand(const char *command);
+	void OnTick();
 
 	void SetStage(int i);
-	void UpdateLaunchButton();
 	void SetHighlightedMission(int iMission);	
 	void LocationClicked(int iMission);
 	void LocationOver(int iMission);
@@ -70,27 +75,23 @@ public:
 	CASW_Campaign_Info* GetCampaignInfo();
 	C_ASW_Campaign_Save* GetCampaignSave();
 
+	CNB_Header_Footer* m_pHeaderFooter;
+
+	vgui::Label *m_pLeaderLabel;
+	CNB_Button *m_pLaunchButton;
+	CNB_Button *m_pFriendsButton;
+	CNB_Commander_List *m_pCommanderList;
+	CNB_Campaign_Mission_Details *m_pMissionDetails;
+
 	vgui::ImagePanel* m_pBackDrop;
-	ScanLinePanel* m_pScanLines;
 	vgui::ImagePanel* m_pGalacticMap;		
 	vgui::ImagePanel* m_pGalaxyLines;
 	vgui::ImagePanel* m_pSurfaceMap;
 	vgui::ImagePanel* m_pSurfaceMapLayer[3];
-	vgui::Label* m_pTitle;
-	vgui::Label* m_pTitleBlur;
-	vgui::Label* m_pStatus;			// IAF COMMAND Uplink Established
-	vgui::Label* m_pCurrentLocationTitle;
-	vgui::Label* m_pCurrentLocationLabel;
-	vgui::ImagePanel* m_pCurrentLocationTitleIcon;
 	vgui::Label* m_pMouseOverLabel;
 	vgui::Label* m_pMouseOverGlowLabel;
 
 	vgui::Panel* m_pMapBorder;
-	vgui::Panel* m_pLocationBorder;
-	vgui::Label* m_pLocationLabel;
-	PlayersWaitingPanel* m_pPlayersWaiting;
-	vgui::WrappedLabel* m_pDetailsLabel;	
-	//ChatEchoPanel* m_pChatEcho;
 
 	vgui::Label* m_pTimeLeftLabel;
 	CUtlVector<SoftLine*> m_pSoftLine;
@@ -102,7 +103,6 @@ public:
 	CampaignMapLocation* m_pLocationPanel[ASW_MAX_MISSIONS_PER_CAMPAIGN];
 	vgui::ImagePanel* m_pCurrentLocationImage;
 
-	vgui::Button* m_pLaunchMoveButton;
 	MapEdgesBox* m_pMapEdges;
 	MapEdgesBox* m_pGalaxyEdges;
 
@@ -110,6 +110,7 @@ public:
 	vgui::IBorder *m_pButtonBorder;
 
 	ObjectiveMapMarkPanel* m_pBracket;
+	CNB_Vote_Panel *m_pVotePanel;
 
 	// the different stages of the campaign map animation
 	enum
@@ -144,11 +145,6 @@ public:
 
 	bool m_bSetAlpha;
 	bool m_bAddedLines;
-
-	// campaign map ambient sound
-	void StartCampaignAmbient();
-	void StopCampaignAmbient();
-	CSoundPatch		*m_pCampaignAmbient;
 
 	// map generation progress bar
 	void UpdateMapGenerationStatus();

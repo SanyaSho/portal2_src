@@ -22,7 +22,7 @@ LINK_ENTITY_TO_CLASS( asw_spawner, CASW_Spawner );
 //ConVar asw_uber_drone_chance("asw_uber_drone_chance", "0.25f", FCVAR_CHEAT, "Chance of an uber drone spawning when playing in uber mode");
 extern ConVar asw_debug_spawners;
 extern ConVar asw_drone_health;
-extern ConVar asw_director_controls_spawns;
+ConVar asw_spawning_enabled( "asw_spawning_enabled", "1", FCVAR_CHEAT, "If set to 0, asw_spawners won't spawn aliens" );
 
 BEGIN_DATADESC( CASW_Spawner )
 	DEFINE_KEYFIELD( m_nMaxLiveAliens,			FIELD_INTEGER,	"MaxLiveAliens" ),
@@ -31,7 +31,6 @@ BEGIN_DATADESC( CASW_Spawner )
 	DEFINE_KEYFIELD( m_flSpawnInterval,			FIELD_FLOAT,	"SpawnInterval" ),
 	DEFINE_KEYFIELD( m_flSpawnIntervalJitter,	FIELD_FLOAT,	"SpawnIntervalJitter" ),
 	DEFINE_KEYFIELD( m_AlienClassNum,			FIELD_INTEGER,	"AlienClass" ),
-	DEFINE_KEYFIELD( m_AlienName,				FIELD_STRING,	"AlienNameTag" ),
 	DEFINE_KEYFIELD( m_SpawnerState,			FIELD_INTEGER,	"SpawnerState" ),
 
 	DEFINE_INPUTFUNC( FIELD_VOID,	"SpawnOneAlien",	InputSpawnAlien ),
@@ -125,6 +124,9 @@ IASW_Spawnable_NPC* CASW_Spawner::SpawnAlien( const char *szAlienClassName, cons
 
 bool CASW_Spawner::CanSpawn( const Vector &vecHullMins, const Vector &vecHullMaxs )
 {
+	if ( !asw_spawning_enabled.GetBool() )
+		return false;
+
 	// too many alive already?
 	if (m_nMaxLiveAliens>0 && m_nCurrentLiveAliens>=m_nMaxLiveAliens)
 		return false;
@@ -150,6 +152,9 @@ void CASW_Spawner::AlienKilled( CBaseEntity *pVictim )
 	BaseClass::AlienKilled( pVictim );
 
 	m_nCurrentLiveAliens--;
+
+	if (asw_debug_spawners.GetBool())
+		Msg("%d AlienKilled NumLive = %d\n", entindex(), m_nCurrentLiveAliens );
 
 	// If we're here, we're getting erroneous death messages from children we haven't created
 	AssertMsg( m_nCurrentLiveAliens >= 0, "asw_spawner receiving child death notice but thinks has no children\n" );
@@ -216,7 +221,7 @@ void CASW_Spawner::SpawnerThink()
 	float fInterval = random->RandomFloat(1.0f - m_flSpawnIntervalJitter, 1.0f + m_flSpawnIntervalJitter) * m_flSpawnInterval;
 	SetNextThink( gpGlobals->curtime + fInterval );
 
-	if ( !asw_director_controls_spawns.GetBool() || ( ASWDirector() && ASWDirector()->CanSpawnAlien( this ) ) )
+	if ( ASWDirector() && ASWDirector()->CanSpawnAlien( this ) )
 	{
 		SpawnAlien( STRING( m_AlienClassName ), GetAlienMins(), GetAlienMaxs() );
 	}
@@ -235,7 +240,7 @@ void CASW_Spawner::InputSpawnAlien( inputdata_t &inputdata )
 {
 	if (m_SpawnerState == SST_WaitForInputs)
 	{
-		if ( !asw_director_controls_spawns.GetBool() || ( ASWDirector() && ASWDirector()->CanSpawnAlien( this ) ) )
+		if ( ASWDirector() && ASWDirector()->CanSpawnAlien( this ) )
 		{
 			SpawnOneAlien();
 		}
@@ -289,6 +294,22 @@ bool CASW_Spawner::ApplyCarnageMode( float fScaler, float fInvScaler )
 	
 	Msg( "[%d] Found a spawner but it's not set to spawn drones or drone jumpers\n", entindex() );
 	return false;
+}
+
+int	CASW_Spawner::DrawDebugTextOverlays()
+{
+	int text_offset = BaseClass::DrawDebugTextOverlays();
+
+	if (m_debugOverlays & OVERLAY_TEXT_BIT)
+	{
+		NDebugOverlay::EntityText( entindex(),text_offset,CFmtStr( "Num Live Aliens: %d", m_nCurrentLiveAliens ),0 );
+		text_offset++;
+		NDebugOverlay::EntityText( entindex(),text_offset,CFmtStr( "Max Live Aliens: %d", m_nMaxLiveAliens ),0 );
+		text_offset++;
+		NDebugOverlay::EntityText( entindex(),text_offset,CFmtStr( "Alien supply: %d", m_bInfiniteAliens ? -1 : m_nNumAliens ),0 );
+		text_offset++;
+	}
+	return text_offset;
 }
 
 void ASW_ApplyCarnage_f(float fScaler)

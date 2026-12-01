@@ -12,6 +12,8 @@
 #include "c_asw_game_resource.h"
 #include "c_asw_marine_resource.h"
 #include "c_playerresource.h"
+#include "vgui_avatarimage.h"
+#include "asw_briefing.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include <tier0/memdbgon.h>
@@ -19,9 +21,6 @@
 
 StatsReport::StatsReport( vgui::Panel *parent, const char *name ) : vgui::EditablePanel( parent, name )
 {
-	m_pTitleBar = new vgui::Panel( this, "TitleBar" );
-	m_pTitle = new vgui::Label( this, "MissionCompleteTitle", "#asw_stats_tab" );
-
 	m_pObjectiveMap = new ObjectiveMap( this, "ObjectiveMap" );
 	
 	for ( int i = 0; i < ASW_STATS_REPORT_CATEGORIES; i++ )
@@ -33,6 +32,9 @@ StatsReport::StatsReport( vgui::Panel *parent, const char *name ) : vgui::Editab
 	for ( int i = 0; i < ASW_STATS_REPORT_MAX_PLAYERS; i++ )
 	{
 		m_pPlayerNames[ i ] = new vgui::Label( this, VarArgs( "PlayerName%d", i ), "" );
+		m_pReadyCheckImages[ i ] = new vgui::ImagePanel( this, VarArgs( "ReadyCheck%d", i ) );
+		m_pReadyCheckImages[ i ]->SetShouldScaleImage( true );
+		m_pAvatarImages[ i ] = new CAvatarImagePanel( this, VarArgs( "AvatarImage%d", i ) );
 	}
 
 	m_pPlayerNamesPosition = new vgui::Panel( this, "PlayerNamesPosition" );
@@ -41,10 +43,10 @@ StatsReport::StatsReport( vgui::Panel *parent, const char *name ) : vgui::Editab
 
 	m_pDebrief = new DebriefTextPage( this, "Debrief" );
 
-	m_rgbaStatsReportPlayerColors[ 0 ] = Color( 255, 0, 0, 255 );
-	m_rgbaStatsReportPlayerColors[ 1 ] = Color( 255, 255, 0, 255 );
-	m_rgbaStatsReportPlayerColors[ 2 ] = Color( 0, 255, 0, 255 );
-	m_rgbaStatsReportPlayerColors[ 3 ] = Color( 0, 0, 255, 255 );
+	m_rgbaStatsReportPlayerColors[ 0 ] = Color( 225, 60, 60, 255 );
+	m_rgbaStatsReportPlayerColors[ 1 ] = Color( 200, 200, 60, 255 );
+	m_rgbaStatsReportPlayerColors[ 2 ] = Color( 60, 225, 60, 255 );
+	m_rgbaStatsReportPlayerColors[ 3 ] = Color( 30, 90, 225, 255 );
 }
 
 StatsReport::~StatsReport()
@@ -59,6 +61,8 @@ void StatsReport::ApplySchemeSettings(vgui::IScheme *pScheme)
 	m_pObjectiveMap->m_pMapImage->SetAlpha( 90 );
 
 	BaseClass::ApplySchemeSettings(pScheme);
+
+	SetPlayerNames();
 }
 
 void StatsReport::PerformLayout()
@@ -66,6 +70,7 @@ void StatsReport::PerformLayout()
 	BaseClass::PerformLayout();
 
 	int padding = YRES( 6 );
+	int paddingSmall = YRES( 2 );
 
 	int nCategoryButtonX, nCategoryButtonY, nCategoryButtonW, nCategoryButtonH;
 	nCategoryButtonY = m_pCategoryButtons[ 0 ]->GetTall();
@@ -86,18 +91,57 @@ void StatsReport::PerformLayout()
 		nCategoryButtonX += nCategoryButtonW + padding;
 	}
 
-	int nPlayerNameX, nPlayerNameY, nPlayerNameW, nPlayerNameH;
-	m_pPlayerNamesPosition->GetBounds( nPlayerNameX, nPlayerNameY, nPlayerNameW, nPlayerNameH );
-	m_fPlayerNamePosY[ 0 ] = nPlayerNameY;
+	// Check box
+	int nPlayerBoundsW, nPlayerBoundsH;
+	int nReadyCheckImageX, nReadyCheckImageY, nReadyCheckImageYOffset, nReadyCheckImageW, nReadyCheckImageH;
+	m_pPlayerNamesPosition->GetBounds( nReadyCheckImageX, nReadyCheckImageY, nPlayerBoundsW, nPlayerBoundsH );
+	m_fPlayerNamePosY[ 0 ] = nReadyCheckImageY;
+	nReadyCheckImageW = m_pReadyCheckImages[ 0 ]->GetTall();
+	nReadyCheckImageH = m_pReadyCheckImages[ 0 ]->GetTall();
 
-	// align stat lines in a vertical list one after the other
+	nReadyCheckImageYOffset = nPlayerBoundsH / 2 - nReadyCheckImageH / 2;
+
 	for ( int i = 0; i < ASW_STATS_REPORT_MAX_PLAYERS; i++ )
 	{
-		m_pPlayerNames[ i ]->SetPos( nPlayerNameX, nPlayerNameY );
-		m_pPlayerNames[ i ]->SetSize( nPlayerNameW, nPlayerNameH );
-		m_fPlayerNamePosY[ i ] = nPlayerNameY;
+		m_pReadyCheckImages[ i ]->SetPos( nReadyCheckImageX, nReadyCheckImageY + nReadyCheckImageYOffset );
+		m_pReadyCheckImages[ i ]->SetSize( nReadyCheckImageW, nReadyCheckImageH );
+		m_fPlayerNamePosY[ i ] = nReadyCheckImageY;
 
-		nPlayerNameY += nPlayerNameH + padding;
+		nReadyCheckImageY += nPlayerBoundsH + paddingSmall;
+	}
+
+	nPlayerBoundsW -= nReadyCheckImageW + paddingSmall;
+
+	// Avatar
+	int nAvatarImageX, nAvatarImageYOffset, nAvatarImageW, nAvatarImageH;
+	nAvatarImageX = nReadyCheckImageX + nReadyCheckImageW + padding;
+	nAvatarImageW = m_pAvatarImages[ 0 ]->GetWide();
+	nAvatarImageH = m_pAvatarImages[ 0 ]->GetTall();
+
+	nAvatarImageYOffset = nPlayerBoundsH / 2 - nAvatarImageH / 2;
+
+	for ( int i = 0; i < ASW_STATS_REPORT_MAX_PLAYERS; i++ )
+	{
+		m_pAvatarImages[ i ]->SetPos( nAvatarImageX, m_fPlayerNamePosY[ i ] + nAvatarImageYOffset );
+		m_pAvatarImages[ i ]->SetSize( nAvatarImageW, nAvatarImageH );
+
+		CAvatarImage *pImage = static_cast< CAvatarImage* >( m_pAvatarImages[ i ]->GetImage() );
+		if ( pImage )
+		{
+			pImage->SetAvatarSize( nAvatarImageW, nAvatarImageH );
+		}
+	}
+
+	nPlayerBoundsW -= nAvatarImageW + paddingSmall;
+
+	// Player name
+	int nPlayerNameX;
+	nPlayerNameX = nAvatarImageX + nAvatarImageW + paddingSmall;
+
+	for ( int i = 0; i < ASW_STATS_REPORT_MAX_PLAYERS; i++ )
+	{
+		m_pPlayerNames[ i ]->SetPos( nPlayerNameX, m_fPlayerNamePosY[ i ] );
+		m_pPlayerNames[ i ]->SetSize( nPlayerBoundsW, nPlayerBoundsH );
 	}
 
 	SetStatCategory( 1 );
@@ -111,7 +155,7 @@ void StatsReport::OnThink()
 
 	C_ASW_Game_Resource *pGameResource = ASWGameResource();
 
-	for ( int i = 0; i < pGameResource->GetMaxMarineResources(); i++ )
+	for ( int i = 0; i < pGameResource->GetMaxMarineResources() && nMarine < ASW_STATS_REPORT_MAX_PLAYERS; i++ )
 	{
 		CASW_Marine_Resource *pMR = pGameResource->GetMarineResource( i );
 		if ( pMR )
@@ -125,8 +169,33 @@ void StatsReport::OnThink()
 			
 			m_pObjectiveMap->AddBlip( MapBlip_t( vPos, bDead ? Color( 255, 255, 255, 255 ) : m_rgbaStatsReportPlayerColors[ nMarine ], bDead ? MAP_BLIP_TEXTURE_DEATH : MAP_BLIP_TEXTURE_NORMAL ) );
 
+			if ( m_pReadyCheckImages[ nMarine ]->IsVisible() )
+			{
+				C_ASW_Player *pPlayer = pMR->GetCommander();
+				if ( pPlayer )
+				{
+					if ( !pMR->IsInhabited() || ASWGameResource()->IsPlayerReady( pPlayer ) )
+					{
+						m_pReadyCheckImages[ i ]->SetImage( "swarm/HUD/TickBoxTicked" );
+					}
+					else if ( pPlayer == ASWGameResource()->GetLeader() )
+					{
+						m_pReadyCheckImages[ i ]->SetImage( "swarm/PlayerList/LeaderIcon" );
+					}
+					else
+					{
+						m_pReadyCheckImages[ i ]->SetImage( "swarm/HUD/TickBoxEmpty" );
+					}
+				}
+			}
+
 			nMarine++;
 		}
+	}
+
+	for ( int i = 0; i < ASW_STATS_REPORT_MAX_PLAYERS; i++ )
+	{
+		
 	}
 }
 
@@ -152,10 +221,6 @@ void StatsReport::SetStatCategory( int nCategory )
 	}
 
 	m_pCategoryButtons[ nCategory ]->SetDefaultColor( Color( 255, 255, 255, 255 ), Color( 35, 41, 57, 192 ) );
-
-	C_ASW_Player *pPlayer = C_ASW_Player::GetLocalASWPlayer();
-	if ( !pPlayer )
-		return;
 
 	int nRankOrder[ ASW_STATS_REPORT_MAX_PLAYERS ];
 	float fBestValues[ ASW_STATS_REPORT_MAX_PLAYERS ];
@@ -199,21 +264,6 @@ void StatsReport::SetStatCategory( int nCategory )
 
 			fBestValues[ nMarine ] = m_pStatGraphPlayer->m_pStatGraphs[ nMarine ]->GetFinalValue();
 
-			Color color = m_rgbaStatsReportPlayerColors[ nMarine ];
-
-			if ( pPlayer != pMR->GetCommander() )
-			{
-				color[ 3 ] = 100;
-			}
-
-			m_pStatGraphPlayer->m_pStatGraphs[ nMarine ]->SetLineColor( color );
-			m_pPlayerNames[ nMarine ]->SetFgColor( color );
-
-			wchar_t wszMarineName[ 32 ];
-			pMR->GetDisplayName( wszMarineName, sizeof( wszMarineName ) );
-
-			m_pPlayerNames[ nMarine ]->SetText( wszMarineName );
-
 			//fMinValue = MIN( fMinValue, m_pStatGraphPlayer->m_pStatGraphs[ nMarine ]->GetTroughValue() );
 			fMaxValue = MAX( fMaxValue, m_pStatGraphPlayer->m_pStatGraphs[ nMarine ]->GetCrestValue() );
 
@@ -244,7 +294,94 @@ void StatsReport::SetStatCategory( int nCategory )
 	{
 		m_pStatGraphPlayer->m_pStatGraphs[ i ]->SetMinMaxValues( 0.0f, fMaxValue );
 		vgui::GetAnimationController()->RunAnimationCommand( m_pPlayerNames[ nRankOrder[ i ] ], "ypos", m_fPlayerNamePosY[ i ], 0, 0.25f, vgui::AnimationController::INTERPOLATOR_LINEAR );
+		vgui::GetAnimationController()->RunAnimationCommand( m_pAvatarImages[ nRankOrder[ i ] ], "ypos", m_fPlayerNamePosY[ i ], 0, 0.25f, vgui::AnimationController::INTERPOLATOR_LINEAR );
+		vgui::GetAnimationController()->RunAnimationCommand( m_pReadyCheckImages[ nRankOrder[ i ] ], "ypos", m_fPlayerNamePosY[ i ], 0, 0.25f, vgui::AnimationController::INTERPOLATOR_LINEAR );
 	}
 
 	m_pStatGraphPlayer->InvalidateLayout( true );
+}
+
+void StatsReport::SetPlayerNames( void )
+{
+	C_ASW_Player *pPlayer = C_ASW_Player::GetLocalASWPlayer();
+	if ( !pPlayer )
+		return;
+
+	int nMarine = 0;
+
+	C_ASW_Game_Resource *pGameResource = ASWGameResource();
+
+	for ( int i = 0; i < pGameResource->GetMaxMarineResources() && nMarine < ASW_STATS_REPORT_MAX_PLAYERS; i++ )
+	{
+		CASW_Marine_Resource *pMR = pGameResource->GetMarineResource( i );
+		if ( pMR )
+		{
+			C_ASW_Player *pCommander = pMR->GetCommander();
+
+			Color color = m_rgbaStatsReportPlayerColors[ nMarine ];
+
+			if ( pPlayer != pCommander )
+			{
+				color[ 3 ] = 128;
+			}
+
+			m_pStatGraphPlayer->m_pStatGraphs[ nMarine ]->SetLineColor( color );
+			m_pPlayerNames[ nMarine ]->SetFgColor( color );
+
+			wchar_t wszMarineName[ 32 ];
+			pMR->GetDisplayName( wszMarineName, sizeof( wszMarineName ) );
+
+			m_pPlayerNames[ nMarine ]->SetText( wszMarineName );
+
+			if ( gpGlobals->maxClients == 1 )
+			{
+				// Don't need these in singleplayer
+				m_pAvatarImages[ nMarine ]->SetVisible( false );
+				m_pReadyCheckImages[ nMarine ]->SetVisible( false );
+			}
+			else
+			{
+#if !defined(NO_STEAM)
+				CSteamID steamID;
+
+				if ( pCommander )
+				{
+					player_info_t pi;
+					if ( engine->GetPlayerInfo( pCommander->entindex(), &pi ) )
+					{
+						if ( pi.friendsID )
+						{
+							CSteamID steamIDForPlayer( pi.friendsID, 1, steamapicontext->SteamUtils()->GetConnectedUniverse(), k_EAccountTypeIndividual );
+							steamID = steamIDForPlayer;
+						}
+					}
+				}
+
+				if ( steamID.IsValid() )
+				{
+					m_pAvatarImages[ nMarine ]->SetAvatarBySteamID( &steamID );
+
+					int wide, tall;
+					m_pAvatarImages[ nMarine ]->GetSize( wide, tall );
+
+					CAvatarImage *pImage = static_cast< CAvatarImage* >( m_pAvatarImages[ nMarine ]->GetImage() );
+					if ( pImage )
+					{
+						pImage->SetAvatarSize( wide, tall );
+						pImage->SetPos( -AVATAR_INDENT_X, -AVATAR_INDENT_Y );
+					}
+				}
+#endif
+			}
+
+			nMarine++;
+		}
+	}
+
+	while ( nMarine < ASW_STATS_REPORT_MAX_PLAYERS )
+	{
+		m_pAvatarImages[ nMarine ]->SetVisible( false );
+		m_pReadyCheckImages[ nMarine ]->SetVisible( false );
+		nMarine++;
+	}
 }

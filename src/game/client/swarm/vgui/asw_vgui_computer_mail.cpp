@@ -17,6 +17,8 @@
 #include "ImageButton.h"
 #include <vgui_controls/ScrollBar.h>
 #include <vgui_controls/Button.h>
+#include "asw_vgui_computer_frame.h"
+#include "clientmode_asw.h"
 #include "c_asw_player.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -27,6 +29,12 @@ CASW_VGUI_Computer_Mail::CASW_VGUI_Computer_Mail( vgui::Panel *pParent, const ch
 	CASW_VGUI_Ingame_Panel(),
 	m_pHackComputer( pHackComputer )
 {
+	CASW_VGUI_Computer_Frame *pComputerFrame = dynamic_cast< CASW_VGUI_Computer_Frame* >( GetClientMode()->GetPanelFromViewport( "ComputerContainer/VGUIComputerFrame" ) );
+	if ( pComputerFrame )
+	{
+		pComputerFrame->m_bHideLogoffButton = true;
+	}
+
 	m_bMouseOverBackButton = false;
 
 	m_pBackButton = new ImageButton(this, "BackButton", "#asw_SynTekBackButton");
@@ -123,6 +131,12 @@ CASW_VGUI_Computer_Mail::CASW_VGUI_Computer_Mail( vgui::Panel *pParent, const ch
 
 CASW_VGUI_Computer_Mail::~CASW_VGUI_Computer_Mail()
 {
+	CASW_VGUI_Computer_Frame *pComputerFrame = dynamic_cast< CASW_VGUI_Computer_Frame* >( GetClientMode()->GetPanelFromViewport( "ComputerContainer/VGUIComputerFrame" ) );
+	if ( pComputerFrame )
+	{
+		pComputerFrame->m_bHideLogoffButton = false;
+	}
+
 	if (m_pMailKeyValues)
 		m_pMailKeyValues->deleteThis();
 
@@ -377,7 +391,7 @@ void CASW_VGUI_Computer_Mail::ApplySchemeSettings(vgui::IScheme *pScheme)
 	SetBgColor( Color(0,0,0,0) );
 	SetMouseInputEnabled(true);
 
-	vgui::HFont LabelFont = pScheme->GetFont( "Verdana", IsProportional() );
+	vgui::HFont LabelFont = pScheme->GetFont( "Default", IsProportional() );
 	
 	m_pBackButton->SetFont(LabelFont);
 	m_pBackButton->SetPaintBackgroundEnabled(true);

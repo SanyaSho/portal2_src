@@ -10,6 +10,9 @@
 #include "ai_network.h"
 #include "missionchooser/iasw_mission_chooser.h"
 #include "missionchooser/iasw_random_missions.h"
+#include "asw_objective_escape.h"
+#include "asw_director_control.h"
+#include "asw_mission_manager.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -17,14 +20,15 @@
 ConVar asw_director_debug("asw_director_debug", "0", FCVAR_CHEAT, "Displays director status on screen");
 
 extern ConVar asw_intensity_far_range;
+extern ConVar asw_spawning_enabled;
 
-ConVar asw_horde( "asw_horde", "0", FCVAR_CHEAT, "Should hordes spawn periodically?" );
-ConVar asw_horde_interval_min("asw_horde_interval_min", "20", FCVAR_CHEAT, "Min time between hordes" );
-ConVar asw_horde_interval_max("asw_horde_interval_max", "40", FCVAR_CHEAT, "Min time between hordes" );
-ConVar asw_horde_size_min("asw_horde_size_min", "10", FCVAR_CHEAT, "Min horde size" );
-ConVar asw_horde_size_max("asw_horde_size_max", "25", FCVAR_CHEAT, "Max horde size" );
+extern ConVar asw_horde_override;
+extern ConVar asw_wanderer_override;
+ConVar asw_horde_interval_min("asw_horde_interval_min", "45", FCVAR_CHEAT, "Min time between hordes" );
+ConVar asw_horde_interval_max("asw_horde_interval_max", "65", FCVAR_CHEAT, "Min time between hordes" );
+ConVar asw_horde_size_min("asw_horde_size_min", "9", FCVAR_CHEAT, "Min horde size" );
+ConVar asw_horde_size_max("asw_horde_size_max", "14", FCVAR_CHEAT, "Max horde size" );
 
-ConVar asw_director_controls_spawns("asw_director_controls_spawns", "0", FCVAR_CHEAT, "If set, all spawners will be disabled and the director will place aliens");
 ConVar asw_director_relaxed_min_time("asw_director_relaxed_min_time", "25", FCVAR_CHEAT, "Min time that director stops spawning aliens");
 ConVar asw_director_relaxed_max_time("asw_director_relaxed_max_time", "40", FCVAR_CHEAT, "Max time that director stops spawning aliens");
 ConVar asw_director_peak_min_time("asw_director_peak_min_time", "1", FCVAR_CHEAT, "Min time that director keeps spawning aliens when marine intensity has peaked");
@@ -58,9 +62,26 @@ bool CASW_Director::Init()
 	m_HordeTimer.Invalidate();
 	m_IntensityUpdateTimer.Invalidate();
 	m_bInitialWait = true;
+
+	m_bFiredEscapeRoom = false;
 	
 	m_bHordeInProgress = false;
 	m_bFinale = false;
+
+	// take horde/wanderer settings from director control
+	CASW_Director_Control* pControl = static_cast<CASW_Director_Control*>( gEntList.FindEntityByClassname( NULL, "asw_director_control" ) );
+	if ( pControl )
+	{
+		m_bWanderersEnabled = pControl->m_bWanderersStartEnabled;
+		m_bHordesEnabled = pControl->m_bHordesStartEnabled;
+		m_bDirectorControlsSpawners = pControl->m_bDirectorControlsSpawners;
+	}
+	else
+	{
+		m_bWanderersEnabled = false;
+		m_bHordesEnabled = false;
+		m_bDirectorControlsSpawners = false;
+	}
 
 	return true;
 }
@@ -81,6 +102,11 @@ void CASW_Director::LevelInitPreEntity()
 void CASW_Director::LevelInitPostEntity()
 {
 	Init();
+
+	if ( ASWSpawnManager() )
+	{
+		ASWSpawnManager()->LevelInitPostEntity();
+	}
 }
 
 void CASW_Director::FrameUpdatePreEntityThink()
@@ -102,12 +128,18 @@ void CASW_Director::FrameUpdatePostEntityThink()
 	}
 
 	UpdateMarineRooms();
+
+	if ( !asw_spawning_enabled.GetBool() )
+		return;
+
 	UpdateHorde();
 
-	if ( asw_director_controls_spawns.GetBool() )
+	UpdateSpawningState();
+
+	bool bWanderersEnabled = m_bWanderersEnabled || asw_wanderer_override.GetBool();
+	if ( bWanderersEnabled )
 	{
-		UpdateSpawningState();
-		UpdateSpawning();
+		UpdateWanderers();
 	}
 }
 
@@ -129,9 +161,9 @@ void CASW_Director::UpdateMarineRooms()
 		if ( !pRoom )
 			continue;
 
-		if ( !m_bFinale && pRoom->HasTag( "Finale" ) )
+		if ( !m_bFinale && pRoom->HasTag( "Escape" ) )
 		{
-			OnMarineEnteredExitRoom( pMR->GetMarineEntity() );
+			UpdateMarineInsideEscapeRoom( pMR->GetMarineEntity() );
 		}
 	}
 }
@@ -223,62 +255,76 @@ void CASW_Director::MarineTookDamage( CASW_Marine *pMarine, const CTakeDamageInf
 
 void CASW_Director::UpdateHorde()
 {
-	if ( !asw_horde.GetBool() || !ASWSpawnManager() )
-		return;
-
 	if ( asw_director_debug.GetInt() > 0 )
 	{
 		if ( m_bHordeInProgress )
 		{
 			engine->Con_NPrintf( 11, "Horde in progress.  Left to spawn = %d", ASWSpawnManager()->GetHordeToSpawn() );
 		}
-		else
-		{
-			engine->Con_NPrintf( 11, "Next Horde due: %f", m_HordeTimer.GetRemainingTime() );
-		}
+		engine->Con_NPrintf( 12, "Next Horde due: %f", m_HordeTimer.GetRemainingTime() );
+
+		engine->Con_NPrintf( 15, "Awake aliens: %d\n", ASWSpawnManager()->GetAwakeAliens() );
+		engine->Con_NPrintf( 16, "Awake drones: %d\n", ASWSpawnManager()->GetAwakeDrones() );
 	}
 
-	if ( asw_director_controls_spawns.GetBool() && !m_bSpawningAliens )
+	bool bHordesEnabled = m_bHordesEnabled || asw_horde_override.GetBool();
+	if ( !bHordesEnabled || !ASWSpawnManager() )
 		return;
 
-	if ( !m_bHordeInProgress )
+	if ( !m_HordeTimer.HasStarted() )
 	{
-		if ( !m_HordeTimer.HasStarted() )
+		float flDuration = RandomFloat( asw_horde_interval_min.GetFloat(), asw_horde_interval_max.GetFloat() );
+		if ( m_bFinale )
 		{
-			float flDuration = RandomFloat( asw_horde_interval_min.GetFloat(), asw_horde_interval_max.GetFloat() );
-			if ( m_bFinale )
-			{
-				flDuration = RandomFloat( 5.0f, 10.0f );
-			}
-			Msg( "Will be spawning a horde in %f seconds\n", flDuration );
-			m_HordeTimer.Start( flDuration );
+			flDuration = RandomFloat( 5.0f, 10.0f );
 		}
-		else if ( m_HordeTimer.IsElapsed() )
+		if ( asw_director_debug.GetBool() )
+		{
+			Msg( "Will be spawning a horde in %f seconds\n", flDuration );
+		}
+		m_HordeTimer.Start( flDuration );
+	}
+	else if ( m_HordeTimer.IsElapsed() )
+	{
+		if ( ASWSpawnManager()->GetAwakeDrones() < 25 )
 		{
 			int iNumAliens = RandomInt( asw_horde_size_min.GetInt(), asw_horde_size_max.GetInt() );
+
 			if ( ASWSpawnManager()->AddHorde( iNumAliens ) )
 			{
-				Msg("Created horde of size %d\n", iNumAliens);
+				if ( asw_director_debug.GetBool() )
+				{
+					Msg("Created horde of size %d\n", iNumAliens);
+				}
 				m_bHordeInProgress = true;
 
 				if ( ASWGameRules() )
 				{
 					ASWGameRules()->BroadcastSound( "Spawner.Horde" );
 				}
+				m_HordeTimer.Invalidate();
 			}
 			else
 			{
-				m_HordeTimer.Invalidate();
+				// if we failed to find a horde position, try again shortly.
+				m_HordeTimer.Start( RandomFloat( 10.0f, 16.0f ) );
 			}
+		}
+		else
+		{
+			// if there are currently too many awake aliens, then wait 10 seconds before trying again
+			m_HordeTimer.Start( 10.0f );
 		}
 	}
 }
 
 void CASW_Director::OnHordeFinishedSpawning()
 {
-	Msg("Horde finishes spawning\n");
+	if ( asw_director_debug.GetBool() )
+	{
+		Msg("Horde finishes spawning\n");
+	}
 	m_bHordeInProgress = false;
-	m_HordeTimer.Invalidate();
 }
 
 void CASW_Director::UpdateSpawningState()
@@ -287,9 +333,12 @@ void CASW_Director::UpdateSpawningState()
 	{
 		m_bSpawningAliens = true;
 
-		engine->Con_NPrintf( 8, "%s: %f %s", m_bSpawningAliens ? "Spawning aliens" : "Relaxing",
-			m_SustainTimer.HasStarted() ? m_SustainTimer.GetRemainingTime() : -1,
-			"Finale" );
+		if ( asw_director_debug.GetBool() )
+		{
+			engine->Con_NPrintf( 8, "%s: %f %s", m_bSpawningAliens ? "Spawning aliens" : "Relaxing",
+				m_SustainTimer.HasStarted() ? m_SustainTimer.GetRemainingTime() : -1,
+				"Finale" );
+		}
 		return;
 	}
 
@@ -356,7 +405,7 @@ void CASW_Director::UpdateSpawningState()
 	}
 }
 
-void CASW_Director::UpdateSpawning()
+void CASW_Director::UpdateWanderers()
 {
 	if ( !m_bSpawningAliens )
 	{
@@ -390,7 +439,10 @@ void CASW_Director::UpdateSpawning()
 
 		if ( ASWSpawnManager() )
 		{
-			ASWSpawnManager()->AddAlien();
+			if ( ASWSpawnManager()->GetAwakeDrones() < 20 )
+			{
+				ASWSpawnManager()->AddAlien();
+			}
 		}
 	}
 }
@@ -398,6 +450,9 @@ void CASW_Director::UpdateSpawning()
 // if director is controlling alien spawns, then mapper set spawners ask permission before spawning
 bool CASW_Director::CanSpawnAlien( CASW_Spawner *pSpawner )
 {
+	if ( !m_bDirectorControlsSpawners )
+		return true;
+
 	return m_bSpawningAliens;
 }
 
@@ -407,7 +462,7 @@ void CASW_Director::OnMarineStartedHack( CASW_Marine *pMarine, CBaseEntity *pCom
 	if ( !pGameResource )
 		return;
 
-	Msg( " Marine started hack!\n" );
+	//Msg( " Marine started hack!\n" );
 
 	// reset intensity so we can have a big fight without relaxing immediately
 	for ( int i=0;i<pGameResource->GetMaxMarineResources();i++ )
@@ -428,15 +483,73 @@ void CASW_Director::OnMarineStartedHack( CASW_Marine *pMarine, CBaseEntity *pCom
 	// TODO: Instead have some kind of 'is in a big fight' state?
 }
 
-// called when the first marine enters the exit room
-void CASW_Director::OnMarineEnteredExitRoom( CASW_Marine *pMarine )
+void CASW_Director::StartFinale()
 {
 	m_bFinale = true;
-	Msg("Starting finale\n");
+	m_bHordesEnabled = true;
+	m_bWanderersEnabled = true;
+	DevMsg("Starting finale\n");
 
 	float flQuickStart = RandomFloat( 2.0f, 5.0f );
 	if ( m_HordeTimer.GetRemainingTime() > flQuickStart )
 	{
 		m_HordeTimer.Start( flQuickStart );
+	}
+}
+
+void CASW_Director::UpdateMarineInsideEscapeRoom( CASW_Marine *pMarine )
+{
+	if ( m_bFiredEscapeRoom )
+		return;
+
+	// Verify rules and mission manager are available.
+	if ( !ASWGameRules() || !ASWGameRules()->GetMissionManager() )
+		return;
+
+	// Don't send the escape room output if there are objectives uncompleted.
+	CASW_Objective_Escape *pEscape = ASWGameRules()->GetMissionManager()->GetEscapeObjective();
+	if ( pEscape && !pEscape->OtherObjectivesComplete() )
+		return;
+
+	// Tell all director controls to send an output
+	CBaseEntity* pEntity = NULL;
+	while ( ( pEntity = gEntList.FindEntityByClassname( pEntity, "asw_director_control" ) ) != NULL )
+	{
+		CASW_Director_Control* pControl = static_cast<CASW_Director_Control*>( pEntity );
+		pControl->OnEscapeRoomStart( pMarine );
+	}
+
+	m_bFiredEscapeRoom = true;
+}
+
+void CASW_Director::OnMissionStarted()
+{
+	// if we have wanders turned on, spawn a couple of encounters
+	if ( asw_wanderer_override.GetBool() && ASWGameRules() )
+	{
+		ASWSpawnManager()->SpawnRandomShieldbug();
+
+		int nParasites = 1;
+		switch( ASWGameRules()->GetSkillLevel() )
+		{
+			case 1: nParasites = RandomInt( 4, 6 ); break;
+			default:
+			case 2: nParasites = RandomInt( 4, 6 ); break;
+			case 3: nParasites = RandomInt( 5, 7 ); break;
+			case 4: nParasites = RandomInt( 5, 9 ); break;
+			case 5: nParasites = RandomInt( 5, 10 ); break;
+		}
+		while ( nParasites > 0 )
+		{
+			int nParasitesInThisPack = RandomInt( 3, 6 );
+			if ( ASWSpawnManager()->SpawnRandomParasitePack( nParasitesInThisPack ) )
+			{
+				nParasites -= nParasitesInThisPack;
+			}
+			else
+			{
+				break;
+			}
+		}
 	}
 }

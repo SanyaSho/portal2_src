@@ -28,12 +28,16 @@ public:
 	virtual bool ShouldTouchEntity( CBaseEntity *pEntity );
 
 	virtual void StartAOE( CBaseEntity *pEntity );
-	virtual bool StopAOE( CBaseEntity *pEntity );	
+	virtual bool StopAOE( CBaseEntity *pEntity );
+
+	int GetBuffedMarineCount() { return m_hBuffedMarines.Count(); }
 
 protected:
 	// if this buff grenade was deployed by a marine, these describe the skill used
 	CASW_Skill_Details *m_pSkill;
 	int m_iSkillPoints;
+
+	CUtlVector<EHANDLE> m_hBuffedMarines;
 };
 
 #endif // _DEFINED_ASW_BUFFGREN_PROJECTILE_H

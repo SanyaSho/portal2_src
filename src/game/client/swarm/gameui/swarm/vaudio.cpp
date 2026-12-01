@@ -15,10 +15,11 @@
 #include "VGenericConfirmation.h"
 #include "ivoicetweak.h"
 #include "materialsystem/materialsystem_config.h"
-
+#include "cdll_util.h"
+#include "nb_header_footer.h"
 #include "vgui_controls/ImagePanel.h"
 
-#ifdef _GAMECONSOLE
+#ifdef _X360
 #include "xbox/xbox_launch.h"
 #endif
 
@@ -40,18 +41,29 @@ void SetFlyoutButtonText( const char *pchCommand, FlyoutMenu *pFlyout, const cha
 // This member is static so that the updated audio language can be referenced during shutdown
 const char* Audio::m_pchUpdatedAudioLanguage = "";
 
+extern ConVar ui_gameui_modal;
 
 //=============================================================================
 Audio::Audio(Panel *parent, const char *panelName):
 BaseClass(parent, panelName)
 {
-	GameUI().PreventEngineHideGameUI();
+	if ( ui_gameui_modal.GetBool() )
+	{
+		GameUI().PreventEngineHideGameUI();
+	}
 
 #if !defined( NO_VOICE )
 	m_pVoiceTweak = engine->GetVoiceTweakAPI();
 #else
 	m_pVoiceTweak = NULL;
 #endif
+
+	m_pHeaderFooter = new CNB_Header_Footer( this, "HeaderFooter" );
+	m_pHeaderFooter->SetTitle( "" );
+	m_pHeaderFooter->SetHeaderEnabled( false );
+	m_pHeaderFooter->SetFooterEnabled( true );
+	m_pHeaderFooter->SetGradientBarEnabled( true );
+	m_pHeaderFooter->SetGradientBarPos( 60, 340 );
 
 	SetDeleteSelfOnClose(true);
 
@@ -137,9 +149,6 @@ void Audio::Activate()
 			break;
 		case 5:
 			m_drpSpeakerConfiguration->SetCurrentSelection( "#GameUI_5Speakers" );
-			break;
-		case 7:
-			m_drpSpeakerConfiguration->SetCurrentSelection( "#GameUI_7Speakers" );
 			break;
 		case 0:
 		default:
@@ -309,10 +318,13 @@ void Audio::Activate()
 	else
 	{
 		CGameUIConVarRef voice_modenable("voice_modenable");
+		CGameUIConVarRef voice_enable("voice_enable");
+
+		bool bVoiceEnabled = voice_enable.GetBool() && voice_modenable.GetBool();
 
 		if ( m_drpVoiceCommunication )
 		{
-			if ( voice_modenable.GetBool() )
+			if ( bVoiceEnabled )
 			{
 				m_drpVoiceCommunication->SetCurrentSelection( "#L4D360UI_Enabled" );
 			}
@@ -332,12 +344,12 @@ void Audio::Activate()
 
 		if ( m_drpVoiceCommunicationStyle )
 		{
-			m_drpVoiceCommunicationStyle->SetEnabled( voice_modenable.GetBool() );
+			m_drpVoiceCommunicationStyle->SetEnabled( bVoiceEnabled );
 
 			if ( voice_vox.GetBool() )
 			{
 				m_drpVoiceCommunicationStyle->SetCurrentSelection( "#L4D360UI_OpenMic" );
-				SetControlEnabled( "SldVoiceVoxThreshold", voice_modenable.GetBool() );
+				SetControlEnabled( "SldVoiceVoxThreshold", bVoiceEnabled );
 			}
 			else
 			{
@@ -358,13 +370,15 @@ void Audio::Activate()
 			float micVolume = m_pVoiceTweak->GetControlFloat( MicrophoneVolume );
 			m_sldTransmitVolume->SetCurrentValue( (int)( 100.0f * micVolume ) );
 			m_sldTransmitVolume->ResetSliderPosAndDefaultMarkers();
-			m_sldTransmitVolume->SetEnabled( voice_modenable.GetBool() && bMicVolumeFound );
+			m_sldTransmitVolume->SetEnabled( bVoiceEnabled && bMicVolumeFound );
 		}
 
 		if ( m_sldRecieveVolume )
 		{
+			float flRecVolume = m_pVoiceTweak->GetControlFloat( OtherSpeakerScale );
 			m_sldRecieveVolume->Reset();
-			m_sldRecieveVolume->SetEnabled( voice_modenable.GetBool() );
+			m_sldRecieveVolume->SetCurrentValue( flRecVolume );
+			m_sldRecieveVolume->SetEnabled( bVoiceEnabled );
 		}
 
 		if ( m_drpBoostMicrophoneGain )
@@ -380,7 +394,7 @@ void Audio::Activate()
 				m_drpBoostMicrophoneGain->SetCurrentSelection( "#L4D360UI_Disabled" );
 			}
 
-			m_drpBoostMicrophoneGain->SetEnabled( voice_modenable.GetBool() );
+			m_drpBoostMicrophoneGain->SetEnabled( bVoiceEnabled );
 
 			FlyoutMenu *pFlyout = m_drpBoostMicrophoneGain->GetCurrentFlyout();
 			if ( pFlyout )
@@ -391,7 +405,7 @@ void Audio::Activate()
 
 		if ( m_pMicMeter )
 		{
-			m_pMicMeter->SetVisible( voice_modenable.GetBool() );
+			m_pMicMeter->SetVisible( bVoiceEnabled );
 		}
 
 		if ( m_pMicMeter2 )
@@ -518,11 +532,11 @@ void Audio::OnThink()
 		needsActivate = true;
 	}
 
-	if( !m_btnCancel )
-	{
-		m_btnCancel = dynamic_cast< BaseModHybridButton* >( FindChildByName( "BtnCancel" ) );
-		needsActivate = true;
-	}
+// 	if( !m_btnCancel )
+// 	{
+// 		m_btnCancel = dynamic_cast< BaseModHybridButton* >( FindChildByName( "BtnCancel" ) );
+// 		needsActivate = true;
+// 	}
 
 	if( !m_btn3rdPartyCredits )
 	{
@@ -562,6 +576,13 @@ void Audio::OnThink()
 			m_pMicMeterIndicator->SetPos( iFinalPos, iYPos );
 		}
 	}
+}
+
+void Audio::PerformLayout()
+{
+	BaseClass::PerformLayout();
+
+	SetBounds( 0, 0, ScreenWidth(), ScreenHeight() );
 }
 
 void Audio::OnKeyCodePressed(KeyCode code)
@@ -662,15 +683,6 @@ void Audio::OnCommand(const char *command)
 		CGameUIConVarRef dsp_enhance_stereo( "dsp_enhance_stereo" );
 		dsp_enhance_stereo.SetValue( 0 );
 	}
-	else if( Q_stricmp( "#GameUI_7Speakers", command ) == 0 )
-	{
-		CGameUIConVarRef snd_surround_speakers("Snd_Surround_Speakers");
-		snd_surround_speakers.SetValue( "7" );
-
-		// headphones at high quality get enhanced stereo turned on
-		CGameUIConVarRef dsp_enhance_stereo( "dsp_enhance_stereo" );
-		dsp_enhance_stereo.SetValue( 0 );
-	}
 	else if( Q_stricmp( "#GameUI_High", command ) == 0 )
 	{
 		CGameUIConVarRef Snd_PitchQuality( "Snd_PitchQuality" );
@@ -734,9 +746,17 @@ void Audio::OnCommand(const char *command)
 	{
 		CGameUIConVarRef voice_modenable("voice_modenable");
 		CGameUIConVarRef voice_vox("voice_vox");
+		CGameUIConVarRef voice_enable("voice_enable");
 		voice_modenable.SetValue( 1 );
+		voice_enable.SetValue( 1 );
 
 		bool bMicVolumeFound = m_pVoiceTweak->IsControlFound( MicrophoneVolume );
+
+		if ( voice_vox.GetBool() )
+		{
+			voice_vox.SetValue( 0 );
+			voice_vox.SetValue( 1 );
+		}
 
 		SetControlEnabled( "SldVoiceTransmitVolume", bMicVolumeFound );
 		SetControlEnabled( "SldVoiceReceiveVolume", true );
@@ -750,7 +770,9 @@ void Audio::OnCommand(const char *command)
 	else if( Q_stricmp( "VoiceCommunicationDisabled", command ) == 0 )
 	{
 		CGameUIConVarRef voice_modenable("voice_modenable");
+		CGameUIConVarRef voice_enable("voice_enable");
 		voice_modenable.SetValue( 0 );
+		voice_enable.SetValue( 0 );
 
 		SetControlEnabled( "SldVoiceTransmitVolume", false );
 		SetControlEnabled( "SldVoiceReceiveVolume", false );
@@ -810,12 +832,33 @@ void Audio::OnCommand(const char *command)
 			}
 		}
 	}
+	else if( !Q_strcmp( command, "Jukebox" ) )
+	{
+		if ( m_pVoiceTweak && m_pMicMeter2 )
+		{
+			if ( m_pMicMeter2->IsVisible() )
+			{
+				EndTestMicrophone();
+			}
+		}
+
+		CBaseModPanel::GetSingleton().OpenWindow( WT_JUKEBOX, this, true );
+	}
 	else if( Q_stricmp( "Back", command ) == 0 )
 	{
 		OnKeyCodePressed( ButtonCodeToJoystickButtonCode( KEY_XBUTTON_B, CBaseModPanel::GetSingleton().GetLastActiveUserId() ) );
 	}
 	else if( Q_stricmp( "3rdPartyCredits", command ) == 0 )
 	{
+		if ( m_pVoiceTweak && m_pMicMeter2 )
+		{
+			if ( m_pMicMeter2->IsVisible() )
+			{
+				EndTestMicrophone();
+			}
+		}
+
+		EndTestMicrophone();
 		OpenThirdPartySoundCreditsDialog();
 		FlyoutMenu::CloseActiveMenu();
 	}
@@ -882,6 +925,12 @@ Panel* Audio::NavigateBack()
 		m_pVoiceTweak->SetControlFloat( MicrophoneVolume, val );
 	}
 
+	if ( m_pVoiceTweak && m_sldRecieveVolume )
+	{
+		float flVal = m_sldRecieveVolume->GetCurrentValue();
+		m_pVoiceTweak->SetControlFloat( OtherSpeakerScale, flVal );
+	}
+
 	engine->ClientCmd_Unrestricted( VarArgs( "host_writeconfig_ss %d", XBX_GetPrimaryUserId() ) );
 
 	return BaseClass::NavigateBack();
@@ -889,7 +938,7 @@ Panel* Audio::NavigateBack()
 
 void Audio::UseSelectedLanguage()
 {
-	m_pchUpdatedAudioLanguage = GetLanguageName( m_nSelectedAudioLanguage );
+	m_pchUpdatedAudioLanguage = GetLanguageShortName( m_nSelectedAudioLanguage );
 }
 
 void Audio::ResetLanguage()
@@ -945,12 +994,21 @@ void Audio::EndTestMicrophone()
 	if ( m_pVoiceTweak && m_pVoiceTweak->IsStillTweaking() )
 	{
 		m_pVoiceTweak->EndVoiceTweakMode();
+
+		CGameUIConVarRef voice_vox("voice_vox");
+
+		if ( voice_vox.GetBool() )
+		{
+			voice_vox.SetValue( 0 );
+			voice_vox.SetValue( 1 );
+		}
 	}
 
 	if ( m_pMicMeter )
 	{
 		CGameUIConVarRef voice_modenable("voice_modenable");
-		m_pMicMeter->SetVisible( voice_modenable.GetBool() );
+		CGameUIConVarRef voice_enable("voice_enable");
+		m_pMicMeter->SetVisible( voice_enable.GetBool() && voice_modenable.GetBool() );
 	}
 
 	if ( m_pMicMeter2 )
@@ -1001,7 +1059,7 @@ void Audio::CancelLanguageChangeCallback()
 
 void Audio::PaintBackground()
 {
-	BaseClass::DrawDialogBackground( "#GameUI_Audio", NULL, "#L4D360UI_AudioVideo_Desc", NULL, NULL, true );
+	//BaseClass::DrawDialogBackground( "#GameUI_Audio", NULL, "#L4D360UI_AudioVideo_Desc", NULL, NULL, true );
 }
 
 void Audio::ApplySchemeSettings( vgui::IScheme *pScheme )

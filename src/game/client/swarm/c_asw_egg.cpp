@@ -2,8 +2,11 @@
 #include "c_asw_egg.h"
 #include "baseparticleentity.h"
 #include "c_asw_generic_emitter_entity.h"
+#include "c_asw_player.h"
 #include "asw_util_shared.h"
 #include "functionproxy.h"
+#include "asw_fx_shared.h"
+#include "takedamageinfo.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -15,10 +18,16 @@ END_RECV_TABLE()
 
 
 C_ASW_Egg::C_ASW_Egg()
+	//: m_GlowObject( this )
 {
 	m_bClientOnFire = false;
 	m_pBurningEffect = NULL;
 	m_fEggAwake = 0;
+
+	//m_GlowObject.SetColor( Vector( 0.3f, 0.6f, 0.1f ) );
+	//m_GlowObject.SetAlpha( 0.55f );
+	//m_GlowObject.SetRenderFlags( false, false );
+	//m_GlowObject.SetFullBloomRender( true );
 }
 
 C_ASW_Egg::~C_ASW_Egg()
@@ -38,6 +47,12 @@ void C_ASW_Egg::OnDataChanged( DataUpdateType_t type )
 {
 	BaseClass::OnDataChanged( type );
 	UpdateFireEmitters();
+
+	if ( type == DATA_UPDATE_CREATED )
+	{
+		// We want to think every frame.
+		SetNextClientThink( CLIENT_THINK_ALWAYS );
+	}
 }
 
 void C_ASW_Egg::UpdateFireEmitters()
@@ -66,6 +81,21 @@ void C_ASW_Egg::UpdateFireEmitters()
 				EmitSound("ASWFire.StopBurning");
 		}		
 	}
+}
+
+void C_ASW_Egg::ClientThink()
+{
+	BaseClass::ClientThink();
+
+	//C_ASW_Player* pPlayer = C_ASW_Player::GetLocalASWPlayer();
+	//if ( pPlayer && pPlayer->IsSniperScopeActive() )
+	//{
+	//	m_GlowObject.SetRenderFlags( true, true );
+	//}
+	//else
+	//{
+	//	m_GlowObject.SetRenderFlags( false, false );
+	//}
 }
 
 
@@ -132,3 +162,29 @@ void CASW_Egg_Proxy::OnBind( void *pC_BaseEntity )
 }
 
 EXPOSE_INTERFACE( CASW_Egg_Proxy, IMaterialProxy, "EggAwakeSine" IMATERIAL_PROXY_INTERFACE_VERSION );
+
+void C_ASW_Egg::TraceAttack( const CTakeDamageInfo &info, const Vector &vecDir, trace_t *ptr )
+{
+	CTakeDamageInfo subInfo = info;
+
+	Assert( m_nForceBone > -255 && m_nForceBone < 256 );	
+
+	if ( subInfo.GetDamage() >= 1.0 && !(subInfo.GetDamageType() & DMG_SHOCK )
+		&& !( subInfo.GetDamageType() & DMG_BURN ) )
+	{
+		Bleed( subInfo, ptr->endpos, vecDir, ptr );
+	}
+
+	if( !info.GetInflictor() )
+	{
+		subInfo.SetInflictor( info.GetAttacker() );
+	}
+
+	AddMultiDamage( subInfo, this );
+	UTIL_ASW_ClientFloatingDamageNumber( subInfo );
+}
+
+void C_ASW_Egg::Bleed( const CTakeDamageInfo &info, const Vector &vecPos, const Vector &vecDir, trace_t *ptr )
+{
+	UTIL_ASW_DroneBleed( vecPos, -vecDir, 4 );
+}

@@ -18,16 +18,28 @@ void CASW_Laser_Mine::UpdateLaser()
 	// trace along the laser to see if anything's there
 	const float ASW_LASER_DETECTION_RANGE = 200.0f;
 	const float ASW_LASER_START_DIST = 14.0f;
-	trace_t tr;
 	Vector vecLaserDir, vecForward;
 	QAngle angAimOffset = m_angLaserAim.Get();
 
-	AngleVectors( GetAbsAngles(), &vecForward );
+	matrix3x4_t facingMatrix;
+	AngleMatrix( GetAbsAngles(), facingMatrix );
+
+	QAngle angRotateMine( 0, 90, 90 );
+	matrix3x4_t fRotateMatrix;
+	AngleMatrix( angRotateMine, fRotateMatrix );
+	matrix3x4_t fRotateMatrixInv;
+	MatrixInvert( fRotateMatrix, fRotateMatrixInv );
+
+	matrix3x4_t finalMatrix;
+	QAngle angMine;
+	ConcatTransforms( facingMatrix, fRotateMatrixInv, finalMatrix );
+	MatrixAngles( finalMatrix, angMine );
+
+	AngleVectors( angMine, &vecForward );
 	VectorRotate( vecForward, angAimOffset, vecLaserDir );
 
 	Vector vecSrc = WorldSpaceCenter() + vecLaserDir * ASW_LASER_START_DIST;
 	Vector vecDest = vecSrc + vecLaserDir * ASW_LASER_DETECTION_RANGE;
-	UTIL_TraceLine( vecSrc, vecDest, MASK_SHOT, this, COLLISION_GROUP_NONE, &tr );
 
 #ifdef CLIENT_DLL
 	if ( m_bMineActive.Get() )
@@ -39,6 +51,9 @@ void CASW_Laser_Mine::UpdateLaser()
 
 		if ( m_pLaserEffect )
 		{
+			trace_t tr;
+			UTIL_TraceLine( vecSrc, vecDest, MASK_SHOT, this, COLLISION_GROUP_NONE, &tr );
+
 			m_pLaserEffect->SetControlPoint( 1, vecSrc );
 			Vector vecLaserEnd = vecDest;
 			if ( tr.startsolid )
@@ -67,24 +82,27 @@ void CASW_Laser_Mine::UpdateLaser()
 		}
 	}
 #else
-	if ( tr.DidHit() )
+	Ray_t ray;
+	ray.Init( vecSrc, vecDest, Vector( -10.0f, -10.0f, -10.0f ), Vector( 10.0f, 10.0f, 10.0f ) );
+
+	CBaseEntity *(pEntities[ 16 ]);
+	CHurtableEntitiesEnum hurtableEntities( pEntities, 16 );
+	partition->EnumerateElementsAlongRay( PARTITION_ENGINE_NON_STATIC_EDICTS | PARTITION_ENGINE_SOLID_EDICTS, ray, false, &hurtableEntities );
+
+	trace_t	tr;
+
+	for ( int i = 0; i < hurtableEntities.GetCount(); ++i )
 	{
-		if ( ValidMineTarget( tr.m_pEnt ) )
+		if ( ValidMineTarget( pEntities[ i ] ) )
 		{
 			if ( asw_debug_mine.GetBool() )
 			{
 				NDebugOverlay::Line( vecSrc, tr.endpos, 255, 0, 0, false, 0.1f );
 			}
 			Explode();
+
+			break;
 		}
-		else if ( asw_debug_mine.GetBool() )
-		{
-			NDebugOverlay::Line( vecSrc, tr.endpos, 200, 128, 0, false, 0.1f );
-		}
-	}
-	else if ( asw_debug_mine.GetBool() )
-	{
-		NDebugOverlay::Line( vecSrc, vecDest, 0, 0, 255, false, 0.1f );
 	}
 #endif
 }

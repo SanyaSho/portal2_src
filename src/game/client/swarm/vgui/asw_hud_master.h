@@ -12,6 +12,7 @@
 class C_ASW_Marine;
 class C_ASW_Marine_Resource;
 class CASW_Marine_Profile;
+class C_ASW_Player;
 class C_ASW_Weapon;
 class CASW_WeaponInfo;
 
@@ -79,15 +80,21 @@ public:
 	
 	virtual void Init();
 	virtual void VidInit();
+	virtual bool ShouldDraw();
 
 	void ActivateHotbarItem( int nSlot );
 
 	int GetHotBarSlot( const char *szWeaponName );
+	bool OwnsHotBarSlot( C_ASW_Player *pPlayer, int nSlot );
 
 	void StopItemFX( C_ASW_Marine *pMarine, float flDeleteTime = -1, bool bFailed = false );
 	// Handler for our message
 	void MsgFunc_ASWOrderUseItemFX( bf_read &msg );
 	void MsgFunc_ASWOrderStopItemFX( bf_read &msg );
+	void MsgFunc_ASWInvalidDesination( bf_read &msg );
+
+	int GetDeadIconTextureID();
+	const HudSheetTexture_t* GetDeadIconUVs();
 	
 protected:
 	virtual void ApplySchemeSettings( vgui::IScheme *scheme );
@@ -198,6 +205,10 @@ protected:
 	CPanelAnimationVarAliasType( int, m_nExtraItem_hotkey_y, "ExtraItem_hotkey_y", "0", "proportional_ypos" );
 	CPanelAnimationVarAliasType( int, m_nExtraItem_quantity_x, "ExtraItem_quantity_x", "0", "proportional_xpos" );
 	CPanelAnimationVarAliasType( int, m_nExtraItem_quantity_y, "ExtraItem_quantity_y", "0", "proportional_ypos" );
+	CPanelAnimationVarAliasType( int, m_nExtraItem_battery_x, "ExtraItem_battery_x", "0", "proportional_xpos" );
+	CPanelAnimationVarAliasType( int, m_nExtraItem_battery_y, "ExtraItem_battery_y", "0", "proportional_ypos" );
+	CPanelAnimationVarAliasType( int, m_nExtraItem_battery_w, "ExtraItem_battery_w", "0", "proportional_int" );
+	CPanelAnimationVarAliasType( int, m_nExtraItem_battery_t, "ExtraItem_battery_t", "0", "proportional_int" );
 
 	CPanelAnimationVarAliasType( int, m_nFastReload_x, "FastReload_x", "0", "proportional_xpos" );
 	CPanelAnimationVarAliasType( int, m_nFastReload_y, "FastReload_y", "0", "proportional_ypos" );
@@ -314,6 +325,7 @@ protected:
 		int nClassIcon;			// UV for his class icon
 		wchar_t wszMarineName[ 32 ];
 		const CASW_WeaponInfo *pExtraItemInfo;
+		const CASW_WeaponInfo *pExtraItemInfoShift;
 		int nExtraItemQuantity;
 		int nEquipmentListIndex;
 		CHandle<C_ASW_Marine> hMarine;
@@ -326,8 +338,8 @@ protected:
 	// fast reload timings
 	float m_flLastReloadProgress;
 	float m_flLastNextAttack;
-	float m_flLastActiveReloadStart;
-	float m_flLastActiveReloadEnd;
+	float m_flLastFastReloadStart;
+	float m_flLastFastReloadEnd;
 
 	// hotbar order effects
 	struct HotbarOrderEffects_t

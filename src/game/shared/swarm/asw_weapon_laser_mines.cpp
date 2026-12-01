@@ -1,11 +1,13 @@
 #include "cbase.h"
 #include "asw_weapon_laser_mines.h"
 #include "in_buttons.h"
+#include "asw_marine_skills.h"
 
 #ifdef CLIENT_DLL
 #include "c_asw_player.h"
 #include "c_asw_weapon.h"
 #include "c_asw_marine.h"
+#include "prediction.h"
 #else
 #include "asw_marine.h"
 #include "asw_player.h"
@@ -36,7 +38,7 @@ BEGIN_PREDICTION_DATA( CASW_Weapon_Laser_Mines )
 	
 END_PREDICTION_DATA()
 
-LINK_ENTITY_TO_CLASS( asw_weapon_laser_mines, CASW_Weapon_Laser_Mines );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_weapon_laser_mines, ASW_Weapon_Laser_Mines );
 PRECACHE_WEAPON_REGISTER( asw_weapon_laser_mines );
 
 #ifndef CLIENT_DLL
@@ -96,9 +98,7 @@ void CASW_Weapon_Laser_Mines::PrimaryAttack( void )
 		return;
 
 	CASW_Marine *pMarine = GetMarine();
-#ifndef CLIENT_DLL
 	bool bThisActive = (pMarine && pMarine->GetActiveWeapon() == this);
-#endif
 
 	// mine weapon is lost when all mines are gone
 	if ( UsesClipsForAmmo1() && !m_iClip1 ) 
@@ -116,41 +116,163 @@ void CASW_Weapon_Laser_Mines::PrimaryAttack( void )
 		return;
 	}
 
-	if (pMarine)		// firing from a marine
+	if (pMarine && gpGlobals->curtime > m_flDelayedFire)		// firing from a marine
 	{
-		// MUST call sound before removing a round from the clip of a CMachineGun
-		//WeaponSound(SINGLE);
-
-		// tell the marine to tell its weapon to draw the muzzle flash
-		//pMarine->DoMuzzleFlash();		
-
-		//pMarine->DoAnimationEvent(PLAYERANIMEVENT_HEAL);
-
-		// sets the animation on the marine holding this weapon
-		//pMarine->SetAnimation( PLAYER_ATTACK1 );
-
-		Vector	vecSrc		= pMarine->Weapon_ShootPosition();
-		vecSrc.z -= 20.0f;	// place lower to catch shorter aliens
-		Vector	vecAiming	= pPlayer->GetAutoaimVectorForMarine(pMarine, GetAutoAimAmount(), GetVerticalAdjustOnlyAutoAimAmount());	// 45 degrees = 0.707106781187
-		vecAiming.z = 0;
-		vecAiming.NormalizeInPlace();
-		
-		// trace for a wall in front of the marine
-		const float ASW_DEPLOY_DISTANCE = 64.0f;
-		trace_t tr;
-		UTIL_TraceLine( vecSrc, vecSrc + vecAiming * ASW_DEPLOY_DISTANCE, MASK_SOLID, pMarine, COLLISION_GROUP_NONE, &tr );
-
-		if ( tr.startsolid )		// if we started in solid, trace again from the marine's center
+#ifdef CLIENT_DLL
+		if ( !prediction->InPrediction() || prediction->IsFirstTimePredicted() )
 		{
-			vecSrc.x = pMarine->WorldSpaceCenter().x;
-			vecSrc.y = pMarine->WorldSpaceCenter().y;
-			UTIL_TraceLine( vecSrc, vecSrc + vecAiming * ASW_DEPLOY_DISTANCE, MASK_SOLID, pMarine, COLLISION_GROUP_NONE, &tr );
-			if ( tr.startsolid )
-				return;
+			pMarine->DoAnimationEvent( PLAYERANIMEVENT_THROW_GRENADE );
 		}
+#else
+		pMarine->DoAnimationEvent( PLAYERANIMEVENT_THROW_GRENADE );
+#endif
 
-		if ( !tr.DidHit() )
-			return;					// TODO: If we fail to attach to another, do a hull trace instead, or some traces to the left+right, to increase reliability
+		// start our delayed attack
+		m_bShotDelayed = true;
+		m_flNextPrimaryAttack = m_flNextSecondaryAttack = m_flDelayedFire = gpGlobals->curtime + 0.2f;
+		if (!bThisActive && pMarine->GetActiveASWWeapon())
+		{
+			// if we're offhand activating, make sure our primary weapon can't fire until we're done
+			pMarine->GetActiveASWWeapon()->m_flNextPrimaryAttack = m_flNextPrimaryAttack  + 0.4f;
+			pMarine->GetActiveASWWeapon()->m_bIsFiring = false;
+		}
+	}
+}
+
+void CASW_Weapon_Laser_Mines::DelayedAttack( void )
+{
+	m_bShotDelayed = false;
+
+	CASW_Player *pPlayer = GetCommander();
+	if ( !pPlayer )
+		return;
+
+	CASW_Marine *pMarine = GetMarine();
+	if ( !pMarine || pMarine->GetWaterLevel() == 3 )
+		return;
+
+	bool bOnGround = false;
+
+	Vector vecSrc = pMarine->GetAbsOrigin();
+	vecSrc.z += 16.0f;	// place lower to catch shorter aliens
+	Vector	vecAiming = pPlayer->GetAutoaimVectorForMarine(pMarine, GetAutoAimAmount(), GetVerticalAdjustOnlyAutoAimAmount());	// 45 degrees = 0.707106781187
+	vecAiming.z = 0;
+	vecAiming.NormalizeInPlace();
+
+	const int nMinesPerShot = MarineSkills()->GetSkillBasedValueByMarine( pMarine, ASW_MARINE_SKILL_GRENADES, ASW_MARINE_SUBSKILL_GRENADE_LASER_MINES );
+	const float flSpread = 30.0f; // spread of mine throwing in degrees
+	int nThrown = 0;
+
+	for ( int i = 0; i < nMinesPerShot; i++ )
+	{
+		// throw each mine out at a different angle
+		QAngle angRot = vec3_angle;
+		Vector vecMineAiming = vecAiming;
+		angRot[ YAW ] = ( (float) i / (float) nMinesPerShot ) * flSpread - ( 0.5f * flSpread );
+		VectorRotate( vecAiming, angRot, vecMineAiming );
+
+		// trace for a wall in front of the marine
+		const float flDeployDistance = 180.0f;
+		//if ( i != 1 )		// randomize all but the middle mine's distance slightly
+		//{
+			//flDeployDistance += SharedRandomFloat( "LaserMineVariation", -20.0f, 20.0f );
+		//}
+		trace_t tr;
+
+		if ( !pMarine->IsInhabited() )
+		{			
+			bOnGround = true;
+#ifndef CLIENT_DLL	
+
+			Vector vecDest = pMarine->m_vecOffhandItemSpot;
+
+			vecDest.z += 16;
+			if ( i == 0 || i == 2 )		// drop to the side
+			{
+				Vector vecPerpendicular;
+				VectorRotate( vecAiming, QAngle( 0, 90, 0 ), vecPerpendicular );
+				Vector vecNewDest = vecDest + vecPerpendicular * ( ( i == 0 ) ? 32 : -32 );
+				UTIL_TraceLine( vecDest, vecNewDest, MASK_SOLID, pMarine, COLLISION_GROUP_NONE, &tr );		// trace out to the sides
+				if ( tr.startsolid )
+					continue;
+
+				if ( !tr.DidHit() )
+				{
+					// trace down again
+					vecDest = vecNewDest;
+					UTIL_TraceLine( vecDest, vecDest - Vector( 0, 0, 128 ), MASK_SOLID, pMarine, COLLISION_GROUP_NONE, &tr );
+				}
+			}
+			else
+			{
+				UTIL_TraceLine( vecDest, vecDest - Vector( 0, 0, 128 ), MASK_SOLID, pMarine, COLLISION_GROUP_NONE, &tr );
+			}
+			if ( tr.startsolid )
+				continue;
+
+			if ( !tr.DidHit() )
+				continue;
+#endif
+		}
+		else
+		{					
+			UTIL_TraceLine( vecSrc, vecSrc + vecMineAiming * flDeployDistance, MASK_SOLID, pMarine, COLLISION_GROUP_NONE, &tr );
+
+			if ( tr.startsolid )		// if we started in solid, trace again from the marine's center
+			{
+				vecSrc.x = pMarine->WorldSpaceCenter().x;
+				vecSrc.y = pMarine->WorldSpaceCenter().y;
+				UTIL_TraceLine( vecSrc, vecSrc + vecMineAiming * flDeployDistance, MASK_SOLID, pMarine, COLLISION_GROUP_NONE, &tr );
+				if ( tr.startsolid )
+					continue;
+			}
+
+			if ( !tr.DidHit() )
+			{
+				// do another trace to try and put it on the ground
+#ifndef CLIENT_DLL		
+				Vector vecDest = pPlayer->GetCrosshairTracePos();
+				if ( vecDest.DistTo( vecSrc ) > flDeployDistance )
+				{
+					trace_t tr2;
+					UTIL_TraceLine( tr.endpos, tr.endpos + Vector( 0, 0, -128 ), MASK_SOLID, pMarine, COLLISION_GROUP_NONE, &tr2 );
+					tr = tr2;
+				}
+				else
+				{
+					// just put it under the xhair
+					vecDest.z += 16;
+					if ( i == 0 || i == 2 )		// drop to the side
+					{
+						Vector vecPerpendicular;
+						VectorRotate( vecAiming, QAngle( 0, 90, 0 ), vecPerpendicular );
+						Vector vecNewDest = vecDest + vecPerpendicular * ( ( i == 0 ) ? 32 : -32 );
+						UTIL_TraceLine( vecDest, vecNewDest, MASK_SOLID, pMarine, COLLISION_GROUP_NONE, &tr );		// trace out to the sides
+						if ( tr.startsolid )
+							continue;
+
+						if ( !tr.DidHit() )
+						{
+							// trace down again
+							vecDest = vecNewDest;
+							UTIL_TraceLine( vecDest, vecDest - Vector( 0, 0, 128 ), MASK_SOLID, pMarine, COLLISION_GROUP_NONE, &tr );
+						}
+					}
+					else
+					{
+						UTIL_TraceLine( vecDest, vecDest - Vector( 0, 0, 128 ), MASK_SOLID, pMarine, COLLISION_GROUP_NONE, &tr );
+					}
+				}
+				
+				if ( tr.startsolid )
+					continue;
+
+				if ( !tr.DidHit() )
+					continue;
+#endif
+				bOnGround = true;
+			}
+		}
 
 #ifndef CLIENT_DLL
 		CBaseEntity *pParent = NULL;
@@ -160,29 +282,42 @@ void CASW_Weapon_Laser_Mines::PrimaryAttack( void )
 		}
 		// no attaching to alien noses
 		if ( pParent && ( pParent->IsNPC() || pParent->Classify() == CLASS_ASW_STATUE ) )
-			return;
-		
+			continue;
+
 		// calculate the laser aim offset relative to the mine facing
 		QAngle angFacing, angLaser, angLaserOffset;
 		VectorAngles( tr.plane.normal, angFacing );
-		VectorAngles( -vecAiming, angLaser );
+		if ( bOnGround )
+		{
+			angLaser = angFacing;
+		}
+		else
+		{
+			VectorAngles( -vecMineAiming, angLaser );
+		}
 		RotationDelta( angFacing, angLaser, &angLaserOffset );
 
 		CASW_Laser_Mine::ASW_Laser_Mine_Create( tr.endpos, angFacing, angLaserOffset, pMarine, pParent, true, this );
-
-		pMarine->GetMarineSpeech()->Chatter(CHATTER_MINE_DEPLOYED);
+		nThrown++;
+		pMarine->OnWeaponFired( this, 1 );
 #endif
-		// sets the animation on the weapon model itself
-		SendWeaponAnim( GetPrimaryAttackActivity() );
+	}
+	if ( nThrown <= 0 )
+		return;
 
-		// decrement ammo
-		m_iClip1 -= 1;
+#ifndef CLIENT_DLL	
+	pMarine->GetMarineSpeech()->Chatter(CHATTER_MINE_DEPLOYED);
+#endif
+
+	// sets the animation on the weapon model itself
+	SendWeaponAnim( GetPrimaryAttackActivity() );
+
+	// decrement ammo
+	m_iClip1 -= 1;
 
 #ifndef CLIENT_DLL
-		DestroyIfEmpty( true );
+	DestroyIfEmpty( true );
 #endif
-	
-	}
 
 	m_flSoonestPrimaryAttack = gpGlobals->curtime + ASW_FLARES_FASTEST_REFIRE_TIME;
 	if (m_iClip1 > 0)		// only force the fire wait time if we have ammo for another shot
@@ -222,11 +357,4 @@ void CASW_Weapon_Laser_Mines::ItemPostFrame( void )
 	{
 		m_flNextPrimaryAttack = gpGlobals->curtime - 0.1f;
 	}
-}
-
-void CASW_Weapon_Laser_Mines::UpdateOnRemove()
-{
-	Msg( "Removing laser mine weapon\n" );
-
-	BaseClass::UpdateOnRemove();
 }

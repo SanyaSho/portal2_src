@@ -25,18 +25,15 @@ IMPLEMENT_CLIENTCLASS_DT(C_ASW_Game_Resource, DT_ASW_Game_Resource, CASW_Game_Re
 	RecvPropInt(RECVINFO(m_iCampaignGame)),
 	RecvPropBool(RECVINFO(m_bOneMarineEach)),
 	RecvPropInt(RECVINFO(m_iMaxMarines)),
+	RecvPropBool(RECVINFO(m_bOfflineGame)),
 
 	// marine skills
-	RecvPropArray3( RECVINFO_ARRAY(m_iSkillClass1), RecvPropInt( RECVINFO(m_iSkillClass1[0]))),
-	RecvPropArray3( RECVINFO_ARRAY(m_iSkillClass2), RecvPropInt( RECVINFO(m_iSkillClass2[0]))),
-	RecvPropArray3( RECVINFO_ARRAY(m_iSkillClass3), RecvPropInt( RECVINFO(m_iSkillClass3[0]))),
-	RecvPropArray3( RECVINFO_ARRAY(m_iSkillAccuracy), RecvPropInt( RECVINFO(m_iSkillAccuracy[0]))),
-	RecvPropArray3( RECVINFO_ARRAY(m_iSkillGrenades), RecvPropInt( RECVINFO(m_iSkillGrenades[0]))),
-	RecvPropArray3( RECVINFO_ARRAY(m_iSkillHealth), RecvPropInt( RECVINFO(m_iSkillHealth[0]))),
-	RecvPropArray3( RECVINFO_ARRAY(m_iSkillMelee), RecvPropInt( RECVINFO(m_iSkillMelee[0]))),
-	RecvPropArray3( RECVINFO_ARRAY(m_iSkillReloading), RecvPropInt( RECVINFO(m_iSkillReloading[0]))),
-	RecvPropArray3( RECVINFO_ARRAY(m_iSkillAgility), RecvPropInt( RECVINFO(m_iSkillAgility[0]))),
-	RecvPropArray3( RECVINFO_ARRAY(m_iSkillSpare), RecvPropInt( RECVINFO(m_iSkillSpare[0]))),
+	RecvPropArray3( RECVINFO_ARRAY(m_iSkillSlot0), RecvPropInt( RECVINFO(m_iSkillSlot0[0]))),
+	RecvPropArray3( RECVINFO_ARRAY(m_iSkillSlot1), RecvPropInt( RECVINFO(m_iSkillSlot1[0]))),
+	RecvPropArray3( RECVINFO_ARRAY(m_iSkillSlot2), RecvPropInt( RECVINFO(m_iSkillSlot2[0]))),
+	RecvPropArray3( RECVINFO_ARRAY(m_iSkillSlot3), RecvPropInt( RECVINFO(m_iSkillSlot3[0]))),
+	RecvPropArray3( RECVINFO_ARRAY(m_iSkillSlot4), RecvPropInt( RECVINFO(m_iSkillSlot4[0]))),
+	RecvPropArray3( RECVINFO_ARRAY(m_iSkillSlotSpare), RecvPropInt( RECVINFO(m_iSkillSlotSpare[0]))),
 
 	RecvPropArray( RecvPropString( RECVINFO( m_iszPlayerMedals[0]) ), m_iszPlayerMedals ),
 
@@ -44,6 +41,9 @@ IMPLEMENT_CLIENTCLASS_DT(C_ASW_Game_Resource, DT_ASW_Game_Resource, CASW_Game_Re
 	RecvPropArray3( RECVINFO_ARRAY(m_iLeaderVotes), RecvPropInt( RECVINFO(m_iLeaderVotes[0]))),
 
 	RecvPropInt(RECVINFO(m_iMoney)),
+	RecvPropInt(RECVINFO(m_iNextCampaignMission)),
+
+	RecvPropInt(RECVINFO(m_nDifficultySuggestion)),
 
 	RecvPropFloat( RECVINFO(m_fMapGenerationProgress) ),
 	RecvPropString( RECVINFO(m_szMapGenerationStatus) ),

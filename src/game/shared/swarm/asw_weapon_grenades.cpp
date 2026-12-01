@@ -41,7 +41,7 @@ BEGIN_PREDICTION_DATA( CASW_Weapon_Grenades )
 	
 END_PREDICTION_DATA()
 
-LINK_ENTITY_TO_CLASS( asw_weapon_grenades, CASW_Weapon_Grenades );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_weapon_grenades, ASW_Weapon_Grenades );
 PRECACHE_WEAPON_REGISTER(asw_weapon_grenades);
 
 #ifndef CLIENT_DLL
@@ -205,6 +205,7 @@ void CASW_Weapon_Grenades::DelayedAttack( void )
 
 #ifndef CLIENT_DLL
 	DestroyIfEmpty( true );
+	pMarine->OnWeaponFired( this, 1 );
 #endif
 
 	m_flSoonestPrimaryAttack = gpGlobals->curtime + ASW_FLARES_FASTEST_REFIRE_TIME;

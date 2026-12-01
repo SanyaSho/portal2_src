@@ -51,13 +51,13 @@ BEGIN_NETWORK_TABLE( CASW_Powerup, DT_ASW_Powerup )
 #endif
 END_NETWORK_TABLE()
 
-LINK_ENTITY_TO_CLASS( asw_powerup, CASW_Powerup );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_powerup, ASW_Powerup );
 
 PRECACHE_REGISTER( asw_powerup );
 
-ConVar asw_powerup_friction( "asw_powerup_friction", "-0.5f", FCVAR_CHEAT );
-ConVar asw_powerup_gravity( "asw_powerup_gravity", "1.0f", FCVAR_CHEAT );
-ConVar asw_powerup_elasticity( "asw_powerup_elasticity", "0.6f", FCVAR_CHEAT );
+ConVar asw_powerup_friction( "asw_powerup_friction", "-0.5f", FCVAR_CHEAT | FCVAR_REPLICATED );
+ConVar asw_powerup_gravity( "asw_powerup_gravity", "1.0f", FCVAR_CHEAT | FCVAR_REPLICATED );
+ConVar asw_powerup_elasticity( "asw_powerup_elasticity", "0.6f", FCVAR_CHEAT | FCVAR_REPLICATED );
 
 
 CASW_Powerup::CASW_Powerup()
@@ -84,7 +84,7 @@ void CASW_Powerup::Spawn( void )
 	
 	DispatchParticleEffect( GetIdleParticleName(), GetAbsOrigin(), vec3_angle, PATTACH_ABSORIGIN_FOLLOW, this );
 
-	EmitSound("ASW_Powerup.Drop");
+	//EmitSound("ASW_Powerup.Drop");
 
 	// This will make them not collide with the player, but will collide
 	// against other items + weapons
@@ -111,8 +111,8 @@ void CASW_Powerup::Precache( void )
 	BaseClass::Precache( );
 
 	PrecacheModel( GetPowerupModelName() );
-	PrecacheScriptSound( "ASW_Powerup.Drop" );
-	PrecacheScriptSound( GetPickupSoundName() );
+	//PrecacheScriptSound( "ASW_Powerup.Drop" );
+	//PrecacheScriptSound( GetPickupSoundName() );
 	PrecacheParticleSystem( GetIdleParticleName() );
 	PrecacheParticleSystem( GetPickupParticleName() );
 }
@@ -175,8 +175,11 @@ void CASW_Powerup::ItemTouch( CBaseEntity *pOther )
 }
 */
 
-void CASW_Powerup::ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton )
+void CASW_Powerup::ActivateUseIcon( CASW_Marine* pMarine, int nHoldType )
 {
+	if ( nHoldType == ASW_USE_HOLD_START )
+		return;
+
 	PickupPowerup( pMarine );
 }
 
@@ -185,9 +188,7 @@ void CASW_Powerup::PickupPowerup( CASW_Marine *pMarine )
 	if ( !pMarine )
 		return;
 
-	//C_ASW_Player *pLocalPlayer = C_ASW_Player::GetLocalASWPlayer();
-	//if ( pMarine->GetCommander() == pLocalPlayer && pMarine->IsInhabited() )
-		pMarine->EmitSound( GetPickupSoundName() );	
+	//pMarine->EmitSound( GetPickupSoundName() );	
 
 	pMarine->AddPowerup( m_nPowerupType, gpGlobals->curtime + m_flPowerupDuration );
 	DispatchParticleEffect( GetPickupParticleName(), GetAbsOrigin(), vec3_angle, PATTACH_ABSORIGIN_FOLLOW, this );
@@ -228,8 +229,11 @@ bool CASW_Powerup_Bullets::AllowedToPickup(CASW_Marine *pMarine)
 }
 
 #ifndef CLIENT_DLL
-void CASW_Powerup_Bullets::ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton )
+void CASW_Powerup_Bullets::ActivateUseIcon( CASW_Marine* pMarine, int nHoldType )
 {
+	if ( nHoldType == ASW_USE_HOLD_START )
+		return;
+
 	if ( ASWGameRules()->MarineCanPickupPowerup( pMarine, this ) )
 		PickupPowerup( pMarine );
 }
@@ -242,7 +246,7 @@ IMPLEMENT_NETWORKCLASS_ALIASED( ASW_Powerup_Freeze_Bullets, DT_ASW_Powerup_Freez
 BEGIN_NETWORK_TABLE( CASW_Powerup_Freeze_Bullets, DT_ASW_Powerup_Freeze_Bullets )
 END_NETWORK_TABLE()
 
-LINK_ENTITY_TO_CLASS( asw_powerup_freeze_bullets, CASW_Powerup_Freeze_Bullets );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_powerup_freeze_bullets, ASW_Powerup_Freeze_Bullets );
 
 PRECACHE_REGISTER( asw_powerup_freeze_bullets );
 
@@ -261,7 +265,7 @@ IMPLEMENT_NETWORKCLASS_ALIASED( ASW_Powerup_Fire_Bullets, DT_ASW_Powerup_Fire_Bu
 BEGIN_NETWORK_TABLE( CASW_Powerup_Fire_Bullets, DT_ASW_Powerup_Fire_Bullets )
 END_NETWORK_TABLE()
 
-LINK_ENTITY_TO_CLASS( asw_powerup_fire_bullets, CASW_Powerup_Fire_Bullets );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_powerup_fire_bullets, ASW_Powerup_Fire_Bullets );
 
 PRECACHE_REGISTER( asw_powerup_fire_bullets );
 
@@ -280,7 +284,7 @@ IMPLEMENT_NETWORKCLASS_ALIASED( ASW_Powerup_Electric_Bullets, DT_ASW_Powerup_Ele
 BEGIN_NETWORK_TABLE( CASW_Powerup_Electric_Bullets, DT_ASW_Powerup_Electric_Bullets )
 END_NETWORK_TABLE()
 
-LINK_ENTITY_TO_CLASS( asw_powerup_electric_bullets, CASW_Powerup_Electric_Bullets );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_powerup_electric_bullets, ASW_Powerup_Electric_Bullets );
 
 PRECACHE_REGISTER( asw_powerup_electric_bullets );
 
@@ -299,7 +303,7 @@ IMPLEMENT_NETWORKCLASS_ALIASED( ASW_Powerup_Chemical_Bullets, DT_ASW_Powerup_Che
 BEGIN_NETWORK_TABLE( CASW_Powerup_Chemical_Bullets, DT_ASW_Powerup_Chemical_Bullets )
 END_NETWORK_TABLE()
 
-LINK_ENTITY_TO_CLASS( asw_powerup_chemical_bullets, CASW_Powerup_Chemical_Bullets );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_powerup_chemical_bullets, ASW_Powerup_Chemical_Bullets );
 
 PRECACHE_REGISTER( asw_powerup_chemical_bullets );
 
@@ -318,7 +322,7 @@ IMPLEMENT_NETWORKCLASS_ALIASED( ASW_Powerup_Explosive_Bullets, DT_ASW_Powerup_Ex
 BEGIN_NETWORK_TABLE( CASW_Powerup_Explosive_Bullets, DT_ASW_Powerup_Explosive_Bullets )
 END_NETWORK_TABLE()
 
-LINK_ENTITY_TO_CLASS( asw_powerup_explosive_bullets, CASW_Powerup_Explosive_Bullets );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_powerup_explosive_bullets, ASW_Powerup_Explosive_Bullets );
 
 PRECACHE_REGISTER( asw_powerup_explosive_bullets );
 
@@ -337,7 +341,7 @@ IMPLEMENT_NETWORKCLASS_ALIASED( ASW_Powerup_Increased_Speed, DT_ASW_Powerup_Incr
 BEGIN_NETWORK_TABLE( CASW_Powerup_Increased_Speed, DT_ASW_Powerup_Increased_Speed )
 END_NETWORK_TABLE()
 
-LINK_ENTITY_TO_CLASS( asw_powerup_increased_speed, CASW_Powerup_Increased_Speed );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_powerup_increased_speed, ASW_Powerup_Increased_Speed );
 
 PRECACHE_REGISTER( asw_powerup_increased_speed );
 

@@ -44,7 +44,10 @@ public:
 		BUTTON_SMALL,			// same as simple button, but colored red
 		BUTTON_MEDIUM,			// same as simple button, medium font
 		BUTTON_GAMEMODE,		// button on game mode carousel
-		BUTTON_MAINMENUSMALL	// smaller item strictly on the main or ingame menu
+		BUTTON_MAINMENUSMALL,	// smaller item strictly on the main or ingame menu
+		BUTTON_ALIENSWARMMENUBUTTON,
+		BUTTON_ALIENSWARMMENUBUTTONSMALL,
+		BUTTON_ALIENSWARMDEFAULT,
 	};
 
 	enum EnableCondition

@@ -34,6 +34,7 @@ C_ASW_Level_Exploder *C_ASW_Level_Exploder::CreateClientsideLevelExploder()
 
 	CLocalPlayerFilter filter;
 	C_BaseEntity::EmitSound( filter, -1 /*SOUND_FROM_LOCAL_PLAYER*/, "ASW.WarheadExplosion" );
+	C_BaseEntity::EmitSound( filter, -1 /*SOUND_FROM_LOCAL_PLAYER*/, "ASW.WarheadExplosionLF" );
 
 	return pExploder;
 }

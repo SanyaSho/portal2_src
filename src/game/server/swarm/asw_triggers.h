@@ -126,7 +126,10 @@ public:
 	virtual void InputHurtMarine( inputdata_t &inputdata );
 };
 
-class CASW_Marines_Past_Area : public CServerOnlyPointEntity
+
+DECLARE_AUTO_LIST( IASW_Marines_Past_Area_List );
+
+class CASW_Marines_Past_Area : public CServerOnlyPointEntity, public IASW_Marines_Past_Area_List
 {
 public:
 	DECLARE_CLASS( CASW_Marines_Past_Area, CServerOnlyPointEntity );
@@ -134,14 +137,34 @@ public:
 
 	CASW_Marines_Past_Area();
 
+	void OnMarineKilled( CASW_Marine *pKilledMarine );
+
 	virtual void InputMarineInFront( inputdata_t &inputdata );
 	virtual void InputMarineBehind( inputdata_t &inputdata );
+
+	IMPLEMENT_AUTO_LIST_GET();
 
 	COutputEvent m_OutputMarinesPast;
 
 	CUtlVector<EHANDLE> m_MarinesPast;
 
 	int m_iNumMarines;
+};
+
+
+class CASW_Marine_Knockback_Trigger : public CBaseTrigger
+{
+	DECLARE_CLASS( CASW_Marine_Knockback_Trigger, CBaseTrigger );
+public:	
+	void KnockbackTriggerTouch(CBaseEntity *pOther);
+	void Spawn( void );	
+
+	DECLARE_DATADESC();
+
+	// Outputs
+	COutputEvent m_OnKnockedBack;
+
+	Vector m_vecKnockbackDir;
 };
 
 #endif // _INCLUDED_ASW_TRIGGERS_H

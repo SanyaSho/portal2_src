@@ -111,6 +111,9 @@ public:
 	virtual void SetFgColor( Color color );
 	virtual void SetDrawOffsets( int ofsx, int ofsy );
 	bool IsScrollbarVisible();
+//#ifdef SWARM_DLL
+	ScrollBar* GetScrollBar() { return _vertScrollBar; }
+//#endif
 
 	// sets how URL's are handled
 	// if set, a "URLClicked" "url" "<data>" message will be sent to that panel

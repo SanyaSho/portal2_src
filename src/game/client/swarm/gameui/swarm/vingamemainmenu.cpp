@@ -4,6 +4,7 @@
 //
 //=====================================================================================//
 
+#include "cbase.h"
 #include "VInGameMainMenu.h"
 #include "VGenericConfirmation.h"
 #include "VFooterPanel.h"
@@ -85,6 +86,8 @@ static void LeaveGameOkCallback()
 	CBaseModPanel::GetSingleton().OpenFrontScreen();
 }
 
+void ShowPlayerList();
+
 //=============================================================================
 void InGameMainMenu::OnCommand( const char *command )
 {
@@ -113,7 +116,7 @@ void InGameMainMenu::OnCommand( const char *command )
 	}
 	else if (!Q_strcmp(command, "BootPlayer"))
 	{
-#if defined ( _GAMECONSOLE )
+#if defined ( _X360 )
 		OnCommand( "ReturnToGame" );
 		engine->ClientCmd("togglescores");
 #else
@@ -144,7 +147,7 @@ void InGameMainMenu::OnCommand( const char *command )
 	}
 	else if ( char const *szInviteType = StringAfterPrefix( command, "InviteUI_" ) )
 	{
-		if ( IsGameConsole() )
+		if ( IsX360() )
 		{
 			CUIGameData::Get()->OpenInviteUI( szInviteType );
 		}
@@ -158,7 +161,7 @@ void InGameMainMenu::OnCommand( const char *command )
 		if ( CheckAndDisplayErrorIfNotLoggedIn() )
 			return;
 
-#ifdef _GAMECONSOLE
+#ifdef _X360
 		// If 360 make sure that the user is not a guest
 		if ( XBX_GetUserIsGuest( CBaseModPanel::GetSingleton().GetLastActiveUserId() ) )
 		{
@@ -172,7 +175,7 @@ void InGameMainMenu::OnCommand( const char *command )
 
 			return;
 		}
-#endif //_GAMECONSOLE
+#endif //_X360
 
 		m_ActiveControl->NavigateFrom( );
 		CBaseModPanel::GetSingleton().OpenWindow( WT_ACHIEVEMENTS, this, true );
@@ -218,7 +221,7 @@ void InGameMainMenu::OnCommand( const char *command )
 	}
 	else if (!Q_strcmp(command, "Storage"))
 	{
-#ifdef _GAMECONSOLE
+#ifdef _X360
 		if ( XBX_GetUserIsGuest( iUserSlot ) )
 		{
 			CBaseModPanel::GetSingleton().PlayUISound( UISOUND_INVALID );
@@ -250,6 +253,11 @@ void InGameMainMenu::OnCommand( const char *command )
 		// standalone keyboard/mouse dialog, PC only
 		m_ActiveControl->NavigateFrom( );
 		CBaseModPanel::GetSingleton().OpenWindow(WT_KEYBOARDMOUSE, this, true );
+	}
+	else if( Q_stricmp( "#L4D360UI_Controller_Edit_Keys_Buttons", command ) == 0 )
+	{
+		FlyoutMenu::CloseActiveMenu();
+		CBaseModPanel::GetSingleton().OpenKeyBindingsDialog( this );
 	}
 	else if (!Q_strcmp(command, "MultiplayerSettings"))
 	{
@@ -301,7 +309,7 @@ void InGameMainMenu::OnCommand( const char *command )
 	else
 	{
 		const char *pchCommand = command;
-#ifdef _GAMECONSOLE
+#ifdef _X360
 		{
 			if ( !Q_strcmp(command, "FlmOptionsFlyout") )
 			{
@@ -315,6 +323,17 @@ void InGameMainMenu::OnCommand( const char *command )
 
 		if ( !Q_strcmp( command, "FlmVoteFlyout" ) )
 		{
+			if ( gpGlobals->maxClients <= 1 )
+			{
+				engine->ClientCmd("asw_restart_mission");
+			}
+			else
+			{
+				ShowPlayerList();
+			}
+			engine->ClientCmd("gameui_hide");
+			return;
+			/*
 			static ConVarRef mp_gamemode( "mp_gamemode" );
 			if ( mp_gamemode.IsValid() )
 			{
@@ -331,6 +350,7 @@ void InGameMainMenu::OnCommand( const char *command )
 					pchCommand = "FlmVoteFlyoutSurvival";
 				}
 			}
+			*/
 		}
 
 		// does this command match a flyout menu?
@@ -344,9 +364,9 @@ void InGameMainMenu::OnCommand( const char *command )
 				BaseModHybridButton *hybrid = dynamic_cast<BaseModHybridButton *>( GetChild( iChild ) );
 				if ( hybrid && hybrid->GetCommand() && !Q_strcmp( hybrid->GetCommand()->GetString( "command"), command ) )
 				{
-#ifdef _GAMECONSOLE
+#ifdef _X360
 					hybrid->NavigateFrom( );
-#endif //_GAMECONSOLE
+#endif //_X360
 					// open the menu next to the button that got clicked
 					flyout->OpenMenu( hybrid );
 					break;
@@ -423,7 +443,7 @@ void InGameMainMenu::OnThink()
 	KeyValues *pGameSettings = pIMatchSession ? pIMatchSession->GetSessionSettings() : NULL;
 	
 	char const *szNetwork = pGameSettings->GetString( "system/network", "offline" );
-	char const *szGameMode = pGameSettings->GetString( "game/mode", "coop" );
+	char const *szGameMode = pGameSettings->GetString( "game/mode", "campaign" );
 	char const *szGameState = pGameSettings->GetString( "game/state", "lobby" );
 
 	bool bCanInvite = !Q_stricmp( "LIVE", szNetwork );
@@ -445,7 +465,7 @@ void InGameMainMenu::OnThink()
 
 			if ( flyout )
 			{
-#ifdef _GAMECONSOLE
+#ifdef _X360
 				bool bIsSplitscreen = ( XBX_GetNumGameUsers() > 1 );
 #else
 				bool bIsSplitscreen = false;
@@ -455,7 +475,7 @@ void InGameMainMenu::OnThink()
 				if ( pButton )
 				{
 					pButton->SetVisible( !bIsSplitscreen );
-#ifdef _GAMECONSOLE
+#ifdef _X360
 					pButton->SetEnabled( !XBX_GetPrimaryUserIsGuest() && Q_strcmp( engine->GetLevelName(), "maps/credits.360.bsp" ) != 0 );
 #endif
 				}
@@ -469,7 +489,7 @@ void InGameMainMenu::OnThink()
 		}
 	}
 
-	bool bCanGoIdle = !Q_stricmp( "coop", szGameMode ) || !Q_stricmp( "realism", szGameMode ) || !Q_stricmp( "survival", szGameMode );
+	bool bCanGoIdle = !Q_stricmp( "campaign", szGameMode ) || !Q_stricmp( "single_mission", szGameMode );
 
 	// TODO: determine if player can go idle
 #if 0
@@ -546,6 +566,11 @@ void InGameMainMenu::PerformLayout( void )
 		bCanVote = false;
 	}
 
+	if ( gpGlobals->maxClients <= 1 )
+	{
+		bCanVote = false;
+	}
+
 	// Do not allow voting in credits map
 	if ( !Q_stricmp( pGameSettings->GetString( "game/campaign" ), "credits" ) )
 	{
@@ -574,7 +599,20 @@ void InGameMainMenu::PerformLayout( void )
 		engine->SetActiveSplitScreenPlayerSlot( iOldSplitSlot );
 	}*/
 
-	SetControlEnabled( "BtnCallAVote", bCanVote );
+	vgui::Button *pVoteButton = dynamic_cast< vgui::Button* >( FindChildByName( "BtnCallAVote" ) );
+	if ( pVoteButton )
+	{
+		if ( bCanVote )
+		{
+			pVoteButton->SetText( "#L4D360UI_InGameMainMenu_CallAVote" );
+		}
+		else
+		{
+			pVoteButton->SetText( "#asw_button_restart_mis" );
+		}
+		SetControlEnabled( "BtnCallAvote", true );
+	}
+	//SetControlEnabled( "BtnCallAVote", bCanVote );
 
 	BaseModUI::FlyoutMenu *flyout = dynamic_cast< FlyoutMenu* >( FindChildByName( "FlmOptionsFlyout" ) );
 	if ( flyout )
@@ -595,7 +633,7 @@ void InGameMainMenu::PerformLayout( void )
 		
 		bool bSinglePlayer = true;
 
-#ifdef _GAMECONSOLE
+#ifdef _X360
 		bSinglePlayer = ( XBX_GetNumGameUsers() == 1 );
 #endif
 

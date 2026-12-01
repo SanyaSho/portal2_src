@@ -673,12 +673,14 @@ bool VScriptServerInit()
 
 				VMPROF_SHOW( pszScriptLanguage, "virtual machine startup" );
 
+#if defined ( PORTAL2 )
 				// FIXME: We want to do this on load, is this the right place?
 				// Try to load our local play order
 				if ( LoadLocalMapPlayOrder() == false )
 				{
 					g_vecLocalMapPlayOrder.Purge();
 				}
+#endif
 
 				return true;
 			}

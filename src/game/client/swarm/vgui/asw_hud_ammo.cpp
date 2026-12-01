@@ -110,7 +110,7 @@ CASWHudAmmo::~CASWHudAmmo()
 CASWHudAmmo::CASWHudAmmo( const char *pElementName ) : BaseClass( GetClientMode()->GetViewport(), "ASWHudAmmo" ), CASW_HudElement( pElementName )
 {
 	SetHiddenBits( HIDEHUD_PLAYERDEAD | HIDEHUD_REMOTE_TURRET);	
-	vgui::HScheme scheme = vgui::scheme()->LoadSchemeFromFile("resource/SwarmScheme.res", "SwarmScheme");
+	vgui::HScheme scheme = vgui::scheme()->LoadSchemeFromFile("resource/SwarmSchemeNew.res", "SwarmSchemeNew");
 	SetScheme(scheme);	
 	m_iDisplayPrimaryValue = 1;
 	m_iDisplaySecondaryValue = 1;
@@ -139,7 +139,7 @@ CASWHudAmmo::CASWHudAmmo( const char *pElementName ) : BaseClass( GetClientMode(
 	{
 		m_pAmmoList = new CASW_VGUI_Ammo_List( GetParent(),
 			"AmmoListWindow");
-		vgui::HScheme scheme = vgui::scheme()->LoadSchemeFromFile("resource/SwarmScheme.res", "SwarmScheme");
+		vgui::HScheme scheme = vgui::scheme()->LoadSchemeFromFile("resource/SwarmSchemeNew.res", "SwarmSchemeNew");
 		m_pAmmoList->SetScheme(scheme);
 		m_pAmmoList->SetAlpha(0);
 	}
@@ -240,7 +240,7 @@ void CASWHudAmmo::OnThink()
 					{
 						m_pAmmoList = new CASW_VGUI_Ammo_List( GetParent(),
 							"AmmoListWindow");
-						vgui::HScheme scheme = vgui::scheme()->LoadSchemeFromFile("resource/SwarmScheme.res", "SwarmScheme");
+						vgui::HScheme scheme = vgui::scheme()->LoadSchemeFromFile("resource/SwarmSchemeNew.res", "SwarmSchemeNew");
 						m_pAmmoList->SetScheme(scheme);
 						m_pAmmoList->SetAlpha(0);
 					}
@@ -269,7 +269,7 @@ void CASWHudAmmo::OnThink()
 						{						
 							m_pReportList = new CASW_VGUI_Marine_Ammo_Report( GetParent(),
 								"MarineAmmoReportWindow");
-							vgui::HScheme scheme = vgui::scheme()->LoadSchemeFromFile("resource/SwarmScheme.res", "SwarmScheme");
+							vgui::HScheme scheme = vgui::scheme()->LoadSchemeFromFile("resource/SwarmSchemeNew.res", "SwarmSchemeNew");
 							m_pReportList->SetScheme(scheme);
 							m_pReportList->SetAlpha(0);						
 						}

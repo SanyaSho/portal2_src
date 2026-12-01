@@ -27,6 +27,8 @@ public:
 	inline bool IsPlayingFiringLoopSound( );
 	virtual bool HasPilotLight() { return true; }
 
+	virtual void UpdateOnRemove();
+
 protected:
 	/////////////// init functions
 	/// Create any old-school emitters associated with weapon fx

@@ -41,7 +41,7 @@ BEGIN_PREDICTION_DATA( CASW_Weapon_Grenade_Launcher )
 	
 END_PREDICTION_DATA()
 
-LINK_ENTITY_TO_CLASS( asw_weapon_grenade_launcher, CASW_Weapon_Grenade_Launcher );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_weapon_grenade_launcher, ASW_Weapon_Grenade_Launcher );
 PRECACHE_WEAPON_REGISTER( asw_weapon_grenade_launcher );
 
 #ifndef CLIENT_DLL
@@ -118,6 +118,8 @@ void CASW_Weapon_Grenade_Launcher::PrimaryAttack( void )
 	{
 		pGrenade->SetGravity( asw_grenade_launcher_gravity.GetFloat() );
 		pGrenade->SetExplodeOnWorldContact( true );
+
+		pMarine->OnWeaponFired( this, 1 );
 	}
 
 #else

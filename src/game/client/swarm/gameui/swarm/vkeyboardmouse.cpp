@@ -15,7 +15,7 @@
 #include "VGenericConfirmation.h"
 #include "materialsystem/materialsystem_config.h"
 
-#ifdef _GAMECONSOLE
+#ifdef _X360
 #include "xbox/xbox_launch.h"
 #endif
 
@@ -395,7 +395,7 @@ void KeyboardMouse::OnCommand(const char *command)
 			{
 				engine->ClientCmd_Unrestricted( "exec 360controller_pc.cfg" );
 			}
-			else if ( IsGameConsole() )
+			else if ( IsX360() )
 			{
 				engine->ClientCmd_Unrestricted( "exec 360controller_xbox.cfg" );
 			}

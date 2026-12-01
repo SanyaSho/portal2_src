@@ -6,6 +6,8 @@
 
 #include "tier0/platform.h"
 
+class KeyValues;
+
 struct ASW_Mission_Chooser_Mission
 {
 	char m_szMissionName[64];
@@ -31,6 +33,9 @@ abstract_class IASW_Mission_Chooser_Source
 public:
 	virtual void Think() = 0;
 	virtual void IdleThink() = 0;
+	virtual void FindMissionsInCampaign( int iCampaignIndex, int nMissionOffset, int iNumSlots ) = 0;
+	virtual int GetNumMissionsInCampaign( int iCampaignIndex ) = 0;
+
 	virtual void FindMissions(int nMissionOffset, int iNumSlots, bool bRequireOverview) = 0;
 	virtual ASW_Mission_Chooser_Mission* GetMissions() = 0;	// pass an array of mission names back
 	virtual ASW_Mission_Chooser_Mission* GetMission( int nIndex, bool bRequireOverview ) = 0;	// may return NULL if asking for a mission outside of the found range
@@ -54,7 +59,7 @@ public:
 	virtual bool MissionExists(const char *szMapName, bool bRequireOverview) = 0;
 	virtual bool CampaignExists(const char *szCampaignName) = 0;
 	virtual bool SavedCampaignExists(const char *szSaveName) = 0;
-	virtual bool ASW_Campaign_CreateNewSaveGame(char *szFileName, int iFileNameMaxLen, const char *szCampaignName, bool bMultiplayerGame) = 0;
+	virtual bool ASW_Campaign_CreateNewSaveGame(char *szFileName, int iFileNameMaxLen, const char *szCampaignName, bool bMultiplayerGame, const char *szStartingMission) = 0;
 	virtual void NotifySaveDeleted(const char *szSaveName) = 0;
 	virtual const char* GetCampaignSaveIntroMap(const char* szSaveName) = 0;	// returns the intro map for the campaign that this save uses
 	
@@ -65,6 +70,9 @@ public:
 
 	// needed by network source
 	virtual void ResetCurrentPage() = 0;
+
+	virtual KeyValues *GetMissionDetails( const char *szMissionName ) = 0;
+	virtual KeyValues *GetCampaignDetails( const char *szCampaignName ) = 0;
 };
 
 #endif // _INCLUDED_IASW_MISSION_CHOOSER_SOURCE_H

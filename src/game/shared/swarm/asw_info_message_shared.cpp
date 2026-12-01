@@ -35,7 +35,7 @@ BEGIN_NETWORK_TABLE( CASW_Info_Message, DT_ASW_Info_Message )
 #endif
 END_NETWORK_TABLE()
 
-LINK_ENTITY_TO_CLASS( asw_info_message, CASW_Info_Message );
+LINK_ENTITY_TO_CLASS_ALIASED( asw_info_message, ASW_Info_Message );
 
 #ifndef CLIENT_DLL
 

@@ -9,7 +9,7 @@
 #include "tier0/memdbgon.h"
 
 
-#define BUFFGREN_MODEL "models/weapons/buffgrenade/buffgrenade.mdl"
+#define BUFFGREN_MODEL "models/items/Mine/mine.mdl"
 
 
 LINK_ENTITY_TO_CLASS( asw_buffgrenade_projectile, CASW_BuffGrenade_Projectile );
@@ -29,13 +29,15 @@ CASW_BuffGrenade_Projectile::CASW_BuffGrenade_Projectile()
 	SetModelName( MAKE_STRING( BUFFGREN_MODEL ) );
 	m_pSkill = NULL;
 	m_iSkillPoints = 1;
+	m_nSkin = 1;
 }
 
 void CASW_BuffGrenade_Projectile::Precache( void )
 {
-	PrecacheScriptSound( "ASW_BuffGrenade.IgniteBuffGrenade" );
-	PrecacheScriptSound( "ASW_BuffGrenade.BuffGrenadeLoop" );
-	PrecacheScriptSound( "ASW_BuffGrenade.Touch" );
+	PrecacheScriptSound( "ASW_BuffGrenade.GrenadeActivate" );
+	PrecacheScriptSound( "ASW_BuffGrenade.ActiveLoop" );
+	PrecacheScriptSound( "ASW_BuffGrenade.StartBuff" );
+	PrecacheScriptSound( "ASW_BuffGrenade.BuffLoop" );
 	
 	PrecacheModel( "swarm/sprites/whiteglow1.vmt" );
 	PrecacheModel( "swarm/sprites/greylaser1.vmt" );
@@ -74,8 +76,14 @@ void CASW_BuffGrenade_Projectile::StartAOE( CBaseEntity *pEntity )
 		return;
 	}
 
-	pMarine->AddDamageBuff( m_flTimeBurnOut - gpGlobals->curtime );
+	pMarine->AddDamageBuff( this, m_flTimeBurnOut - gpGlobals->curtime );
 	//NDebugOverlay::Box( pMarine->GetAbsOrigin(), Vector( -16, -16, -16 ), Vector( 16, 16, 16 ), 0, 0, 255, 200, 0.5 );
+
+	EHANDLE hMarine = pMarine;
+	if ( m_hBuffedMarines.Find( hMarine ) == m_hBuffedMarines.InvalidIndex() )
+	{
+		m_hBuffedMarines.AddToTail( hMarine );
+	}
 }
 
 //-----------------------------------------------------------------------------

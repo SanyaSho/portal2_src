@@ -20,6 +20,7 @@
 LINK_ENTITY_TO_CLASS( asw_shaman, CASW_Shaman );
 
 IMPLEMENT_SERVERCLASS_ST(CASW_Shaman, DT_ASW_Shaman)
+	SendPropEHandle		( SENDINFO( m_hHealingTarget ) ),
 END_SEND_TABLE()
 
 
@@ -51,6 +52,8 @@ CASW_Shaman::CASW_Shaman()
 //-----------------------------------------------------------------------------
 void CASW_Shaman::Spawn( void )
 {
+	SetHullType( HULL_MEDIUM );
+
 	BaseClass::Spawn();
 
 	SetHullType( HULL_MEDIUM );
@@ -63,6 +66,7 @@ void CASW_Shaman::Spawn( void )
 	SetIdealState( NPC_STATE_ALERT );
 	m_bNeverRagdoll = true;
 
+	SetCollisionGroup( ASW_COLLISION_GROUP_PARASITE );
 }
 	   
 
@@ -75,7 +79,6 @@ void CASW_Shaman::Precache( void )
 {
 	BaseClass::Precache();
 
-	PrecacheParticleSystem( "meatbug_death" );
 	PrecacheScriptSound( "Shaman.Pain" );
 	PrecacheScriptSound( "Shaman.Die" );
 }
@@ -161,12 +164,12 @@ void CASW_Shaman::HandleAnimEvent( animevent_t *pEvent )
 
 	if ( nEvent == AE_SHAMAN_SPRAY_START )
 	{
-		m_HealOtherBehavior.HandleBehaviorEvent( this, BEHAVIOR_EVENT_START_HEAL, 0 );
+		//m_HealOtherBehavior.HandleBehaviorEvent( this, BEHAVIOR_EVENT_START_HEAL, 0 );
 		return;
 	}
 	if ( nEvent == AE_SHAMAN_SPRAY_END )
 	{
-		m_HealOtherBehavior.HandleBehaviorEvent( this, BEHAVIOR_EVENT_FINISH_HEAL, 0 );
+		//m_HealOtherBehavior.HandleBehaviorEvent( this, BEHAVIOR_EVENT_FINISH_HEAL, 0 );
 		return;
 	}
 
@@ -181,17 +184,21 @@ void CASW_Shaman::HandleAnimEvent( animevent_t *pEvent )
 //-----------------------------------------------------------------------------
 bool CASW_Shaman::CreateBehaviors()
 {
+	/*
 	AddBehavior( &m_CombatStunBehavior );
 	m_CombatStunBehavior.Init();
+	*/
 
 	//self.AddBehavior( "behavior_protect", BehaviorParms );
 
-	m_HealOtherBehavior.KeyValue( "heal_distance", "200" );
+
+	m_HealOtherBehavior.KeyValue( "heal_distance", "300" );
 	m_HealOtherBehavior.KeyValue( "approach_distance", "120" );
 	m_HealOtherBehavior.KeyValue( "heal_amount", "0.04" );	// percentage per tick healed
 	m_HealOtherBehavior.KeyValue( "consideration_distance", "800" );
 	AddBehavior( &m_HealOtherBehavior );
 	m_HealOtherBehavior.Init();
+
 
 	m_ScuttleBehavior.KeyValue( "pack_range", "800" );
 	m_ScuttleBehavior.KeyValue( "min_backoff", "150" );
@@ -203,8 +210,10 @@ bool CASW_Shaman::CreateBehaviors()
 	AddBehavior( &m_ScuttleBehavior );
 	m_ScuttleBehavior.Init();
 
+	/*
 	AddBehavior( &m_FearBehavior );
 	m_FearBehavior.Init();
+	*/
 
 	AddBehavior( &m_IdleBehavior );
 	m_IdleBehavior.Init();
@@ -212,6 +221,29 @@ bool CASW_Shaman::CreateBehaviors()
 	return BaseClass::CreateBehaviors();
 }
 
+void CASW_Shaman::SetCurrentHealingTarget( CBaseEntity *pTarget )
+{
+	if ( pTarget != m_hHealingTarget.Get() )
+	{
+		m_hHealingTarget = pTarget;
+	}
+}
+
+void CASW_Shaman::NPCThink( void )
+{
+	BaseClass::NPCThink();
+
+	CBaseEntity *pHealTarget = NULL;
+	if ( GetPrimaryBehavior() == &m_HealOtherBehavior )
+	{
+		pHealTarget = m_HealOtherBehavior.GetCurrentHealTarget();
+		if ( pHealTarget )
+		{
+			pHealTarget->TakeHealth( m_HealOtherBehavior.m_flHealAmount * pHealTarget->GetMaxHealth(), DMG_GENERIC );
+		}
+	}
+	SetCurrentHealingTarget( pHealTarget );
+}
 
 //-----------------------------------------------------------------------------
 //

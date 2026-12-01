@@ -587,6 +587,13 @@ static int SoundscapeCompletion( const char *partial, char commands[ COMMAND_COM
 	return current;
 }
 
+#ifdef SWARM_DLL
+void ForceSoundscape( const char *pSoundscapeName, float radius )
+{
+	GetClientSoundscapeSystem()->ForceSoundscape( pSoundscapeName, radius );
+}
+#endif
+
 CON_COMMAND_F_COMPLETION( playsoundscape, "Forces a soundscape to play", FCVAR_CHEAT, SoundscapeCompletion )
 {
 	FOR_EACH_VALID_SPLITSCREEN_PLAYER( hh )

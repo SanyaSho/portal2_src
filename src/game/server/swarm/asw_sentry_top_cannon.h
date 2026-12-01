@@ -17,6 +17,9 @@ public:
 	virtual void SetTopModel();
 	virtual void Fire();
 
+	// helper function used by FindEnemy
+	virtual CAI_BaseNPC *SelectOptimalEnemy() ;
+
 	// Classification
 	virtual Class_T		Classify( void ) { return (Class_T) CLASS_ASW_SENTRY_CANNON; }
 

@@ -181,6 +181,8 @@ void CASW_Prediction::SetupMove( C_BasePlayer *player, CUserCmd *ucmd, IMoveHelp
 	}
 	CASW_MoveData *pASWMove = static_cast<CASW_MoveData*>( move );
 	pASWMove->m_iForcedAction = ucmd->forced_action;
+	// setup trace optimization
+	g_pGameMovement->SetupMovementBounds( move );
 }
 
 extern void DiffPrint( bool bServer, int nCommandNumber, char const *fmt, ... );
@@ -268,7 +270,7 @@ void CASW_Prediction::RunCommand( C_BasePlayer *player, CUserCmd *ucmd, IMoveHel
 	}
 
 	// Run regular player movement if we're not controlling a marine
-	if ( asw_allow_detach.GetBool() && !pASWPlayer->GetMarine() )
+	if ( asw_allow_detach.GetBool() )
 	{
 		if ( !pVehicle )
 		{
@@ -281,10 +283,10 @@ void CASW_Prediction::RunCommand( C_BasePlayer *player, CUserCmd *ucmd, IMoveHel
 		}
 	}
 
-	if ( !asw_allow_detach.GetBool() && pASWPlayer->GetMarine() )
-	{
-		g_pMoveData->SetAbsOrigin( pASWPlayer->GetMarine()->GetAbsOrigin() );
-	}
+// 	if ( !asw_allow_detach.GetBool() && pASWPlayer->GetMarine() )
+// 	{
+// 		g_pMoveData->SetAbsOrigin( pASWPlayer->GetMarine()->GetAbsOrigin() );
+// 	}
 
 	pASWPlayer->SetCrosshairTracePos( ucmd->crosshairtrace );
 

@@ -22,11 +22,15 @@ public:
 	virtual void ApplySchemeSettings( vgui::IScheme *pScheme );
 	virtual void PerformLayout();
 	virtual void OnThink();
+	virtual void OnCommand( const char *command );
 	
 	// == MANAGED_MEMBER_POINTERS_START: Do not edit by hand ==
 	CBitmapButton	*m_pImage;
 	vgui::Label	*m_pName;
 	// == MANAGED_MEMBER_POINTERS_END ==
+
+	int m_nCampaignIndex;
+	char m_szCampaignName[256];
 };
 
 #endif // _INCLUDED_NB_SELECT_CAMPAIGN_ENTRY_H

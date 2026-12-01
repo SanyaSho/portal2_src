@@ -22,6 +22,7 @@ public:
 
 	float m_fDetonateTime;
 	float m_fEarliestAOEDetonationTime;
+	Class_T m_CreatorWeaponClass;
 
 	// Classification
 	virtual Class_T Classify( void ) { return (Class_T)CLASS_ASW_GRENADE_CLUSER; }

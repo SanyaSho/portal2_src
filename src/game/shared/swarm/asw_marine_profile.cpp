@@ -18,7 +18,7 @@
 #include "tier0/memdbgon.h"
 
 #ifndef CLIENT_DLL
-ConVar asw_precache_speech("asw_precache_speech", "0", 0, "If set, server will precache all speech files (increases load times a lot!)");
+ConVar asw_precache_speech("asw_precache_speech", "0", FCVAR_CHEAT, "If set, server will precache all speech files (increases load times a lot!)");
 #endif
 
 CASW_Marine_ProfileList *g_pMarineProfileList = NULL;
@@ -63,7 +63,6 @@ const char* GetVoiceShortName( ASW_Voice_Type voice )
 CASW_Marine_Profile::CASW_Marine_Profile()
 {
 	m_nPortraitTextureID = -1;
-	m_nBigPortraitTextureID = -1;
 	m_nClassTextureID = -1;
 	SetVoiceType( ASW_VOICE_SARGE );
 
@@ -71,10 +70,8 @@ CASW_Marine_Profile::CASW_Marine_Profile()
 
 	for (int i=0;i<NUM_CHATTER_LINES;i++)
 	{
-#ifdef ASW_OLD_CHATTER_SYSTEM
 		m_Chatter[i][0] = '\0';
 		m_iChatterCount[i] = 0;
-#endif
 #ifndef CLIENT_DLL
 		m_fChatterChance[i] = 1.0f;		
 		for (int k=0;k<NUM_SUB_CHATTERS;k++)
@@ -87,9 +84,10 @@ CASW_Marine_Profile::CASW_Marine_Profile()
 	Q_snprintf(m_ModelName, sizeof(m_ModelName), "swarm/marine/marine.mdl");	 
 	m_SkinNum = 0;
 
-	for (int i=0;i<ASW_NUM_MARINE_SKILLS;i++)
+	for (int i=0;i<ASW_NUM_SKILL_SLOTS;i++)
 	{
-		m_iSingleMissionSkills[i] = 0;
+		m_iStaticSkills[i] = 0;
+		m_nSkillMapping[i] = ASW_MARINE_SKILL_INVALID;
 	}
 	m_iMarineClass = MARINE_CLASS_UNDEFINED;
 }
@@ -106,10 +104,6 @@ void CASW_Marine_Profile::LoadTextures()
 		m_nPortraitTextureID = vgui::surface()->CreateNewTextureID();
 		Q_snprintf(buffer, sizeof(buffer), "vgui/briefing/face_%s", m_PortraitName);		
 		vgui::surface()->DrawSetTextureFile( m_nPortraitTextureID, buffer, true, false);
-
-		m_nBigPortraitTextureID = vgui::surface()->CreateNewTextureID();
-		Q_snprintf(buffer, sizeof(buffer), "vgui/swarm/PortraitsBig/Big%s", m_PortraitName);		
-		vgui::surface()->DrawSetTextureFile( m_nBigPortraitTextureID, buffer, true, false);
 		
 		if (GetMarineClass() == MARINE_CLASS_NCO)
 			Q_snprintf(buffer, sizeof(buffer), "vgui/swarm/ClassIcons/NCOClassIcon");
@@ -148,9 +142,7 @@ CASW_Marine_ProfileList::CASW_Marine_ProfileList()
 			profile->m_ProfileIndex = m_NumProfiles;
 			profile->ApplyKeyValues( pKeys );
 			m_NumProfiles++;
-#ifdef ASW_OLD_CHATTER_SYSTEM
 			profile->InitChatterNames( GetVoiceShortName( profile->m_VoiceType ) );
-#endif
 			profile->LoadTextures();
 			pKeys = pKeys->GetNextKey();
 		}
@@ -213,31 +205,29 @@ void CASW_Marine_Profile::ApplyKeyValues( KeyValues *pKeys )
 				Q_strncpy( m_DefaultWeaponsInSlots[ idx ], details->GetString(), sizeof( m_DefaultWeaponsInSlots[ idx ] ) );
 		}
 
-		// default skills
-		else if ( FStrEq( details->GetName(), "SkillClass1" ) )
-			m_iSingleMissionSkills[ASW_MARINE_SKILL_CLASS1] = details->GetInt();
-		else if ( FStrEq( details->GetName(), "SkillClass2" ) )
-			m_iSingleMissionSkills[ASW_MARINE_SKILL_CLASS2] = details->GetInt();
-		else if ( FStrEq( details->GetName(), "SkillClass3" ) )
-			m_iSingleMissionSkills[ASW_MARINE_SKILL_CLASS3] = details->GetInt();
-		else if ( FStrEq( details->GetName(), "SkillAccuracy" ) )
-			m_iSingleMissionSkills[ASW_MARINE_SKILL_ACCURACY] = details->GetInt();
-		else if ( FStrEq( details->GetName(), "SkillGrenades" ) )
-			m_iSingleMissionSkills[ASW_MARINE_SKILL_GRENADES] = details->GetInt();
-		else if ( FStrEq( details->GetName(), "SkillHealth" ) )
-			m_iSingleMissionSkills[ASW_MARINE_SKILL_HEALTH] = details->GetInt();
-		else if ( FStrEq( details->GetName(), "SkillMelee" ) )
-			m_iSingleMissionSkills[ASW_MARINE_SKILL_MELEE] = details->GetInt();
-		else if ( FStrEq( details->GetName(), "SkillReloading" ) )
-			m_iSingleMissionSkills[ASW_MARINE_SKILL_RELOADING] = details->GetInt();
-		else if ( FStrEq( details->GetName(), "SkillAgility" ) )
-			m_iSingleMissionSkills[ASW_MARINE_SKILL_AGILITY] = details->GetInt();
-		else if ( FStrEq( details->GetName(), "SkillSpare" ) )
-			m_iSingleMissionSkills[ASW_MARINE_SKILL_SPARE] = details->GetInt();
+		// static skills
+		else if ( FStrEq( details->GetName(), "SkillPointsSlot0" ) )
+			m_iStaticSkills[ASW_SKILL_SLOT_0] = details->GetInt();
+		else if ( FStrEq( details->GetName(), "SkillPointsSlot1" ) )
+			m_iStaticSkills[ASW_SKILL_SLOT_1] = details->GetInt();
+		else if ( FStrEq( details->GetName(), "SkillPointsSlot2" ) )
+			m_iStaticSkills[ASW_SKILL_SLOT_2] = details->GetInt();
+		else if ( FStrEq( details->GetName(), "SkillPointsSlot3" ) )
+			m_iStaticSkills[ASW_SKILL_SLOT_3] = details->GetInt();
+		else if ( FStrEq( details->GetName(), "SkillPointsSlot4" ) )
+			m_iStaticSkills[ASW_SKILL_SLOT_4] = details->GetInt();
+		else if ( FStrEq( details->GetName(), "SkillSlotSpare" ) )
+			m_iStaticSkills[ASW_SKILL_SLOT_SPARE] = details->GetInt();
 	}
+
+	// skill mapping
+	m_nSkillMapping[ASW_SKILL_SLOT_0] = SkillFromString( pKeys->GetString( "SkillSlot0", "ASW_MARINE_SKILL_INVALID" ) );
+	m_nSkillMapping[ASW_SKILL_SLOT_1] = SkillFromString( pKeys->GetString( "SkillSlot1", "ASW_MARINE_SKILL_INVALID" ) );
+	m_nSkillMapping[ASW_SKILL_SLOT_2] = SkillFromString( pKeys->GetString( "SkillSlot2", "ASW_MARINE_SKILL_INVALID" ) );
+	m_nSkillMapping[ASW_SKILL_SLOT_3] = SkillFromString( pKeys->GetString( "SkillSlot3", "ASW_MARINE_SKILL_INVALID" ) );
+	m_nSkillMapping[ASW_SKILL_SLOT_4] = SkillFromString( pKeys->GetString( "SkillSlot4", "ASW_MARINE_SKILL_INVALID" ) );
 }
 
-#ifdef ASW_OLD_CHATTER_SYSTEM
 void CASW_Marine_Profile::InitChatterNames(const char *szMarineName)
 {
 	Q_snprintf(m_Chatter[CHATTER_SELECTION], CHATTER_STRING_SIZE, "%s.Selection", szMarineName);
@@ -501,13 +491,10 @@ void CASW_Marine_Profile::InitChatterNames(const char *szMarineName)
 		m_Chatter[CHATTER_COMPLIMENTS_CRASH][0] = '\0';
 	}	
 }
-#endif
 
 #ifndef CLIENT_DLL
 void CASW_Marine_Profile::PrecacheSpeech(CBaseEntity *pEnt)
 {
-	// this is now precached by the response rules:
-#ifdef ASW_OLD_CHATTER_SYSTEM
 	if (asw_precache_speech.GetBool())
 	{
 		for (int i=0;i<NUM_CHATTER_LINES;i++)
@@ -524,7 +511,6 @@ void CASW_Marine_Profile::PrecacheSpeech(CBaseEntity *pEnt)
 			}		
 		}	
 	}
-#endif
 
 	// precache the model here too
 	pEnt->PrecacheModel(m_ModelName);
@@ -567,7 +553,6 @@ void CASW_Marine_ProfileList::PrecacheSpeech(CBaseEntity* pEnt)
 //   This is done so the server can know the duration of the speech wavs without actually loading in all the wav files.
 void CASW_Marine_ProfileList::SaveSpeechDurations(CBaseEntity *pEnt)
 {
-#ifdef ASW_OLD_CHATTER_SYSTEM // disabled because this is unnecessary w/ response rules:
 	if (!asw_precache_speech.GetBool())
 	{
 		Msg("Please set asw_precache_speech to 1 and reload the map before building speech durations.  If you do not do this, they will build incorrectly with zero duration.");
@@ -577,15 +562,11 @@ void CASW_Marine_ProfileList::SaveSpeechDurations(CBaseEntity *pEnt)
 	{
 		m_Profiles[i]->SaveSpeechDurations(pEnt);
 	}
-#else
-	Error("CASW_Marine_ProfileList::SaveSpeechDurations is deprecated.\n");
-#endif
 }
 
 // saves out a file containing speech durations
 void CASW_Marine_Profile::SaveSpeechDurations(CBaseEntity *pEnt)
 {
-#ifdef ASW_OLD_CHATTER_SYSTEM // disabled because this is unnecessary w/ response rules:
 	// precache all speech
 	for (int i=0;i<NUM_CHATTER_LINES;i++)
 	{
@@ -632,9 +613,6 @@ void CASW_Marine_Profile::SaveSpeechDurations(CBaseEntity *pEnt)
 	pDurationKeyValues->SaveToFile(filesystem, szFileName);
 	if (pDurationKeyValues)
 		pDurationKeyValues->deleteThis();
-#else
-	Error("CASW_Marine_Profile::SaveSpeechDurations is deprecated.\n");
-#endif
 }
 #endif
 void CASW_Marine_Profile::SetMarineClass( ASW_Marine_Class marineClass )
@@ -663,4 +641,15 @@ void CASW_Marine_Profile::SetShortName( const char *szName )
 void CASW_Marine_Profile::SetModelName( const char *szName )
 {
 	Q_snprintf( m_ModelName, sizeof( m_ModelName ), "%s", szName );
+}
+
+ASW_Skill CASW_Marine_Profile::GetSkillMapping( int nSkillSlot )
+{
+	if ( nSkillSlot < 0 || nSkillSlot >= ASW_NUM_SKILL_SLOTS )
+		return ASW_MARINE_SKILL_INVALID;
+
+	if ( nSkillSlot == ASW_SKILL_SLOT_SPARE )
+		return ASW_MARINE_SKILL_SPARE;
+
+	return m_nSkillMapping[ nSkillSlot ];
 }

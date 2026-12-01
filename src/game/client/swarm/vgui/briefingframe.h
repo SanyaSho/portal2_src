@@ -7,12 +7,7 @@
 #include <vgui_controls/Frame.h>
 
 class BriefingImagePanel;
-class BriefingPropertySheet;
-class BriefingStartButton;
-class RosterPanel;
-class LoadoutPanel;
-class MissionPanel;
-class BriefingOptionsPanel;
+class CNB_Mission_Panel;
 class CNB_Main_Panel;
 
 // fullscreen frame used to show the briefing
@@ -31,14 +26,7 @@ class BriefingFrame : public vgui::Frame
 
 	// new briefing elements
 	CNB_Main_Panel *m_pMainPanel;
-
-	// old briefing elements
-	BriefingPropertySheet* m_pBriefingPropertySheet;
-	BriefingStartButton* m_pStartButton;
-	RosterPanel* m_pRosterPanel;
-	LoadoutPanel* m_pLoadoutPanel;
-	MissionPanel* m_pMissionPanel;
-	BriefingOptionsPanel* m_pOptionsPanel;
+	CNB_Mission_Panel* m_pMissionPanel;
 };
 
 // a simple black panel that fades in while the server is launching the mission (spawning marines, equipping them, etc)

@@ -20,6 +20,7 @@
 #include "asw_marine.h"
 #include "asw_marine_resource.h"
 #include "asw_fx_shared.h"
+#include "asw_achievements.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -94,6 +95,8 @@ void CASW_T75::Arm()
 	m_bArmed = true;
 }
 
+extern ConVar asw_medal_explosive_kills;
+
 void CASW_T75::Explode()
 {
 	m_takedamage	= DAMAGE_NO;	
@@ -140,11 +143,17 @@ void CASW_T75::Explode()
 	{
 		int iKilledByExplosion = pMarine->GetMarineResource()->m_iAliensKilled - iPreExplosionKills;
 		if (iKilledByExplosion > pMarine->GetMarineResource()->m_iSingleGrenadeKills)
+		{
 			pMarine->GetMarineResource()->m_iSingleGrenadeKills = iKilledByExplosion;
+			//if ( iKilledByExplosion > asw_medal_explosive_kills.GetInt() && pMarine->GetCommander() && pMarine->IsInhabited() )
+			//{
+			//	pMarine->GetCommander()->AwardAchievement( ACHIEVEMENT_ASW_GRENADE_MULTI_KILL );
+			//}
+		}
 
 		// count as a shot fired
 		pMarine->GetMarineResource()->UsedWeapon(NULL, 1);
-		pMarine->OnWeaponFired( m_hCreatorWeapon.Get() );
+		pMarine->OnWeaponFired( m_hCreatorWeapon.Get(), 1 );
 	}
 		
 	UTIL_Remove( this );
@@ -179,7 +188,7 @@ bool CASW_T75::IsUsable(CBaseEntity *pUser)
 }
 
 // player has used this item
-void CASW_T75::ActivateUseIcon( CASW_Marine* pMarine, bool bHeldButton )
+void CASW_T75::ActivateUseIcon( CASW_Marine* pMarine, int nHoldType )
 {
 	if ( !m_bIsInUse && !m_bArmed )
 	{		

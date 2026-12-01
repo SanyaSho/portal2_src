@@ -13,6 +13,7 @@
 #include "asw_aoegrenade_projectile.h"
 #endif
 
+#include "asw_shareddefs.h"
 #include "basegrenade_shared.h"
 
 #ifdef CLIENT_DLL
@@ -33,6 +34,9 @@ public:
 	virtual bool ShouldSpawnSphere( void ) { return true; }
 	virtual float GetSphereScale( void ) { return 0.9f; }
 	virtual int GetSphereSkin( void ) { return 1; }
+
+	// Classification
+	virtual Class_T		Classify( void ) { return (Class_T) CLASS_ASW_HEALGRENADE_PROJECTILE; }
 };
 #else
 
@@ -53,9 +57,13 @@ public:
 
 	static CASW_AOEGrenade_Projectile* Grenade_Projectile_Create( const Vector &position, const QAngle &angles, const Vector &velocity,
 		const AngularImpulse &angVelocity, CBaseEntity *pOwner,
-		float flHealPerSecond, float flRadius, float flDuration, float flTotalHealAmount );
+		float flHealPerSecond, float flInfestationCureAmount, float flRadius, float flDuration, float flTotalHealAmount );
+
+	virtual float GetInfestationCureAmount( void );
 
 	virtual float GetGrenadeGravity( void );
+
+	virtual void OnBurnout( void );
 
 	virtual bool ShouldTouchEntity( CBaseEntity *pEntity );
 
@@ -68,8 +76,12 @@ public:
 	CUtlVector< EHANDLE >	m_hHealedEntities;
 
 	float m_flHealPerSecond;
+	float m_flInfestationCureAmount;
 	float m_flHealAmountLeft;
 	float m_flHealAmountTotal;
+
+	// Classification
+	virtual Class_T		Classify( void ) { return (Class_T) CLASS_ASW_HEALGRENADE_PROJECTILE; }
 };
 
 #endif
@@ -85,7 +97,7 @@ public:
 	virtual bool ShouldMarineMoveSlow() { return false; }	// firing doesn't slow the marine down
 	virtual bool Reload() { return false; }
 	virtual void PrimaryAttack();
-	float	GetFireRate( void ) { return 1.4f; }
+	float	GetFireRate( void ) { return 3.0f; }
 
 	virtual const Vector& GetBulletSpread( void )
 	{
