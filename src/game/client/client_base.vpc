@@ -57,6 +57,9 @@ $Configuration
 		$Create/UsePrecompiledHeader	"Use Precompiled Header (/Yu)"		[!$PS3]
 		$Create/UsePCHThroughFile		"cbase.h"						 	[!$PS3]
 		$PrecompiledHeaderFile			"$(IntDir)/client.pch"				[!$PS3]
+
+		// SanyaSho - From client_portal2.vpc
+		$ForceIncludes					"tier0\platform.h"							[ $WIN32 ||  $POSIX  ]
 	}
 
 	$Linker [!$PS3]
